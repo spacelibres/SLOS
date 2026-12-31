@@ -232,3 +232,19 @@ fn ring_cache_has_no_mutating_or_offline_entry() {
         assert_eq!(request(&mut service, key.as_bytes(), 100), Offline)
     }
 }
+
+#[test]
+#[cfg(feature = "delivery-lab")]
+fn delivery_exposes_only_the_six_supported_diagnostics() {
+    assert_eq!(
+        slos_gp::RING_KEYS,
+        [
+            "RGPATH",
+            "RGLONG",
+            "RGLONGTIME",
+            "RGLONGEDGE",
+            "RGCOUNTS",
+            "RGSTAMPS"
+        ]
+    );
+}

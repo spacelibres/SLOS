@@ -117,9 +117,13 @@ fn verify(rows: &Records) -> Result<()> {
     if rows[4][0] >= rows[1][0] {
         return Err("delay contrast".into());
     }
-    checkpoints(rows)
+    checkpoints(rows, 4096)
 }
-pub(crate) fn delivery(link: &mut (impl Read + Write), received: Option<[u32; 2]>) -> Result<()> {
+pub(crate) fn delivery(
+    link: &mut (impl Read + Write),
+    received: Option<[u32; 2]>,
+    rate: bool,
+) -> Result<()> {
     if fields::<11>(link, "RGPATH")? != [2, 0, 1, 1, 16384, 10240, 16, 7, 1, 1, 1] {
         return Err("delivery path failed".into());
     }
@@ -133,14 +137,20 @@ pub(crate) fn delivery(link: &mut (impl Read + Write), received: Option<[u32; 2]
     if received.is_some_and(|v| v != rows[0][2..4]) {
         return Err("delivery run mismatch".into());
     }
-    check_trial(&rows[..3], 1001, 4096, 0, 7)?;
-    checkpoints(&rows)
+    let n = if rate {
+        slos_ipc::delivery::RATE_SEGMENTS
+    } else {
+        4096
+    };
+    check_trial(&rows[..3], 1001, n, 0, n / 512 - 1)?;
+    checkpoints(&rows, n)
 }
-fn checkpoints(rows: &Records) -> Result<()> {
+fn checkpoints(rows: &Records, n: u32) -> Result<()> {
+    let step = n / 8;
     let totals = rows[12];
     let times = rows[13];
-    if totals[8..] != [512, 4096, 16384]
-        || times[8..] != [512, 4096, 7]
+    if totals[8..] != [step, n, 16384]
+        || times[8..] != [step, n, n / 512 - 1]
         || totals[7] != rows[0][2]
         || times[7] != rows[0][3]
     {
@@ -148,12 +158,12 @@ fn checkpoints(rows: &Records) -> Result<()> {
     }
     let mut last = (0, 0);
     for (&pairs, &time) in totals[..8].iter().zip(&times) {
-        if !(last.0 + 512 * 9600..=last.0 + 512 * 11000).contains(&pairs)
-            || !(last.1 + 512 * rows[1][9]..=last.1 + 512 * rows[1][10]).contains(&time)
+        if !(last.0 + step * 9600..=last.0 + step * 11000).contains(&pairs)
+            || !(last.1 + step * rows[1][9]..=last.1 + step * rows[1][10]).contains(&time)
             || pairs.abs_diff(16 * time) > 128
             || (pairs - last.0).abs_diff(16 * (time - last.1)) > 256
         {
-            return Err("inconsistent 512-segment interval".into());
+            return Err("inconsistent checkpoint interval".into());
         }
         last = (pairs, time);
     }

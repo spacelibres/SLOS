@@ -281,7 +281,7 @@ fn cycle(s: &Saved, out: &mut [Row]) -> bool {
 
 fn experiment(
     s: &Saved,
-    rows: &mut Rows,
+    rows: &mut [Row],
     writes: &mut usize,
     progress: &mut dyn FnMut(crate::port::Progress),
 ) -> bool {
@@ -299,7 +299,7 @@ fn experiment(
     }
     delay(3000);
     if cfg!(feature = "delivery-lab") {
-        return reuse::test(s, &mut rows[8..], progress);
+        return reuse::test(s, &mut rows[1..], progress);
     }
     let mut last = 0;
     let mut first = 0;

@@ -292,16 +292,6 @@ fn main() -> ! {
                     "PHY {code} {rollback} {initial} {clocks} {active} {restored} {low} {mid} {high} {hz}"
                 )
             }
-            #[cfg(feature = "delivery-lab")]
-            Reply::Dump(i)
-                if i >= 5
-                    && !matches!(
-                        slos_gp::RING_KEYS[i - 5],
-                        "RGPATH" | "RGLONG" | "RGLONGTIME" | "RGLONGEDGE" | "RGCOUNTS" | "RGSTAMPS"
-                    ) =>
-            {
-                writeln!(usb, "ERR DENIED")
-            }
             #[cfg(feature = "dump-lab")]
             Reply::Dump(index) => {
                 let keys = ["DUMP", "DUMPBUS", "DUMPMEM", "DUMPMID", "DUMPFAST"];

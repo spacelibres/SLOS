@@ -1,9 +1,10 @@
 //! One live subscription per RAM boot. Never print or persist sample words.
 use super::{Duration, Instant, Read, Result, Write, ask, sleep};
 use slos_ipc::delivery::{
-    BYTES, CAPACITY, FRAMES, Frame, PAIRS, Packet, RATE_FRAMES, STRIDE, WIDTH,
+    BYTES, CAPACITY, FRAMES, Frame, PAIRS, Packet, RATE_FRAMES, RATE_SEGMENTS, STRIDE, WIDTH,
 };
 
+const PAUSES: [(u32, u64); 3] = [(256, 65), (1536, 41), (3072, 89)];
 #[derive(Default)]
 struct Consumer {
     rate: bool,
@@ -14,6 +15,7 @@ struct Consumer {
     previous_first: u32,
     gaps: u32,
     gap_start: u32,
+    episodes: Vec<(u32, u32)>,
     resumed: u32,
     energy: [u64; 2],
     changes: [u32; 2],
@@ -48,6 +50,10 @@ impl Consumer {
             if self.gaps == 0 {
                 self.gap_start = self.last_seq + 1
             }
+            if self.episodes.len() >= PAUSES.len() {
+                return Err("excess loss intervals".into());
+            }
+            self.episodes.push((self.last_seq + 1, f.sequence));
             self.gaps += gap;
             self.resumed = f.sequence;
         }
@@ -92,8 +98,9 @@ impl Consumer {
             capacity,
             width,
         ] = end;
-        if !(4096 * 9600..=4096 * 11000).contains(&pairs)
-            || !(4096 * 580..=4096 * 812).contains(&elapsed)
+        let n = if self.rate { RATE_SEGMENTS } else { 4096 };
+        if !(n * 9600..=n * 11000).contains(&pairs)
+            || !(n * 580..=n * 812).contains(&elapsed)
             || pairs.abs_diff(elapsed * 16) > 128
             || pairs
                 < self.previous_first
@@ -107,7 +114,7 @@ impl Consumer {
             || self.last_seq != self.limit()
             || drops != self.gaps
             || left != 0
-            || blocked > 4096
+            || blocked > n
             || sent != self.frames
             || selected != sent + drops
             || capacity != CAPACITY as u32
@@ -123,6 +130,17 @@ impl Consumer {
             .into());
         }
         if pressure {
+            let mut missing = 0;
+            let expected = if self.rate { PAUSES.len() } else { 1 };
+            if self.episodes.len() != expected {
+                return Err("wrong number of pauses".into());
+            }
+            for (&(start, resume), &(target, _)) in self.episodes.iter().zip(&PAUSES) {
+                if start != target + missing + capacity + 1 || resume <= start {
+                    return Err("misplaced drop interval".into());
+                }
+                missing += resume - start;
+            }
             if drops == 0
                 || high != capacity
                 || blocked == 0
@@ -131,7 +149,7 @@ impl Consumer {
                 || first != 257 + capacity
                 || last != resumed - 1
                 || resumed >= self.limit() - 128
-                || last - first + 1 != drops
+                || missing != drops
             {
                 return Err(format!("unexpected stall {end:?}").into());
             }
@@ -156,7 +174,10 @@ pub(super) fn receive(
     let mut started = None;
     let mut span = Duration::ZERO;
     let mut first_cut = 0;
-    let mut paused = false;
+    let mut pauses = PAUSES[..if filtered { 3 } else { 1 }]
+        .iter()
+        .copied()
+        .peekable();
     let mut buf = [0; BYTES];
     loop {
         link.read_exact(&mut buf)?;
@@ -171,12 +192,15 @@ pub(super) fn receive(
                     first_cut = f.cut_us;
                 }
                 span = t.duration_since(*started.get_or_insert(t));
-                if pressure && granted == 256 && !paused {
-                    if consumer.frames < 256 {
+                if pressure
+                    && let Some(&(target, ms)) = pauses.peek()
+                    && granted == target
+                {
+                    if consumer.frames < target {
                         continue;
                     }
-                    sleep(Duration::from_millis(65));
-                    paused = true;
+                    sleep(Duration::from_millis(ms));
+                    pauses.next();
                 }
                 let remaining = granted - consumer.frames;
                 if remaining <= 16 && f.sequence + remaining < consumer.limit() {
@@ -187,6 +211,13 @@ pub(super) fn receive(
             }
             Packet::End(end) => {
                 consumer.finish(end, pressure)?;
+                for (&(start, resume), &(target, ms)) in consumer.episodes.iter().zip(&PAUSES) {
+                    println!(
+                        "GAP after={target} pause_ms={ms} first={start} last={} resumed={resume} lost_pairs={}",
+                        resume - 1,
+                        (resume - start) * PAIRS as u32
+                    );
+                }
                 let [
                     pairs,
                     elapsed,
@@ -453,8 +484,8 @@ mod tests {
             c.push(f).unwrap();
         }
         let end = [
-            41943040,
-            2621440,
+            RATE_SEGMENTS * 10240,
+            RATE_SEGMENTS * 640,
             RATE_FRAMES,
             0,
             0,
@@ -468,6 +499,53 @@ mod tests {
             8,
         ];
         c.finish(end, false).unwrap();
+        assert!(c.finish(end, true).is_err());
+    }
+
+    #[test]
+    fn three_independent_stalls_need_three_correct_recoveries() {
+        let mut c = Consumer {
+            rate: true,
+            ..Consumer::default()
+        };
+        let mut lost = 0;
+        for k in 1..=RATE_FRAMES {
+            if (265..289).contains(&k) || (1569..1581).contains(&k) || (3117..3153).contains(&k) {
+                lost += 1;
+                continue;
+            }
+            let first = slos_ipc::delivery::endpoint(k).unwrap();
+            let segment = (first + WIDTH - STRIDE).div_ceil(10240);
+            c.push(Frame {
+                sequence: k,
+                segment,
+                first,
+                cut_us: segment * 640,
+                dropped: lost,
+                words: core::array::from_fn(|j| j as u32 * 65537),
+            })
+            .unwrap();
+        }
+        let end = [
+            167772160,
+            10485760,
+            RATE_FRAMES,
+            72,
+            0,
+            8,
+            265,
+            3152,
+            3153,
+            RATE_FRAMES - 72,
+            300,
+            8,
+            8,
+        ];
+        c.finish(end, true).unwrap();
+        assert!(c.finish(end, false).is_err());
+        c.episodes[1] = (1570, 1582);
+        assert!(c.finish(end, true).is_err());
+        c.episodes.remove(1);
         assert!(c.finish(end, true).is_err());
     }
 }

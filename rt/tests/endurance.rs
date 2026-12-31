@@ -110,3 +110,41 @@ fn broken_chain_is_not_counted_and_new_epoch_is_independent() {
         (None, 10240)
     );
 }
+
+#[test]
+fn extended_epoch_keeps_the_same_watchdog_cadence() {
+    use slos_rt::ring::audit::Extended;
+    let mut audit = Extended::default();
+    let mut feeds = 0;
+    for i in 0..Extended::LIMIT {
+        let r = sample(i);
+        audit.record(r, 1001, (i + 1 < Extended::LIMIT).then_some(r[9] + 639));
+        feeds += u32::from(audit.checkpoint());
+    }
+    let s = audit.summary();
+    assert_eq!(
+        (s.total, s.segments, s.checks, s.first, feeds),
+        (167772160, 16384, 16383, None, 31)
+    );
+    assert!(audit.validate(&sample(16384), 1001).is_err());
+    assert_eq!(
+        core::mem::size_of::<Extended>(),
+        core::mem::size_of::<Audit>()
+    );
+}
+#[test]
+fn extended_progress_cannot_hide_a_fault_after_four_seconds() {
+    use slos_rt::ring::audit::Extended;
+    let mut audit = Extended::default();
+    for i in 0..8192 {
+        let mut r = sample(i);
+        if i == 8000 {
+            r[4] = 0;
+        }
+        audit.record(r, 1001, Some(r[9] + 639));
+        if i >= 8000 {
+            assert!(!audit.checkpoint());
+        }
+    }
+    assert_eq!(audit.summary().first, Some((Failure::Boundary, 8001)));
+}

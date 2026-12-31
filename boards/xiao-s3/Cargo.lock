@@ -1196,25 +1196,32 @@ dependencies = [
 
 [[package]]
 name = "slos-gp"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.18"
+version = "0.0.19"
 
 [[package]]
 name = "slos-rt"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
+name = "slos-vectors"
+version = "0.0.19"
+dependencies = [
+ "slos-rt",
+]
+
+[[package]]
 name = "slos-xiao-s3"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
@@ -1223,6 +1230,7 @@ dependencies = [
  "slos-gp",
  "slos-ipc",
  "slos-rt",
+ "slos-vectors",
  "static_cell",
 ]
 

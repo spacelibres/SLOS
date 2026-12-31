@@ -3,16 +3,16 @@ use crate::tools::Result;
 use serde_json::{Value, json};
 use slos_ipc::delivery::{CAPACITY, PAIRS, RATE_FRAMES, START, STRIDE};
 const NORMAL: &[&str] = &[
-    include_str!("../../verification/v18/rate.txt"),
-    include_str!("../../verification/v18/rate2.txt"),
-    include_str!("../../verification/v18/rate3.txt"),
+    include_str!("../../verification/v19/rate.txt"),
+    include_str!("../../verification/v19/rate2.txt"),
+    include_str!("../../verification/v19/rate3.txt"),
 ];
 const PRESSURE: &[&str] = &[
-    include_str!("../../verification/v18/rate-pressure.txt"),
-    include_str!("../../verification/v18/rate-pressure2.txt"),
-    include_str!("../../verification/v18/rate-pressure3.txt"),
+    include_str!("../../verification/v19/rate-pressure.txt"),
+    include_str!("../../verification/v19/rate-pressure2.txt"),
+    include_str!("../../verification/v19/rate-pressure3.txt"),
 ];
-const CLOSED: &str = include_str!("../../verification/v18/rate-closed.txt");
+const CLOSED: &str = include_str!("../../verification/v19/rate-closed.txt");
 
 fn report(log: &str, pressure: bool) -> Result<Value> {
     let line = |key: &str| {
@@ -72,16 +72,23 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
     let start = v("first_drop")?;
     let last = v("last_drop")?;
     let resumed = v("resumed")?;
-    if !log.starts_with("SLOS 2 0.0.18 gp=0 period=1000 rf=0 mode=rate")
+    if !log.starts_with("SLOS 2 0.0.19 gp=0 period=1000 rf=0 mode=rate")
         || line("PASS ")?.is_empty()
-        || run[..2] != [4096, 4094]
-        || run[6..] != [0, 0, 1, 4096, 7]
-        || !(4096 * 9600..=4096 * 11000).contains(&run[2])
-        || !(4096 * 580..=4096 * 812).contains(&run[3])
+        || run[..2] != [16384, 16382]
+        || run[6..] != [0, 0, 1, 16384, 31]
+        || !(16384 * 9600..=16384 * 11000).contains(&run[2])
+        || !(16384 * 580..=16384 * 812).contains(&run[3])
         || run[2].abs_diff(run[3] * 16) > 128
-        || timing[0] == 0
-        || timing[2] == 0
-        || timing[4..9] != [4095, 0, 0, 0, 0]
+        || run[4] != run[2] / 16384
+        || run[5] != run[2] % 16384
+        || !(580..=812).contains(&timing[9])
+        || !(timing[9]..=812).contains(&timing[10])
+        || !(16384 * timing[9]..=16384 * timing[10]).contains(&run[3])
+        || !(1..800).contains(&timing[0])
+        || !(1..16384).contains(&timing[1])
+        || !(1..timing[10]).contains(&timing[2])
+        || !(1..=16384).contains(&timing[3])
+        || timing[4..9] != [16383, 0, 0, 0, 0]
         || field(filter, "stride")? != u64::from(STRIDE)
         || field(filter, "first")? != u64::from(START)
         || field(filter, "last")? != u64::from(START) + (selected - 1) * u64::from(STRIDE)
@@ -98,11 +105,35 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
         || frames * PAIRS as u64 != delivered
         || v("i_changes")? == 0
         || v("q_changes")? == 0
-        || board.abs_diff(863 * 2048) > 750
+        || board.abs_diff((u64::from(RATE_FRAMES) - 1) * 2048) > 750
         || host.abs_diff(board) > 100_000
         || rate != (frames - 1) * PAIRS as u64 * 1_000_000 / host
     {
         return Err("inconsistent delivery");
+    }
+    let mut episodes = Vec::new();
+    let mut missing = 0;
+    for row in log.lines().filter_map(|s| s.strip_prefix("GAP ")) {
+        let &(target, ms) = [(256, 65), (1536, 41), (3072, 89)]
+            .get(episodes.len())
+            .ok_or("unexpected pause")?;
+        let first = field(row, "first")?;
+        let resume = field(row, "resumed")?;
+        if field(row, "after")? != target
+            || field(row, "pause_ms")? != ms
+            || first != target + missing + CAPACITY as u64 + 1
+            || resume <= first
+            || resume != field(row, "last")? + 1
+            || resume > u64::from(RATE_FRAMES) - 128
+            || (resume - first) * PAIRS as u64 != field(row, "lost_pairs")?
+        {
+            return Err("invalid pause");
+        }
+        missing += resume - first;
+        episodes.push(json!({"after_received":target,"pause_ms":ms,"first":first,"last":resume-1,"resumed":resume}));
+    }
+    if missing * PAIRS as u64 != dropped {
+        return Err("loss total");
     }
     if pressure {
         if high != CAPACITY as u64
@@ -111,7 +142,8 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
             || resumed != last + 1
             || resumed <= start
             || resumed >= u64::from(RATE_FRAMES) - 128
-            || (resumed - start) * PAIRS as u64 != dropped
+            || episodes.len() != 3
+            || episodes[2]["resumed"] != resumed
             || v("blocked_steps")? == 0
         {
             return Err("invalid recovery");
@@ -121,7 +153,7 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
     }
     Ok(
         json!({"trial":if pressure{"pressure"}else{"normal"},"processed_pairs":run[2],"selected":selected,
-        "received":delivered,"lost":dropped,"first_drop":start,"last_drop":last,"resumed":resumed,
+        "episodes":episodes,"received":delivered,"lost":dropped,"first_drop":start,"last_drop":last,"resumed":resumed,
         "host_us":host,"pairs_per_s":rate,"peak_us":timing[2],"min_slack_us":timing[0]}),
     )
 }
@@ -142,7 +174,7 @@ pub fn verify() -> Result<Value> {
         }
     }
     Ok(
-        json!({"source":"embedded verification/v18","trials":rows,"closed_unsolicited_bytes":0,
+        json!({"source":"embedded verification/v19","trials":rows,"closed_unsolicited_bytes":0,
         "rf_verified":false,"verified":"aggregate counters only"}),
     )
 }
@@ -153,12 +185,33 @@ mod tests {
     #[test]
     fn reject_bad_accounting() {
         verify().unwrap();
+        // Corrupt both copies identically. Equality alone is insufficient.
+        let row = NORMAL[0]
+            .lines()
+            .find(|s| s.starts_with("RGLONGTIME "))
+            .unwrap();
+        for (index, wrong) in [
+            (1, "801"),
+            (2, "16384"),
+            (3, "812"),
+            (4, "0"),
+            (10, "579"),
+            (11, "900"),
+        ] {
+            let mut fields: Vec<_> = row.split_whitespace().collect();
+            fields[index] = wrong;
+            assert!(report(&NORMAL[0].replace(row, &fields.join(" ")), false).is_err());
+        }
         for (key, value) in [
             ("selected", "0"),
             ("frames", "4294967295"),
             ("dropped", "0"),
             ("stride", "1"),
             ("last_drop", "1"),
+            ("after", "257"),
+            ("lost_pairs", "0"),
+            ("pause_ms", "33"),
+            ("resumed", "1"),
             ("host_us", "0"),
             ("rf", "1"),
         ] {

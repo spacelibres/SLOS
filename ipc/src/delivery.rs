@@ -5,7 +5,8 @@ pub const PAIRS: usize = 8;
 pub const CAPACITY: usize = 8;
 pub const BYTES: usize = 60;
 pub const FRAMES: u32 = 1536;
-pub const RATE_FRAMES: u32 = 864;
+pub const RATE_SEGMENTS: u32 = 16384;
+pub const RATE_FRAMES: u32 = 4416;
 pub const STRIDE: u32 = 4096;
 pub const START: u32 = 2684 * STRIDE;
 pub const WIDTH: u32 = PAIRS as u32 * STRIDE;
@@ -50,7 +51,7 @@ impl Frame {
     pub fn rate_valid(&self) -> bool {
         endpoint(self.sequence) == Some(self.first)
             && self.dropped < self.sequence
-            && (1025..4096).contains(&self.segment)
+            && (1025..RATE_SEGMENTS).contains(&self.segment)
             && (self.segment * 580..=self.segment * 812).contains(&self.cut_us)
             && ((self.segment - 1) * 9600 + 1..=self.segment * 11000)
                 .contains(&(self.first + WIDTH - STRIDE))

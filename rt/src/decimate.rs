@@ -1,21 +1,24 @@
 //! Streaming decimator for a detached, audited circular buffer.
-//! One 1024-sample boxcar, then four length-4 averages at the intermediate rate.
+//! One 512-sample boxcar, then four length-8 averages at the intermediate rate.
 //! Preserve every fractional bit up to a single final Q5 rounding.
 use crate::ring::{WORDS, untouched};
 
-pub const BLOCK: u32 = 1024;
-pub const STEP: u32 = 4 * BLOCK;
+pub const BLOCK: u32 = 512;
+pub const MIDDLE: u32 = 10 * BLOCK;
+pub const SUMMARY: usize = 21;
+pub const STEP: u32 = 8 * BLOCK;
 pub const FIRST: u32 = 4 * STEP;
 
 #[derive(Default)]
 pub struct Filter {
     total: u32,
     sum: [u32; 2],
-    past: [[[i32; 2]; 3]; 4],
+    past: [[[i32; 2]; 8]; 4],
+    rolling: [[i32; 2]; 4],
     failed: bool,
 }
 
-/// Logical prefix, four aligned blocks, suffix and unused guard.
+/// Logical prefix, ten aligned blocks, suffix and unused guard.
 /// At most one of the four pieces wraps at the physical bank boundary.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
@@ -24,7 +27,7 @@ pub struct Layout {
     prefix: u32,
 }
 type Parts<'a> = [&'a mut [u32]; 2];
-pub type PartialSums = [u32; 9];
+pub type PartialSums = [u32; SUMMARY];
 
 impl Layout {
     pub fn new(first: u32, end: u32) -> Option<Self> {
@@ -32,15 +35,15 @@ impl Layout {
         (first < WORDS && end < WORDS && (9600..=11000).contains(&count)).then_some(Self {
             first,
             count,
-            prefix: 5 * BLOCK - first % BLOCK,
+            prefix: 8 * BLOCK - first % BLOCK,
         })
     }
     pub fn ranges(self) -> [core::ops::Range<usize>; 8] {
         let mut at = self.first;
         let lengths = [
             self.prefix,
-            STEP,
-            self.count - self.prefix - STEP,
+            MIDDLE,
+            self.count - self.prefix - MIDDLE,
             WORDS - self.count,
         ];
         let mut remaining = 0;
@@ -57,20 +60,20 @@ impl Layout {
     }
 }
 
-/// CPU0 reduces exactly four aligned blocks, without the filter state.
+/// CPU0 reduces exactly ten aligned blocks, without the filter state.
 pub fn middle(parts: Parts<'_>, mark: u32, reference: u32) -> Option<PartialSums> {
-    let mut out = [0; 9];
+    let mut out = [0; SUMMARY];
     let mut i = 0;
     for part in parts {
-        let (groups, tail) = part.as_chunks_mut::<1024>();
+        let (groups, tail) = part.as_chunks_mut::<512>();
         if !tail.is_empty() {
             return None;
         }
         for block in groups {
-            if i >= 8 {
+            if i >= 20 {
                 return None;
             }
-            activity(&mut out[8], block, reference);
+            activity(&mut out[20], block, reference);
             let mut sum = [0; 2];
             accumulate(block, mark, &mut sum)?;
             out[i] = sum[0];
@@ -78,7 +81,7 @@ pub fn middle(parts: Parts<'_>, mark: u32, reference: u32) -> Option<PartialSums
             i += 2;
         }
     }
-    (i == 8).then_some(out)
+    (i == 20).then_some(out)
 }
 
 fn activity(delta: &mut u32, part: &[u32], reference: u32) {
@@ -119,7 +122,7 @@ impl Filter {
         )
     }
 
-    /// CPU1 consumes its disjoint ranges, joining the four partial sums
+    /// CPU1 consumes its disjoint ranges, joining the ten partial sums
     /// in time order. A gap poisons the epoch, including earlier callbacks.
     pub fn join(
         &mut self,
@@ -138,7 +141,7 @@ impl Filter {
         if layout.first != self.total % WORDS
             || self.total.checked_add(layout.count).is_none()
             || len(&prefix) != layout.prefix as usize
-            || len(&suffix) != (layout.count - layout.prefix - STEP) as usize
+            || len(&suffix) != (layout.count - layout.prefix - MIDDLE) as usize
             || len(&unused) != (WORDS - layout.count) as usize
             || !unused.iter().all(|s| untouched(s, mark))
         {
@@ -149,8 +152,8 @@ impl Filter {
         let mut delta = 0;
         self.part(prefix, mark, reference, &mut delta, &mut emit)?;
         let sums = fetch()?;
-        delta |= sums[8];
-        for pair in sums[..8].as_chunks::<2>().0 {
+        delta |= sums[20];
+        for pair in sums[..20].as_chunks::<2>().0 {
             if pair[0] > 1023 * BLOCK || pair[1] > 1023 * BLOCK {
                 return None;
             }
@@ -193,17 +196,20 @@ impl Filter {
         }
     }
     fn next(&mut self) -> u32 {
-        let mut pair = self.sum.map(|x| x as i32 - 524288);
+        let mut pair = self.sum.map(|x| x as i32 - 262144);
         self.sum = [0; 2];
-        for stage in &mut self.past {
-            let old = pair;
-            for delayed in &*stage {
-                pair[0] += delayed[0];
-                pair[1] += delayed[1];
+        let slot = ((self.total / BLOCK) % 8) as usize;
+        // Subtract the outgoing value first. The transient holds seven
+        // inputs, even at the fourth stage where eight span 30 magnitude bits.
+        for (stage, sum) in self.past.iter_mut().zip(&mut self.rolling) {
+            for k in 0..2 {
+                sum[k] -= stage[slot][k];
+                sum[k] += pair[k];
             }
-            *stage = [old, stage[0], stage[1]];
+            stage[slot] = pair;
+            pair = *sum;
         }
-        let [i, q] = pair.map(|v| ((v + 4096) >> 13) as u16);
+        let [i, q] = pair.map(|v| ((v + 32768) >> 16) as u16);
         u32::from(i) | (u32::from(q) << 16)
     }
 }
@@ -211,7 +217,7 @@ impl Filter {
 #[inline(never)]
 fn accumulate(words: &mut [u32], mark: u32, sum: &mut [u32; 2]) -> Option<()> {
     let [mut i, mut q] = *sum;
-    // Bias signed ten-bit lanes before summing. At most 1024 * 1023
+    // Bias signed ten-bit lanes before summing. At most 512 * 1023
     // per lane, so wrapping_add is exact even with overflow checks enabled.
     let mut add = |w: u32| {
         let biased = w ^ 0x80200;

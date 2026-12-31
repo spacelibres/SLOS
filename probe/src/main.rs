@@ -349,7 +349,11 @@ fn main() -> Result<()> {
 
     let closed = matches!(mode.as_deref(), Some("--closed" | "--rate-closed"));
     if closed {
-        sleep(Duration::from_millis(3200));
+        sleep(Duration::from_millis(if experiment == "rate" {
+            11200
+        } else {
+            3200
+        }));
         if link.bytes_to_read()? != 0 || ask(&mut link, b"HELLO")? != id {
             return Err("unsolicited bytes or changed boot".into());
         }
@@ -459,7 +463,7 @@ fn main() -> Result<()> {
         println!("Digital windows=5 changing_unclipped_iq={active} rf=0");
     }
     if matches!(experiment, "delivery" | "rate") {
-        ring::endurance::delivery(&mut link, delivered)?;
+        ring::endurance::delivery(&mut link, delivered, experiment == "rate")?;
     } else if experiment == "ring" {
         ring::check(&mut link)?;
     } else if matches!(experiment, "normal" | "phy" | "dump" | "rx") {

@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.18 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.19 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -48,7 +48,7 @@ The 0.0.13 experiment permits two fixed receive gain words in addition to the bo
 
 The ring-lab image reserves two fixed 64 KiB banks during trusted startup. Only CPU 0 selects a hardware bank. CPU 1 consumes only a detached bank. The controls clear each bank before reporting. The bounded reuse trials overwrite consumed words with the sentinel and CPU 0 checks and clears both banks after draining. A failed scan may leave partially changed data and must prevent reuse. The 4,096-word profiling copy uses the idle snapshot window and is cleared and checked separately. A busy bank cannot be reserved again. The intentional delay is fixed in firmware. Neither timing nor the number of segments can be set by USB. No console request can start a trial, choose an address or read bank contents. CPU synchronization does not prove device quiescence. The readback and 3 µs settling interval are experimental. A fatal reset can interrupt clearing, so do not assume erasure on faults or use sensitive inputs.
 
-During ring-lab, delivery-lab or rate-lab startup only, the CPU 0 supervisor may service the existing one-second watchdog at up to seven progress checkpoints in a single 4,096-segment trial. A checkpoint requires a validated multiple of 512 segments with corresponding handoffs and no recorded failure. The supervisor checks its authority and the system fault latch before feeding. The steady-state task watchdog policy is unchanged. USB can neither enable these checkpoints nor set the injected delay.
+During ring-lab, delivery-lab or rate-lab startup only, the CPU 0 supervisor may service the existing one-second watchdog at up to seven progress checkpoints in a 4,096-segment trial or 31 in the 16,384-segment rate-lab trial. A checkpoint requires a validated multiple of 512 segments with corresponding handoffs and no recorded failure. The supervisor checks its authority and the system fault latch before feeding. The steady-state task watchdog policy is unchanged. USB can neither enable these checkpoints nor set the injected delay.
 
 The experiment's first-failure record is local to one run. An expected busy-reader refusal must stop acquisition and pass cleanup before a fresh recovery run is allowed. It never clears a fatal system latch. Incomplete runs, a corrupted report or a mismatch in the delayed segment cannot qualify as a successful experiment. Aggregate timing and index checks do not authenticate physical data.
 
@@ -65,3 +65,5 @@ The probe only logs counters. Raw values may remain in CPU registers, stacks, US
 In rate-lab the detached bank has two trusted owners of disjoint subranges. CPU 0 checks the boundaries, releases the partition, computes the middle and publishes partial sums. CPU 1 reads the other ranges and accepts the sums only for that sequence. The partition constrains software access within a shared address space. A compromised peer could violate the agreement. If either side fails, reject the trial and any provisional observations. Filter history and derived IQ can be sensitive too.
 
 The local slos-mcp binary is a read-only stdio service. Inputs are bounded numeric simulation parameters or empty objects. No network listener, arbitrary file paths, serial commands or subprocess execution are supported. Rebuild from a trusted checkout. A successful log check concerns the aggregates compiled into that binary. It does not authenticate the board or attest to the current state of attached hardware. The companion Skill confers no device privileges.
+
+The standalone vectors example uses deterministic synthetic inputs and no RF or ADC capture. It emits the fixed transcript over local USB. USB does not control its inputs or timing. During the test its watchdog is serviced after each complete tone. After the final record CPU 0 checks CPU 1 liveness before servicing the watchdog. This is a measurement harness with its own startup path. Never use its timing as the end-to-end hardware acquisition budget.

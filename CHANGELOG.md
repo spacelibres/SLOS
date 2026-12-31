@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.19 · 2027-01-01
+
+- 中文 · 过滤后的交付扩展至单次 16,384 段和三次背压恢复。改用 512 点累加与四级八点滑动和，增加双核合成对照、WASM 固定向量、MCP 扫频及 13 条证明。[实测与局限](verification/v19/README.md)。
+- English · Extended filtered delivery to 16,384 segments and three credit stalls. Reworked the fixed-point filter, added a dual-core synthetic harness, WASM vectors, an MCP sweep and thirteen proofs. No RF attribution.
+- 日本語 · 16,384 区間の処理と 3 回の送信停止・復帰に対応しました。固定小数点フィルターを更新し、双核での合成試験、WASM 固定ベクトル、MCP 周波数検査、証明 13 件を追加しました。RF 入力は未確認です。
+
 ## 0.0.18 · 2027-01-01
 
 - 中文 · 双核分区计算定点滤波与 4,096 倍降采样。增加独立协议、缺口检查、11 条 Lean 证明和只读 [MCP 与 Skill](mcp/README.md)。[实机记录](verification/v18/README.md)区分正常接收、背压和未订阅。射频输入未确认。

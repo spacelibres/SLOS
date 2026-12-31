@@ -192,7 +192,7 @@ impl Session {
                     // Bounded tail drain after hardware has been stopped and scrubbed.
                     let start = now();
                     while self.queue.counters()[2] > 0 && !self.failed && now() - start < 40_000 {
-                        self.read(usb, 4096);
+                        self.read(usb, u32::MAX);
                         self.send(usb);
                     }
                     let [selected, dropped, left, high, first, last, recovery] =
@@ -213,8 +213,14 @@ impl Session {
                         PAIRS as u32,
                     ])
                     .encode_mode(RATE);
-                    if !self.failed && usb.flush().is_ok() && usb.write(&end) == Ok(end.len()) {
-                        let _ = usb.flush();
+                    // One deadline for queued traffic and the final short USB packet.
+                    while !self.failed && now() - start < 40_000 {
+                        if usb.try_flush() {
+                            if usb.write(&end) == Ok(end.len()) {
+                                while !usb.try_flush() && now() - start < 40_000 {}
+                            }
+                            break;
+                        }
                     }
                 }
                 self.queue = Fifo::default();

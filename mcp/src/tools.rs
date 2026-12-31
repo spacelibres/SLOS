@@ -25,8 +25,14 @@ pub fn list() -> Vec<Value> {
             json!(["pause_frames"]),
         ),
         (
+            "slos_sweep",
+            "Run the 64 fixed synthetic tones on this host and measure gain. One tick is 1/16 of output rate.",
+            json!({}),
+            json!([]),
+        ),
+        (
             "slos_verify",
-            "Recalculate counters from the embedded 0.0.18 hardware logs. No live device access.",
+            "Recalculate counters from the embedded 0.0.19 hardware logs. No live device access.",
             json!({}),
             json!([]),
         ),
@@ -59,10 +65,13 @@ pub fn call(name: &str, args: &Value) -> Result<Value> {
                 .ok_or("pause_frames must be an integer from 0 to 512")?;
             queue(pause as u32)
         }
+        "slos_sweep" if len == 0 => Ok(sweep()),
         "slos_verify" if len == 0 => crate::evidence::verify(),
-        "slos_info" | "slos_filter_response" | "slos_queue_trial" | "slos_verify" => {
-            Err("unexpected parameters")
-        }
+        "slos_info"
+        | "slos_filter_response"
+        | "slos_queue_trial"
+        | "slos_verify"
+        | "slos_sweep" => Err("unexpected parameters"),
         _ => Err("unknown tool"),
     }
 }
@@ -129,4 +138,21 @@ fn queue(pause: u32) -> Result<Value> {
     Ok(
         json!({"source":"simulation","selected_frames":selected,"sent_frames":sent,"dropped_frames":lost,"high":peak,"first_drop":first,"last_drop":last,"resumed":resumed}),
     )
+}
+
+fn sweep() -> Value {
+    use slos_vectors::{OUTPUTS, TONES, energy, run};
+    let mut bank = vec![0; 16384];
+    let mut worst = 0.0_f64;
+    let mut points = Vec::new();
+    for tick in 1..=TONES {
+        let trace = run(tick, bank.as_mut_slice().try_into().unwrap());
+        let gain = (energy(&trace) as f64 / OUTPUTS as f64).sqrt() / 15360.;
+        if tick >= 14 && (tick % 16 <= 2 || tick % 16 >= 14) {
+            worst = worst.max(gain);
+        }
+        points.push(gain);
+    }
+    json!({"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
+        "gain":points,"peak_folded_gain_over_sampled_bins":worst,"rf_verified":false})
 }

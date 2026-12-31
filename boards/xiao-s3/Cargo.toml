@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-s3"
-version = "0.0.18"
+version = "0.0.19"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -9,7 +9,7 @@ publish = false
 
 [features]
 rate-lab = ["delivery-lab"]
-delivery-lab = ["ring-lab"]
+delivery-lab = ["ring-lab","slos-gp/delivery-lab"]
 ring-lab = ["dump-lab", "slos-gp/ring-lab"]
 rx-lab = ["dump-lab", "slos-gp/rx-lab"]
 dump-lab = ["phy-lab", "slos-gp/dump-lab"]
@@ -41,3 +41,6 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 overflow-checks = true
+
+[dev-dependencies]
+slos-vectors = { path = "../../vectors" }

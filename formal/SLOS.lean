@@ -985,4 +985,75 @@ theorem rate_emissions (n : ℕ) (warm : 16384 ≤ n) :
 #print axioms rate_join_gap
 #print axioms rate_emissions
 
+-- 0.0.19. Fixed-size extended epochs, revised arithmetic and distinct loss intervals.
+theorem extended_budget (n pairs elapsed : ℕ) (limit : n ≤ 16384)
+    (samples : pairs ≤ n*11000) (time : elapsed ≤ n*812) :
+    pairs < 2^32 ∧ elapsed+50000 < 14000000 ∧ 16*elapsed < 2^32 := by omega
+
+theorem extended_feed (n : ℕ) (live : 0 < n ∧ n < 16384) (aligned : n%512 = 0) :
+    1 ≤ n/512 ∧ n/512 ≤ 31 ∧ n/512*512 = n := by omega
+
+theorem extended_checkpoint (n : ℕ) (live : 0 < n ∧ n < 16384) (aligned : n%2048 = 0) :
+    n%512 = 0 ∧ n/2048 - 1 < 7 ∧ (n/2048 - 1 + 1)*2048 = n := by omega
+
+theorem extended_end (seq : ℕ) (ok : 1 ≤ seq ∧ seq ≤ 4416) :
+    let first := 10993664 + (seq-1)*32768
+    first%4096 = 0 ∧ first+7*4096 ≤ 155693056 ∧ first+7*4096 < 16383*9600 := by
+  dsimp
+  omega
+
+theorem split_ten (a n : ℕ) (h : 9600 ≤ n ∧ n ≤ 11000) :
+    let p := 4096 - a%512
+    3585 ≤ p ∧ p ≤ 4096 ∧ (a+p)%512 = 0 ∧ p+5120 < n ∧
+    p+5120+(n-p-5120)+(16384-n) = 16384 := by
+  dsimp
+  omega
+
+theorem split_ten_disjoint (p k : ℕ) :
+    (p ≤ k ∧ k < p+5120) ↔ ¬(k < p ∨ p+5120 ≤ k) := by omega
+
+theorem short_lane (k s x : ℕ) (count : k < 512) (sum : s ≤ 1023*k) (lane : x ≤ 1023) :
+    s+x ≤ 1023*(k+1) ∧ s+x ≤ 523776 := by omega
+
+theorem short_bias (s : ℤ) (h : 0 ≤ s ∧ s ≤ 523776) :
+    -262144 ≤ s-262144 ∧ s-262144 ≤ 261632 := by omega
+
+theorem rolling_eight (old leaving entering lo hi : ℤ)
+    (rest : 7*lo ≤ old-leaving ∧ old-leaving ≤ 7*hi)
+    (sample : lo ≤ entering ∧ entering ≤ hi) :
+    8*lo ≤ old-leaving+entering ∧ old-leaving+entering ≤ 8*hi := by omega
+
+theorem rolling_peak (lo hi : ℤ) (l : -262144*512 ≤ lo) (h : hi ≤ 261632*512)
+    (seven sample : ℤ) (rest : 7*lo ≤ seven ∧ seven ≤ 7*hi) (x : lo ≤ sample ∧ sample ≤ hi) :
+    -2147483648 ≤ seven ∧ seven < 2147483648 ∧
+    -1073741824 ≤ seven+sample ∧ seven+sample ≤ 1071644672 := by omega
+
+theorem extended_q5 (v : ℤ) (bound : -1073741824 ≤ v ∧ v ≤ 1071644672) :
+    let q := (v+32768)/65536;
+    -2147483648 ≤ v+32768 ∧ v+32768 < 2147483648 ∧
+    -16384 ≤ q ∧ q ≤ 16352 ∧ -32768 ≤ v-q*65536 ∧ v-q*65536 < 32768 := by
+  dsimp
+  omega
+
+theorem repeated_gap (seen lost first recovered : ℕ) (start : first = seen + lost + 9)
+    (resumption : first < recovered) :
+    recovered = seen + 8 + (lost + (recovered-first)) + 1 := by omega
+
+theorem three_losses (n a b c : ℕ) (balance : 4416 = n+a+b+c) :
+    35328 = n*8+a*8+b*8+c*8 := by omega
+
+#print axioms extended_budget
+#print axioms extended_feed
+#print axioms extended_checkpoint
+#print axioms extended_end
+#print axioms split_ten
+#print axioms split_ten_disjoint
+#print axioms short_lane
+#print axioms short_bias
+#print axioms rolling_eight
+#print axioms rolling_peak
+#print axioms extended_q5
+#print axioms repeated_gap
+#print axioms three_losses
+
 end SLOS

@@ -25,19 +25,22 @@ fn stream(lengths: &[usize], source: impl Fn(usize) -> u32) -> Vec<[i16; 2]> {
             let actual = [w as i16, (w >> 16) as i16];
             // Independent direct convolution in i64, no intermediate state.
             let mut reference = [0i64; 2];
-            for (k, c) in [1, 4, 10, 20, 31, 40, 44, 40, 31, 20, 10, 4, 1]
-                .into_iter()
-                .enumerate()
+            for (k, c) in [
+                1, 4, 10, 20, 35, 56, 84, 120, 161, 204, 246, 284, 315, 336, 344, 336, 315, 284,
+                246, 204, 161, 120, 84, 56, 35, 20, 10, 4, 1,
+            ]
+            .into_iter()
+            .enumerate()
             {
-                let stop = at as usize - 1024 * k;
-                for &v in &input[stop - 1024..stop] {
+                let stop = at as usize - 512 * k;
+                for &v in &input[stop - 512..stop] {
                     reference[0] += i64::from(signed10(v)) * c;
                     reference[1] += i64::from(signed10(v >> 10)) * c;
                 }
             }
             assert_eq!(
                 actual,
-                reference.map(|v| (v + 4096).div_euclid(8192) as i16)
+                reference.map(|v| (v + 32768).div_euclid(65536) as i16)
             );
             out.push(actual);
         });
@@ -68,13 +71,13 @@ fn rails_and_ties() {
         );
     }
     let ties = stream(&[10240; 4], |k| {
-        if (9216..10240).contains(&k) {
-            pack(1, -1)
+        if (15872..16384).contains(&k) {
+            pack(64, -64)
         } else {
             0
         }
     });
-    assert_eq!(ties[0], [6, -5]);
+    assert_eq!(ties[0], [1, 0]);
 }
 #[test]
 fn poison_on_hole_wrong_cursor_or_late_write() {
@@ -130,7 +133,7 @@ fn every_rotation_disjoint_and_complete() {
                 assert_eq!(r.start, cursor);
                 assert!(r.end <= 16384);
                 if j == 2 || j == 3 {
-                    assert_eq!(r.len() % 1024, 0);
+                    assert_eq!(r.len() % 512, 0);
                 }
                 cursor = r.end % 16384;
                 count += r.len();
@@ -145,9 +148,9 @@ fn every_rotation_disjoint_and_complete() {
 }
 #[test]
 fn invalid_or_absent_peer_latches_failure() {
-    for result in [None, Some([u32::MAX; 9])] {
+    for result in [None, Some([u32::MAX; 21])] {
         let mut filter = Filter::default();
-        let mut a = vec![0; 5120];
+        let mut a = vec![0; 4096];
         let mut b = vec![0; 1024];
         let mut guard = vec![MARK; 6144];
         let parts = [

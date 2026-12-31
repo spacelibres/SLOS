@@ -49,17 +49,26 @@ fn real_stdio_all_tools() {
         call("slos_filter_response", json!({"ratio":1.125})),
         call("slos_queue_trial", json!({"pause_frames":32})),
         call("slos_verify", json!({})),
+        call("slos_sweep", json!({})),
     ]);
     let r = exchange(&inputs);
-    assert_eq!(r.len(), 7);
+    assert_eq!(r.len(), 8);
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-11-25");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 5);
     assert_eq!(result(&r[2])["device_access"], false);
-    assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.9757876).abs() < 1e-5);
+    assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.97488688).abs() < 1e-5);
     assert!(result(&r[4])["gain"].as_f64().unwrap() < 0.001);
     assert_eq!(result(&r[5])["dropped_frames"], 24);
     assert_eq!(result(&r[5])["resumed"], 289);
-    assert_eq!(result(&r[6])["trials"][0]["received"], 6912);
+    assert_eq!(result(&r[6])["trials"].as_array().unwrap().len(), 6);
+    assert_eq!(result(&r[6])["trials"][0]["received"], 35328);
+    assert_eq!(result(&r[7])["gain"].as_array().unwrap().len(), 64);
+    assert!(
+        result(&r[7])["peak_folded_gain_over_sampled_bins"]
+            .as_f64()
+            .unwrap()
+            < 0.001
+    );
 }
 #[test]
 fn reject_invalid_inputs_and_recover() {

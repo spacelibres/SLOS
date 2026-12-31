@@ -6,7 +6,16 @@ use slos_ipc::{Sample, Subscriber};
 pub mod watchdog;
 pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;
-#[cfg(feature = "ring-lab")]
+#[cfg(feature = "delivery-lab")]
+pub const RING_KEYS: [&str; 6] = [
+    "RGPATH",
+    "RGLONG",
+    "RGLONGTIME",
+    "RGLONGEDGE",
+    "RGCOUNTS",
+    "RGSTAMPS",
+];
+#[cfg(all(feature = "ring-lab", not(feature = "delivery-lab")))]
 pub const RING_KEYS: [&str; 43] = [
     "RGPATH",
     "RGTIME",

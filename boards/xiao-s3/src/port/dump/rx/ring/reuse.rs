@@ -82,9 +82,9 @@ fn edge(ptr: *mut u32, hint: u32, start: bool) -> Option<u32> {
 #[cfg(feature = "rate-lab")]
 mod split {
     use super::*;
-    use slos_rt::decimate::{Layout, middle};
+    use slos_rt::decimate::{Layout, SUMMARY, middle};
     static JOIN: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
-    static SUMS: [[AtomicU32; 9]; 2] = [const { [const { AtomicU32::new(0) }; 9] }; 2];
+    static SUMS: [[AtomicU32; SUMMARY]; 2] = [const { [const { AtomicU32::new(0) }; SUMMARY] }; 2];
 
     // SAFETY: caller owns the indicated subrange of this detached bank.
     // Each range comes from a single immutable partition. Empty slices
@@ -108,7 +108,7 @@ mod split {
             let [_, _, c, d, _, _, _, _] = layout.ranges();
             // SAFETY: CPU0 owns ranges 2 and 3 only, up to JOIN.
             let parts = unsafe { [view(n, c), view(n, d)] };
-            let sums = middle(parts, MARK, reference).unwrap_or([u32::MAX; 9]);
+            let sums = middle(parts, MARK, reference).unwrap_or([u32::MAX; SUMMARY]);
             for (slot, value) in SUMS[n].iter().zip(sums) {
                 slot.store(value, Relaxed);
             }
@@ -181,6 +181,8 @@ pub(super) fn consume(
         return process(n);
     }
     let begin = now();
+    // The extended sequence passes the IDs used by the separate delay controls.
+    #[cfg(not(feature = "delivery-lab"))]
     match id {
         101 => delay(LAG),
         NEAR_BASE..=10064 => delay(NEAR_US),
@@ -226,7 +228,9 @@ fn finish(out: &mut Row, n: usize, epoch: u32) {
     out[8] = (now() as u32).wrapping_sub(epoch);
 }
 
-use slos_rt::ring::audit::{Audit, Failure};
+use slos_rt::ring::audit::{Epoch, Failure};
+type Audit = Epoch<{ cfg!(feature = "rate-lab") }>;
+const INTERVAL: u32 = Audit::LIMIT / 8;
 const LONG_BASE: u32 = 1001;
 const NEAR_BASE: u32 = 10001;
 const MISS_BASE: u32 = 20001;
@@ -256,18 +260,19 @@ pub(super) fn test(
     rows: &mut [Row],
     progress: &mut dyn FnMut(crate::port::Progress),
 ) -> bool {
-    rows[0] = core::array::from_fn(|i| COST[i].load(Relaxed));
-    let (short, extra) = rows.split_at_mut(21);
-    let (reports, points) = extra.split_at_mut(12);
     if cfg!(feature = "delivery-lab") {
+        let (reports, points) = rows.split_at_mut(3);
         return run(
             s,
-            &mut reports[..3],
-            Plan::new(LONG_BASE, 4096, 0, 0),
+            reports,
+            Plan::new(LONG_BASE, Audit::LIMIT, 0, 0),
             points,
             progress,
         );
     }
+    rows[0] = core::array::from_fn(|i| COST[i].load(Relaxed));
+    let (short, extra) = rows.split_at_mut(21);
+    let (reports, points) = extra.split_at_mut(12);
     if !run(
         s,
         &mut short[1..18],
@@ -443,9 +448,11 @@ fn run(
                     }
                     completed(&mut audit, pending, base, threshold, progress);
                     if base == LONG_BASE && audit.checkpoint() {
-                        let slot = (steps / 512 - 1) as usize;
-                        points[0][slot] = audit.summary().total;
-                        points[1][slot] = pending[9];
+                        if steps.is_multiple_of(INTERVAL) {
+                            let slot = (steps / INTERVAL - 1) as usize;
+                            points[0][slot] = audit.summary().total;
+                            points[1][slot] = pending[9];
+                        }
                         progress(crate::port::Progress::Feed);
                         feeds += 1;
                     }
@@ -559,8 +566,8 @@ fn run(
         if base == LONG_BASE {
             points[0][7] = audit.total;
             points[1][7] = elapsed;
-            points[0][8..].copy_from_slice(&[512, limit, WORDS]);
-            points[1][8..].copy_from_slice(&[512, limit, feeds]);
+            points[0][8..].copy_from_slice(&[INTERVAL, limit, WORDS]);
+            points[1][8..].copy_from_slice(&[INTERVAL, limit, feeds]);
         }
     }
     #[cfg(feature = "delivery-lab")]

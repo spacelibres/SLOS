@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [features]
+delivery-lab=["ring-lab"]
 ring-lab=["dump-lab"]
 rx-lab=["dump-lab"]
 iq-lab=[]

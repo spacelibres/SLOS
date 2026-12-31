@@ -34,13 +34,21 @@ pub struct Summary {
 }
 
 #[derive(Default)]
-pub struct Audit {
+pub struct Epoch<const EXTENDED: bool> {
     result: Summary,
     cut: u32,
     last_finish: u32,
 }
 
-impl Audit {
+pub type Audit = Epoch<false>;
+pub type Extended = Epoch<true>;
+impl<const EXTENDED: bool> Epoch<EXTENDED> {
+    pub const LIMIT: u32 = if EXTENDED {
+        slos_ipc::delivery::RATE_SEGMENTS
+    } else {
+        4096
+    };
+    const MAX_US: u32 = if EXTENDED { 14_000_000 } else { 4_000_000 };
     pub fn summary(&self) -> &Summary {
         &self.result
     }
@@ -65,7 +73,7 @@ impl Audit {
             cut,
             poll,
         ] = row;
-        if self.result.segments >= 4096
+        if self.result.segments >= Self::LIMIT
             || base.checked_add(self.result.segments) != Some(id)
             || bank != self.result.segments % 2
             || flags != 3
@@ -84,9 +92,9 @@ impl Audit {
             || count.abs_diff(16 * (cut - self.cut)) > 128
             || begin < cut
             || begin < self.last_finish
-            || begin > 4_000_000
+            || begin > Self::MAX_US
             || !(1..=50_000).contains(&work)
-            || !(begin + work..=4_000_000).contains(&free)
+            || !(begin + work..=Self::MAX_US).contains(&free)
         {
             return Err(Failure::Report);
         }
@@ -140,7 +148,7 @@ impl Audit {
     pub fn checkpoint(&self) -> bool {
         self.result.first.is_none()
             && self.result.segments > 0
-            && self.result.segments < 4096
+            && self.result.segments < Self::LIMIT
             && self.result.segments.is_multiple_of(512)
             && self.result.checks == self.result.segments
     }

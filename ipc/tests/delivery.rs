@@ -143,7 +143,7 @@ fn rate_schedule_stride_and_wire_separation() {
     assert_eq!(endpoint(RATE_FRAMES + 1), None);
     for count in [9600, 10240, 10247, 11000] {
         let mut seq = 0;
-        for n in 1..=4096 {
+        for n in 1..=slos_ipc::delivery::RATE_SEGMENTS {
             let total = n * count;
             if let Some(k) = ready(total, count) {
                 seq += 1;

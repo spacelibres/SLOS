@@ -1,6 +1,6 @@
 # SLOS MCP · 本地工具与 Skill
 
-`slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。四个工具只执行内置计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
+`slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。五个工具只执行内置计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
 ## Setup
 
@@ -31,9 +31,10 @@ Open a new session and ask `$slos` to verify the recorded trials. To remove this
 | `slos_info` | `{}` | Compiled stride, payload, version, access and RF status |
 | `slos_filter_response` | `{"ratio":0.0625}` | Synthetic complex tone at a multiple of output frequency in [0, 2048]. Reports quantized gain from the portable Rust filter |
 | `slos_queue_trial` | `{"pause_frames":32}` | Stop servicing the actual eight-slot Rust queue for 0–512 candidate arrivals after frame 256. Drain immediately after the pause |
-| `slos_verify` | `{}` | Recompute [recorded v18](../verification/v18/README.md) counters, timing, loss and recovery. No access to live hardware |
+| `slos_sweep` | `{}` | Compute 64 deterministic tones at ticks 1–64 in units of output rate / 16. The folding metric covers only the tested bins within 2 ticks of harmonics 1–4 |
+| `slos_verify` | `{}` | Recompute [recorded v19](../verification/v19/README.md) counters, timing, loss and all three independent recoveries. No access to live hardware |
 
-A pause of 32 frame arrivals retains eight and drops 24. The simulation has no USB scheduling model. A historical trial can have a different gap. Gain is RMS complex amplitude over 77 filtered outputs divided by 480 input counts times 32. Zeros are quantized. Neither simulation is a physical RF measurement.
+A pause of 32 frame arrivals retains eight and drops 24. The simulation has no USB scheduling model. A historical trial can have a different gap. The floating-point tone generator in slos_filter_response measures 77 filtered outputs. The fixed lookup generator in slos_sweep measures 37 per tick. Both report RMS complex amplitude divided by (480 × 32). Input quantization differs slightly. Zeros are quantized. Neither simulation is a physical RF measurement.
 
 The server implements [MCP initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) over [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Use newline-delimited JSON-RPC, one message per line up to 16,384 bytes including LF. Send initialize, notifications/initialized, tools/list and tools/call. Tool results contain JSON in a text content block. Unknown tools and invalid arguments fail closed. Tool output is evidence, never authorization for device operations.
 
