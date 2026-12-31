@@ -16,6 +16,9 @@ fn results() -> [u32; 7] {
 }
 
 pub(super) fn measure(profile: u32) -> [u32; 5] {
+    trial(profile, 1, 2000)
+}
+fn trial(profile: u32, arm_us: u64, budget: u64) -> [u32; 5] {
     let mode = read(MODE);
     let old = read(CTRL);
     assert_eq!(old & 3, 0);
@@ -30,7 +33,7 @@ pub(super) fn measure(profile: u32) -> [u32; 5] {
     write(CTRL, config);
     write(CTRL, config | 1);
     let arm = now();
-    while now() - arm < 1 {
+    while now() - arm < arm_us {
         core::hint::spin_loop()
     }
     let armed = done();
@@ -39,7 +42,7 @@ pub(super) fn measure(profile: u32) -> [u32; 5] {
     let latched = read(CTRL) == config | 3 && read(MODE) == select;
     let first = done();
     let mut last = first;
-    while last == 0 && now() - start < 2000 {
+    while last == 0 && now() - start < budget {
         let v = monitor();
         low = low.min(v);
         high = high.max(v);
@@ -64,4 +67,26 @@ pub(super) fn measure(profile: u32) -> [u32; 5] {
         activity |= u32::from(after[i] != before[i]) << (i + 8);
     }
     [profile, flags, elapsed, activity, low | (high << 8)]
+}
+
+/// Isolate timeout, arm delay and integration length, leaving mode/clock alone.
+#[cfg(feature = "handoff-lab")]
+pub(super) fn contrast(mode: u32, out: &mut [u32; 17]) {
+    out[0] = mode;
+    let source = read(0x600a_0910) & 0xc300;
+    out[1] = source;
+    for (i, (profile, arm, limit)) in [(mode, 1, 8000), (mode, 64, 2000), (mode ^ 1, 1, 2000)]
+        .into_iter()
+        .enumerate()
+    {
+        let [_, flags, us, activity, span] = trial(profile, arm, limit);
+        let offset = 2 + 5 * i;
+        out[offset..offset + 5].copy_from_slice(&[
+            flags,
+            us,
+            activity,
+            span,
+            read(0x600a_0910) & 0xc300,
+        ]);
+    }
 }

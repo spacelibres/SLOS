@@ -445,6 +445,7 @@ fn reject_changed_bus_controls() {
     }
 }
 
+mod relay;
 const HANDOFF: &str = include_str!("../../verification/v27/c6-handoff.txt");
 const REPLAY: &str = include_str!("../../verification/v27/c6-repeat.txt");
 fn handoff(log: &str) -> Result<Value> {
@@ -508,6 +509,7 @@ fn reject_bad_handoffs() {
 
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["relay_v28"] = relay::verify()?;
     report["handoff_v27"] = json!({"source":"embedded verification/v27 c6-handoff and c6-repeat","trials":[handoff(HANDOFF)?,handoff(REPLAY)?],"filter_length":1024,"rf_verified":false});
     report["rx_v26"] = json!({"source":"embedded verification/v26 c6-bus, c6-cycle and c6-repeat",
         "bus":bus(MAPPED,true)?,"selector_profile_80":[393,256],"trials":[cycle(CYCLE)?,cycle(AGAIN)?],

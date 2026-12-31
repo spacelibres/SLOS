@@ -9,6 +9,8 @@ use esp_hal::{
     peripherals::LP_CORE,
 };
 
+#[cfg(feature = "handoff-lab")]
+mod relay;
 const BASE: usize = 0x5000_3000;
 #[repr(C)]
 struct Mail {
@@ -43,6 +45,8 @@ unsafe extern "C" fn worker() -> ! {
     let mut prev = 0u32;
     let mut state = READY;
     m.boot.store(READY, Release);
+    #[cfg(feature = "handoff-lab")]
+    relay::consume();
     loop {
         let seq = m.request.load(Acquire);
         if seq == prev {

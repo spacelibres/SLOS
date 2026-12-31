@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.28 · 2027-01-01
+
+- 中文 · C6 增加 HP 到 LP 的四槽队列、序号与双核摘要核对、过载恢复、六组数字输入和三种估计器对照。调整 D0 审计起始时机。更新 MCP、Skill 和 10 项 Lean 证明。[实测与限制](verification/v28/README.md)
+- English · Added a four-slot HP to LP queue, sequence and digest checks, overload recovery, six digital controls, estimator contrasts and phase-aware D0 checks. Updated evidence tools and Lean proofs. RF remains unverified.
+- 日本語 · C6 のコア間転送、過負荷時の復帰、6 組の合成入力、推定器の対照試験を追加しました。D0 の検証開始時点、MCP、Skill と Lean 証明を更新しました。
+
 ## 0.0.27 · 2027-01-01
 
 - 中文 · C6 增加双区实时轮换、逐字检查和连续 1,024 点求和，MCP 与 Skill 支持复核。新增 11 项 Lean 证明。[实测和未通过的试验](verification/v27/README.md)

@@ -102,3 +102,7 @@ The experimental C6 cycle mode drives GPIO3 and GPIO14 on the XIAO board only. K
 ### 0.0.27
 
 Only the exclusive C6 handoff experiment alternates SRAM ownership. The two permitted active field values are 2 and 4. All other banks stay outside the consumer. The CPU never borrows an active bank. A malformed word, guard change, bad index or missed time budget invalidates the run. Partial scrubbing on reset or power loss is possible. The completed experiment clears the reserved region with readback. The bounded callback must stay local and nonblocking. Aggregate replay cannot authenticate a device or certify RF origin.
+
+### 0.0.28
+
+The startup relay uses a single HP producer and a single LP consumer in reserved LP RAM. A release store publishes each validated batch, an acquire load precedes consumption and slot reuse requires the corresponding acknowledgement. The payload contains signed sums and no pointers. The LP worker rejects malformed lengths and out-of-range sums. Overflow drops the newest whole batch without overwriting queued data. The rolling digest is for error detection only. Physical isolation, authentication, guaranteed erasure on reset and independent RF attribution remain outside this result.

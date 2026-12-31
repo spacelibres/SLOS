@@ -1518,4 +1518,57 @@ theorem c6_block_capacity (pending count : ℕ) (a : pending < 1024) (b : count 
 #print axioms c6_block_step
 #print axioms c6_block_capacity
 
+/- LP relay invariants are conditional on single producer/consumer ownership
+   and the publication order. The hardware memory model is outside this proof. -/
+theorem relay_slot_bounds (slot k : ℕ) (hs : slot < 4) (hk : k < 14) :
+    2*k+1 < 28 ∧ 52 + 120*slot + 8 + 8*k + 8 ≤ 532 ∧
+    0x50003100 + 52 + 120*slot + 8 + 8*k + 8 ≤ 0x50004000 := by omega
+
+theorem relay_no_alias (read write old : ℕ)
+    (hr : read ≤ old) (ho : old < write) (hw : write < read+4) :
+    old%4 ≠ write%4 := by omega
+
+theorem relay_capacity (read write : ℕ)
+    (hr : read ≤ write) (hw : write < read+4) :
+    0 < write+1-read ∧ write+1-read ≤ 4 := by omega
+
+theorem relay_pairs (count phase : ℕ)
+    (hc : 13312 ≤ count ∧ count ≤ 13440) (hp : phase < 1024) :
+    13 ≤ (phase+count)/1024 ∧ (phase+count)/1024 ≤ 14 := by omega
+
+theorem relay_pause (offered slots queued lost : ℕ)
+    (ho : offered = 268-257+1) (hs : slots = 4) (hq : queued = min slots offered)
+    (hl : queued+lost = offered) : queued = 4 ∧ lost = 8 := by
+  subst offered slots queued
+  omega
+
+theorem relay_lost_pairs (lost words phase : ℕ)
+    (hw : 8*13312 ≤ words ∧ words ≤ 8*13440)
+    (hp : phase < 1024) (hl : lost = (phase+words)/1024) :
+    104 ≤ lost ∧ lost ≤ 105 := by omega
+
+theorem relay_recovery (last first lost resumed : ℕ)
+    (hl : first = last+1) (hm : resumed = first+lost) :
+    resumed-last-1 = lost ∧ last < resumed := by omega
+
+theorem relay_totals (n read lost : ℕ) (a : n = read+lost)
+    (b : n = 1024) (c : lost = 8) : read = 1016 := by omega
+
+theorem relay_synthetic : 13329*8 = 104*1024+136 ∧ 104*6 = 624 ∧
+    (4*64+4*1024)*14 + 624 < 100000 := by decide
+
+theorem relay_sum_range (word : ℤ) (bound : -512 ≤ word ∧ word ≤ 511) :
+    -524288 ≤ word*1024 ∧ word*1024 ≤ 523264 := by omega
+
+#print axioms relay_slot_bounds
+#print axioms relay_no_alias
+#print axioms relay_capacity
+#print axioms relay_pairs
+#print axioms relay_pause
+#print axioms relay_lost_pairs
+#print axioms relay_recovery
+#print axioms relay_totals
+#print axioms relay_synthetic
+#print axioms relay_sum_range
+
 end SLOS

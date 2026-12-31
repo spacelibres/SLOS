@@ -76,6 +76,11 @@ fn check_frame(buf: &[u8; BYTES], prev: Option<&Block>) -> Result<Block> {
     }
     Ok(b)
 }
+// Target phase four of a 32-sample block. A status read near the last
+// tick can race the next drain before the first USB request is serviced.
+fn pause_ms(seq: u32) -> u64 {
+    150 + u64::from((36 - (seq % 32 + 150) % 32) % 32)
+}
 fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
     for cmd in [b"SLOS-", b"SLOST", b"SLOSW"] {
         if request(p, cmd)? != "DENY" {
@@ -83,8 +88,11 @@ fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
         }
     }
     let before = stats(p)?;
-    sleep(Duration::from_millis(150));
+    sleep(Duration::from_millis(pause_ms(before[0])));
     let start = stats(p)?;
+    if start[0] % 32 >= 16 || start[4] != start[0] / 32 {
+        return Err("status too close to a drain boundary".into());
+    }
     if start[0]
         .checked_sub(before[0])
         .is_none_or(|d| !(140..=350).contains(&d))
@@ -137,6 +145,9 @@ fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
         witness = Some(digest);
         if i == 0 {
             host = arrival;
+            if b.first != u64::from(start[4]) * 32 + 1 {
+                return Err("first ADC block skipped after status".into());
+            }
             board = b.start_us;
             first = b.first;
         }
@@ -334,11 +345,13 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
 }
 
 fn handoff(p: &mut (impl Read + Write)) -> Result<()> {
-    let rows = frozen(p, 6)?;
-    let [n, w, t, peak, margin] =
-        slos_rt::handoff::verify(rows.iter().map(String::as_str)).ok_or("invalid bank handoff")?;
+    let rows = frozen(p, slos_rt::relay::ROWS)?;
+    let a = slos_rt::relay::verify(rows.iter().map(String::as_str))
+        .ok_or("invalid LP relay or handoff")?;
+    let [n, w, t, peak, margin] = a.capture;
     println!(
-        "HANDOFF segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} rf=0"
+        "RELAY segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} generated={} received={} dropped={} offer_us={} synthetic={} rf=0",
+        a.generated, a.received, a.dropped, a.peak_us, a.synthetic
     );
     Ok(())
 }
@@ -563,6 +576,14 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn phase_target_retains_the_full_pause() {
+        for phase in (0..32).chain([u32::MAX]) {
+            let ms = pause_ms(phase);
+            assert!((150..=181).contains(&ms));
+            assert_eq!((u64::from(phase) + ms) % 32, 4);
+        }
+    }
     #[test]
     fn distinguish_audit_failures() {
         let start = [32, 2, 1, 0, 1, 32];

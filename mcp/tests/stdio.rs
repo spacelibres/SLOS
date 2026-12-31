@@ -64,6 +64,12 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let relay = &rx["relay_v28"];
+    assert_eq!(relay["rf_verified"], false);
+    assert_eq!(relay["capacity_batches"], 4);
+    assert_eq!(relay["trials"][0]["segments"], 4352);
+    assert_eq!(relay["trials"][1]["synthetic"], 624);
+    assert_eq!(relay["synthetic_response"][3]["first_block_amplitude"], 0.0);
     let h = &rx["handoff_v27"];
     assert_eq!(h["filter_length"], 1024);
     assert_eq!(h["trials"][0]["segments"], 2304);

@@ -132,9 +132,17 @@ fn fold(part: &mut [u32]) -> [u32; 4] {
 
 /// Replay bounded summaries, without inferring a physical rate or input source.
 /// Output is [segments, words, elapsed_us, peak_cost_us, min_headroom_words].
-pub fn verify<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u32; 5]> {
+pub fn verify<'a>(rows: impl Iterator<Item = &'a str>) -> Option<[u32; 5]> {
+    verify_modes(rows, [70, 77, 79, 80, 83, 85], |_| {})
+}
+
+pub(crate) fn verify_modes<'a, const N: usize>(
+    mut rows: impl Iterator<Item = &'a str>,
+    modes: [u32; N],
+    mut record: impl FnMut([u32; 17]),
+) -> Option<[u32; 5]> {
     let mut total = [0, 0, 0, 0, TARGET];
-    for mode in [70, 77, 79, 80, 83, 85] {
+    for mode in modes {
         let mut fields = rows
             .next()?
             .strip_prefix("C6H ")?
@@ -196,6 +204,7 @@ pub fn verify<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u32; 5]> {
         {
             return None;
         }
+        record(r);
         total[0] += n;
         total[1] += words;
         total[2] += us;

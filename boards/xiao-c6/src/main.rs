@@ -237,6 +237,8 @@ fn main() -> ! {
         rows
     };
     #[cfg(feature = "handoff-lab")]
+    let peer = port::Peer::start(p.LP_CORE);
+    #[cfg(feature = "handoff-lab")]
     let sense_report = port::dump::handoffs(|| wdt.feed());
     #[cfg(all(
         feature = "bus-lab",
@@ -247,6 +249,7 @@ fn main() -> ! {
     let sense_report = port::dump::gates();
     #[cfg(all(feature = "sense-lab", not(feature = "gate-lab")))]
     let sense_report = port::dump::senses();
+    #[cfg(not(feature = "handoff-lab"))]
     let peer = port::Peer::start(p.LP_CORE);
     port::prepare_adc();
     let mut cfg = AdcConfig::new();
@@ -337,7 +340,12 @@ fn main() -> ! {
             #[cfg(feature = "sense-lab")]
             let (tag, row, last) = (
                 if cfg!(feature = "handoff-lab") {
-                    "C6H"
+                    match index {
+                        0..=7 => "C6H",
+                        8..=15 => "C6L",
+                        16..=23 => "C6E",
+                        _ => "C6V",
+                    }
                 } else if cfg!(feature = "cycle-lab") {
                     "C6Y"
                 } else if cfg!(feature = "bus-lab") {

@@ -87,12 +87,20 @@ pub fn cycles(rows: &mut [[u32; 17]], mut feed: impl FnMut()) {
 #[cfg(feature = "handoff-lab")]
 mod handoff;
 #[cfg(feature = "handoff-lab")]
-pub fn handoffs(mut feed: impl FnMut()) -> [[u32; 17]; 6] {
-    [70, 77, 79, 80, 83, 85].map(|profile| {
-        let row = capture(WORDS, 3, true, 15, profile);
+pub fn handoffs(mut feed: impl FnMut()) -> [[u32; 17]; 30] {
+    let mut rows = [[0; 17]; 30];
+    for (i, mode) in [70, 77, 79, 80, 83, 85, 79, 80].into_iter().enumerate() {
+        rows[8 + i][1] = u32::from(i >= 6);
+        let (rx, aux) = rows.split_at_mut(16);
+        rx[i] = capture(WORDS, 3, true, 15, mode, &mut rx[8 + i], &mut aux[i]);
         feed();
-        row
-    })
+    }
+    for (out, bin) in rows[24..].iter_mut().zip(slos_rt::relay::TONES) {
+        handoff::synthetic(bin, out);
+        feed();
+    }
+    super::relay::close();
+    rows
 }
 #[cfg(all(
     feature = "bus-lab",
@@ -132,9 +140,17 @@ pub fn gates() -> [[u32; 17]; 26] {
         capture(1024, 3, true, source, profile)
     })
 }
-fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32; 17] {
+fn capture(
+    count: usize,
+    divider: u32,
+    fe: bool,
+    source: u32,
+    mode: u32,
+    #[cfg(feature = "handoff-lab")] relay: &mut [u32; 17],
+    #[cfg(feature = "handoff-lab")] contrast: &mut [u32; 17],
+) -> [u32; 17] {
     // SAFETY: startup in an exclusive RAM image. This board owns all
-    // four banks and no modem driver, LP task or ADC runs yet.
+    // four banks and no modem driver or ADC runs yet. The optional LP worker only accesses LP RAM.
     let (hp, sys) = unsafe { (&*esp32c6::HP_SYS::ptr(), &*esp32c6::MODEM_SYSCON::ptr()) };
     let bank = hp.sram_usage_conf();
     let clocks = sys.clk_conf();
@@ -285,7 +301,8 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         assert_eq!((count, divider, source), (WORDS, 3, 15));
         assert_eq!(read(LANES), order);
         assert_eq!(read(SOURCE) & 0x78000, 15 << 15);
-        handoff::transfer(owner, &mut row);
+        handoff::transfer(owner, &mut row, relay);
+        sense::contrast(mode, contrast);
     }
     #[cfg(not(feature = "handoff-lab"))]
     {
