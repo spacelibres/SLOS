@@ -7,8 +7,11 @@ pub mod watchdog;
 pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;
 #[cfg(feature = "ring-lab")]
-pub const RING_KEYS: [&str; 8] = [
+pub const RING_KEYS: [&str; 29] = [
     "RGPATH", "RGTIME", "RGFIRST", "RGSECOND", "RGRUN", "RGTHIRD", "RGFOURTH", "RGREPEAT",
+    "RGBENCH", "RGFAST", "RGSEGA", "RGSEGB", "RGSEGC", "RGSEGD", "RGSEGE", "RGSEGF", "RGSEGG",
+    "RGSEGH", "RGSEGI", "RGSEGJ", "RGSEGK", "RGSEGL", "RGSEGM", "RGSEGN", "RGSEGO", "RGSEGP",
+    "RGLATE", "RGSLOWA", "RGSLOWB",
 ];
 #[cfg(all(feature = "ring-lab", feature = "rx-lab"))]
 pub const RING_BASE: usize = 5 + RX_KEYS.len();

@@ -774,4 +774,50 @@ theorem ring_consumer_overlap (beginUs stopUs workUs : ℕ)
 #print axioms ring_busy_preserved
 #print axioms ring_consumer_overlap
 
+-- 0.0.15. The two sub-slices cover the requested payload exactly,
+-- with the wrapped prefix disjoint from the suffix at first.
+theorem reuse_split (first n : ℕ) (f : first < 16384) (h : n ≤ 11000) :
+    let front := min n (16384-first)
+    let back := n-front
+    front+back = n ∧ first+front ≤ 16384 ∧ back ≤ first ∧
+    (first-back) + (16384-first-front) = 16384-n := by
+  dsimp
+  omega
+
+theorem reuse_group_tail (n : ℕ) :
+    4 * (n/4) + n%4 = n ∧ n%4 < 4 := by omega
+
+theorem reuse_alternate (i : ℕ) :
+    i%2 ≠ (i+1)%2 ∧ (i+2)%2 = i%2 := by omega
+
+-- A cut at the previous physical endpoint preserves cumulative progress.
+theorem reuse_endpoint (total count first : ℕ) (start : first = total%16384) :
+    (first+count)%16384 = (total+count)%16384 := by
+  rw [start, Nat.mod_add_mod]
+
+theorem reuse_slack (beginUs workUs freeUs pollUs cutUs : ℕ)
+    (released : beginUs + workUs ≤ freeUs)
+    (early : freeUs < pollUs) (observed : pollUs ≤ cutUs) :
+    0 < pollUs-freeUs ∧ beginUs+workUs+(pollUs-freeUs) ≤ cutUs := by omega
+
+theorem reuse_late (start poll cut work : ℕ) (busy : start < poll)
+    (stopped : poll ≤ cut) (still : cut < start+work) :
+    start < cut ∧ work > poll-start := by omega
+
+theorem reuse_count (segments : ℕ) (both : 2 ≤ segments) :
+    (segments-2) + 2 = segments ∧ segments-2 < segments := by omega
+
+theorem reuse_benchmark (a b c d e : ℕ)
+    (ab : a ≤ b) (bc : b ≤ c) (cd : c ≤ d) (de : d ≤ e) :
+    (b-a)+(c-b)+(d-c)+(e-d) = e-a := by omega
+
+#print axioms reuse_split
+#print axioms reuse_group_tail
+#print axioms reuse_alternate
+#print axioms reuse_endpoint
+#print axioms reuse_slack
+#print axioms reuse_late
+#print axioms reuse_count
+#print axioms reuse_benchmark
+
 end SLOS

@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.14 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.15 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -133,3 +133,9 @@ Use the same RAM-only `rx-lab` procedure and matching `slos-probe COM5 --rx`. Th
 Use the RAM procedure above with `cargo +esp build --release --locked --features ring-lab` in the board directory. Before loading, check the ELF with `xtensa-esp-elf-nm -n` against the [port contract](PORT.md). Keep both `--ram` and `--no-stub`. Run `cargo run --release --locked -p slos-probe -- COM5 --ring` at the repository root. Use a dedicated board and verified port. Do not mix with rx-lab or any independent lab.
 
 Each boot takes four timed snapshots and two finite ring trials after the five digital baseline windows. The console exposes cached summaries only. The probe reads each row twice, checks that writes are denied and requires observed backpressure in both trials. A successful result includes `reuse_denied=2 sustained=0 rf=0`. See the [six boot records](../../verification/v14/README.md).
+
+### Bounded reuse in 0.0.15
+
+Build the same `ring-lab` feature and use the matching `--ring` probe as above. Keep the verified RAM procedure. The original RING result covers only the two controls. A separate REUSE line must report 16 segments, 14 reuses, positive minimum slack, zero index gaps and one denied reuse under injected delay. Both trials run automatically at startup. USB only reads cached summaries.
+
+RGBENCH reports a 4,096-word timing sample. RGFAST and RGSEGA through RGSEGP cover normal operation. RGLATE, RGSLOWA and RGSLOWB cover the forced delay. See the [field definitions and results](../../verification/v15/README.md). To reproduce the measurements offline, run `cargo test --release --locked -p slos-probe --bin slos-probe reproduce_reuse -- --nocapture` at the repository root.

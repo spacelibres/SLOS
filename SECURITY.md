@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.14 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.15 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -28,7 +28,7 @@ SLOS 0.0.14 is a lab prototype. Run only trusted firmware on an isolated develop
 
 The `phy-lab` build and its `dump-lab` extension power and reset the modem wrapper on a dedicated board. Its initial state must indicate isolation and power-down. A reset destroys internal modem state. Only the trusted CPU 0 startup path can run the trial. The console reports cached results and accepts no addresses, calibration data, tuning or replay in this build. Failed restoration stops watchdog feeding. Serial reports are unauthenticated. The counter is independent of the RF path and cannot establish RF readiness.
 
-The S3 dump interface is empirical. Its register behavior and SRAM mapping may differ across chips or revisions. The lab uses a dedicated linker layout, CPU 0 only, while CPU 1 and DMA are stopped. Snapshot size, source, rates and destinations are fixed at build time. Neither raw memory nor a trigger is exposed to the console. A 16-word guard detects local overruns. It cannot contain arbitrary hardware writes. Failed restoration or guard checks stop the board through the existing fault path. A clean halt or watchdog reset cannot guarantee erasure on every failure.
+The S3 dump interface is empirical. Its register behavior and SRAM mapping may differ across chips or revisions. The lab uses a dedicated linker layout, with CPU 0 controlling the engine before regular CPU 1 jobs and DMA start. Only ring-lab starts a trusted consumer early on CPU 1. Snapshot size, source, rates and destinations are fixed at build time. Neither raw memory nor a trigger is exposed to the console. A 16-word guard detects local overruns. It cannot contain arbitrary hardware writes. Failed restoration or guard checks stop the board through the existing fault path. A clean halt or watchdog reset cannot guarantee erasure on every failure.
 
 ## Change review
 
@@ -38,7 +38,7 @@ Review each new command, endpoint, interrupt and DMA buffer for ownership, bound
 
 ## S3 RX experiment
 
-Only `rx-lab` issues fixed receive-side PBUS commands. Its empirical register assumptions are specific to the tested S3. Never run it alongside a modem stack. Keep the board isolated. Firmware checks selected TX controls and never requests transmission. These checks cannot establish RF silence or analog restoration. If interrupted, retained analog control bits may block a later trial. Disconnect power and recheck the intended board before retrying. No console override is available.
+Only `rx-lab` and `ring-lab` issue fixed receive-side PBUS commands. Their empirical register assumptions are specific to the tested S3. Never run it alongside a modem stack. Keep the board isolated. Firmware checks selected TX controls and never requests transmission. These checks cannot establish RF silence or analog restoration. If interrupted, retained analog control bits may block a later trial. Disconnect power and recheck the intended board before retrying. No console override is available.
 
 Cached counters, extrema and moments can reveal information about local activity. Use only in a controlled environment. The API exposes neither raw windows nor a reconfiguration path.
 
@@ -46,4 +46,4 @@ In 0.0.12 the RX startup path also probes four bounded offset controls. Only the
 
 The 0.0.13 experiment permits two fixed receive gain words in addition to the bounded offset sweep. It does not accept serial arguments or direct MMIO requests. Both snapshot sizes retain 16 guard words. A guard detects some overruns after the transfer and cannot contain a faulty device. The offline LO estimator trusts user-provided reference frequencies. Consistency does not authenticate recordings or identify a transmitter.
 
-The ring-lab image reserves two fixed 64 KiB banks during trusted startup. Only CPU 0 selects a hardware bank. CPU 1 consumes the detached bank and verifies zeroization before returning a report. A busy bank cannot be reserved again. The run ends at the second threshold even if the expected overload is absent. No console request can start a trial, choose an address or read bank contents. CPU synchronization does not prove device quiescence. The readback and 3 µs settling interval are experimental. A fatal reset can interrupt clearing, so do not assume erasure on faults or use sensitive inputs.
+The ring-lab image reserves two fixed 64 KiB banks during trusted startup. Only CPU 0 selects a hardware bank. CPU 1 consumes only a detached bank. The controls clear each bank before reporting. The bounded reuse trials overwrite consumed words with the sentinel and CPU 0 checks and clears both banks after draining. A failed scan may leave partially changed data and must prevent reuse. The 4,096-word profiling copy uses the idle snapshot window and is cleared and checked separately. A busy bank cannot be reserved again. The intentional delay is fixed in firmware. Neither timing nor the number of segments can be set by USB. No console request can start a trial, choose an address or read bank contents. CPU synchronization does not prove device quiescence. The readback and 3 µs settling interval are experimental. A fatal reset can interrupt clearing, so do not assume erasure on faults or use sensitive inputs.

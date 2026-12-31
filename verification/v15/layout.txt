@@ -1,0 +1,7 @@
+3fcaad30 A _stack_end
+3fcb0000 A _ring_start
+3fcb0000 A _stack_start
+3fcd0000 A _dump_start
+3fcd0000 A _ring_end
+3fcd4040 A _dump_end
+4038aa00 T _slos_split

@@ -3,6 +3,12 @@ use super::{Read, Result, Write, ask, fields};
 pub(super) const KEYS: [&str; 8] = [
     "RGPATH", "RGTIME", "RGFIRST", "RGSECOND", "RGRUN", "RGTHIRD", "RGFOURTH", "RGREPEAT",
 ];
+mod reuse;
+pub(super) const EXTRA: [&str; 21] = [
+    "RGBENCH", "RGFAST", "RGSEGA", "RGSEGB", "RGSEGC", "RGSEGD", "RGSEGE", "RGSEGF", "RGSEGG",
+    "RGSEGH", "RGSEGI", "RGSEGJ", "RGSEGK", "RGSEGL", "RGSEGM", "RGSEGN", "RGSEGO", "RGSEGP",
+    "RGLATE", "RGSLOWA", "RGSLOWB",
+];
 type Row = [u32; 11];
 type Rows = [Row; 8];
 
@@ -94,6 +100,7 @@ pub(super) fn check(link: &mut (impl Read + Write)) -> Result<()> {
             return Err("ring mutation accepted".into());
         }
     }
+    reuse::check(link)?;
     let [gaps, total, elapsed] = verify(&rows)?;
     println!(
         "RING trials=2 pairs={total} span_us={elapsed} snapshot_gap_sum_us={gaps} reuse_denied=2 sustained=0 rf=0"
@@ -113,8 +120,8 @@ mod tests {
         include_str!("../../verification/v14/ring6.txt"),
     ];
 
-    fn parse(log: &str) -> Rows {
-        KEYS.map(|key| {
+    pub(super) fn parse_keys<const N: usize>(log: &str, keys: [&str; N]) -> [Row; N] {
+        keys.map(|key| {
             let mut rows = log
                 .lines()
                 .filter_map(|line| line.strip_prefix(key)?.strip_prefix(' '));
@@ -135,7 +142,7 @@ mod tests {
         let mut budget = Vec::new();
         let mut trials = Vec::new();
         for log in BOOTS {
-            let rows = parse(log);
+            let rows = parse_keys(log, KEYS);
             let [gap, pairs, elapsed] = verify(&rows).unwrap();
             assert!(log.lines().any(|line| line == format!("RING trials=2 pairs={pairs} span_us={elapsed} snapshot_gap_sum_us={gap} reuse_denied=2 sustained=0 rf=0")));
             sum[0] += gap;
@@ -161,7 +168,7 @@ mod tests {
 
     #[test]
     fn reject_corrupt_metadata_and_unobserved_backpressure() {
-        let rows = parse(BOOTS[0]);
+        let rows = parse_keys(BOOTS[0], KEYS);
         for (r, c, wrong) in [
             (0, 8, 0),
             (1, 0, 0),

@@ -21,7 +21,8 @@ use slos_rt::{
     window::{Window, signed10},
 };
 type Row = [u32; 11];
-type Rows = [Row; 8];
+mod reuse;
+type Rows = [Row; slos_gp::RING_KEYS.len()];
 const INDEX: usize = 0x6003_3d60;
 const CONTROL: u32 = SLOW | 1 << 17 | WORDS;
 const RUN: u32 = 1 << 31;
@@ -96,7 +97,7 @@ pub(crate) fn worker() {
         for (n, token) in STATE.iter().enumerate() {
             if token.load(Acquire) == READY {
                 token.store(READER, Release);
-                let row = process(n);
+                let row = reuse::consume(n);
                 for (cell, value) in REPORT[n].iter().zip(row) {
                     cell.store(value, Relaxed)
                 }
@@ -319,10 +320,10 @@ fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
         last = times[1];
     }
     rows[1][7..].copy_from_slice(&[last.wrapping_sub(first) as u32, 4, 4096, 1]);
-    cycle(s, &mut rows[2..5]) && cycle(s, &mut rows[5..8])
+    cycle(s, &mut rows[2..5]) && cycle(s, &mut rows[5..8]) && reuse::test(s, &mut rows[8..])
 }
 pub(in crate::port::dump) fn run() -> Rows {
-    let mut rows = [[0; 11]; 8];
+    let mut rows = Rows::default();
     wait(&LIVE, 1);
     let Some(s) = Saved::capture() else {
         return rows;

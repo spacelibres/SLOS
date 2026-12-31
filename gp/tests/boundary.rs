@@ -204,6 +204,11 @@ fn ring_cache_has_no_mutating_or_offline_entry() {
         b"RGTIMEX",
         b"RGSET",
         b"RGRUN0",
+        b"RGSEGQ",
+        b"RGSEG0",
+        b"RGFAST 1",
+        b"RGSLOWC",
+        b"RGBENCHX",
     ] {
         assert_eq!(request(&mut service, key, 0), Denied);
     }

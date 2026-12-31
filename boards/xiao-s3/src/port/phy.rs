@@ -154,7 +154,7 @@ pub(crate) struct Report {
 }
 pub(crate) fn run() -> Report {
     super::require(Resource::PhyBootstrap);
-    // SAFETY: CPU0 only, before CPU1, no concurrent modem or calibration user.
+    // SAFETY: CPU0 only, before CPU1 jobs, no concurrent modem or calibration user.
     // TIMG0 watchdog remains armed and uses disjoint registers.
     let (apb, rtc, timer) = unsafe {
         (

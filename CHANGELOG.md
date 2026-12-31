@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.15 · 2026-12-31
+
+- 中文 · 在完整统计对照之外新增分项计时、整块检查和多轮复用。[六次实机验证](verification/v15/README.md)共 96 段、84 次复用，最小归还余量 195 µs。固定延迟均触发拒绝。新增 8 条形式证明。尚未验证长时无损采样或射频输入。
+- English · Added timing breakdowns, full-bank occupancy checks and bounded reuse alongside the full statistical controls. Across six boots, 96 segments and 84 reuses yielded a minimum return margin of 195 µs. All injected delays blocked reuse. Added eight proofs. Sustained capture and RF input remain unverified.
+- 日本語 · 従来の統計処理に加え、処理別の計測、全領域の検査、バッファの反復利用を実装しました。実機で 96 区間、再利用 84 回、返却の余裕は最小 195 µs でした。遅延時は毎回再利用を拒否しました。証明を 8 件追加しました。長時間の連続取得と RF 入力は未確認です。
+
 ## 0.0.14 · 2026-12-31
 
 - 中文 · 测得相邻短窗的控制间隔为 2,608 至 2,619 µs。新增纯 Rust 双缓冲交接、忙块保护、主机复算和 8 项形式证明。[12 轮板测](verification/v14/README.md)均在忙块被覆盖前停机。尚未实现持续采集。
