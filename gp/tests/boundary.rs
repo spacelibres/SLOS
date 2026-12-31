@@ -191,3 +191,34 @@ fn rx_key_space_is_closed_and_offline_safe() {
         assert_eq!(request(&mut service, key.as_bytes(), 100), Offline);
     }
 }
+
+#[test]
+fn ring_cache_has_no_mutating_or_offline_entry() {
+    let mut bus = Channel::default();
+    let (_, rx) = bus.split();
+    let mut service = Service::new(rx, 1, 5, 0, 100);
+    for key in [
+        b"RG".as_slice(),
+        b"RGSTART",
+        b"RGRUN 1",
+        b"RGTIMEX",
+        b"RGSET",
+        b"RGRUN0",
+    ] {
+        assert_eq!(request(&mut service, key, 0), Denied);
+    }
+    #[cfg(feature = "ring-lab")]
+    for (n, k) in slos_gp::RING_KEYS.into_iter().enumerate() {
+        assert_eq!(
+            request(&mut service, k.as_bytes(), 1),
+            Dump(slos_gp::RING_BASE + n)
+        );
+    }
+    #[cfg(not(feature = "ring-lab"))]
+    assert_eq!(request(&mut service, b"RGRUN", 1), Denied);
+    service.supervise(100);
+    #[cfg(feature = "ring-lab")]
+    for key in slos_gp::RING_KEYS {
+        assert_eq!(request(&mut service, key.as_bytes(), 100), Offline)
+    }
+}

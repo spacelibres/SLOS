@@ -27,7 +27,11 @@ const _: () = assert!(
         <= 1,
     "select one lab mode"
 );
-const MODE: &str = if cfg!(feature = "rx-lab") {
+#[cfg(all(feature = "ring-lab", feature = "rx-lab"))]
+compile_error!("select one lab mode");
+const MODE: &str = if cfg!(feature = "ring-lab") {
+    "ring"
+} else if cfg!(feature = "rx-lab") {
     "rx"
 } else if cfg!(feature = "dump-lab") {
     "dump"
@@ -154,6 +158,11 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    #[cfg(feature = "ring-lab")]
+    let _guard = port::context::start(&mut manager, move || {
+        port::dump::worker();
+        jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
+    });
     #[cfg(feature = "phy-lab")]
     let phy = port::phy::run();
     let mut devices = slos_rt::device::Registry::<_, 1>::new();
@@ -168,6 +177,9 @@ fn main() -> ! {
     assert!(devices.active(id).is_err());
     devices.start(active).unwrap();
     let stage = devices.active(active).unwrap();
+    #[cfg(feature = "ring-lab")]
+    port::dump::resume_jobs();
+    #[cfg(not(feature = "ring-lab"))]
     let _guard = port::context::start(&mut manager, move || {
         jobs::run(
             p.ADC1,
@@ -264,7 +276,13 @@ fn main() -> ! {
                 } else {
                     slos_gp::RX_KEYS[index - 5]
                 };
-                #[cfg(not(feature = "rx-lab"))]
+                #[cfg(all(feature = "ring-lab", not(feature = "rx-lab")))]
+                let key = if index < 5 {
+                    keys[index]
+                } else {
+                    slos_gp::RING_KEYS[index - 5]
+                };
+                #[cfg(not(any(feature = "rx-lab", feature = "ring-lab")))]
                 let key = keys[index];
                 let [
                     state,

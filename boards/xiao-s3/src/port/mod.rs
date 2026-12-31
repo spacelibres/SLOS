@@ -11,7 +11,7 @@ impl slos_rt::hal::Clock for BoardClock {
     }
 }
 #[cfg(feature = "dump-lab")]
-mod dump;
+pub(crate) mod dump;
 #[cfg(feature = "phy-lab")]
 pub(crate) mod phy;
 pub(crate) mod pms;

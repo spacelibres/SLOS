@@ -731,4 +731,47 @@ theorem lo_residual_extrema (scale center ref lo hi x tol : ℤ)
 #print axioms lo_separation
 #print axioms lo_residual_extrema
 
+-- Ring lab: half-open banks, one wrap per accepted two-bank burst.
+theorem ring_banks (i j : ℕ) (hi : i < 16384) (hj : j < 16384) :
+    0x3fcb0000 + 4*i + 4 ≤ 0x3fcc0000 ∧
+    0x3fcc0000 + 4*j + 4 ≤ 0x3fcd0000 := by omega
+
+theorem ring_rotation (i : ℕ) (h : i < 16384) :
+    ((i + 8192) % 16384 + 8192) % 16384 = i := by omega
+
+theorem ring_cut (a b : ℕ) (ha : 9600 ≤ a ∧ a ≤ 11000)
+    (hb : 9600 ≤ b ∧ b ≤ 11000) :
+    19200 ≤ a+b ∧ a+b ≤ 22000 ∧ (a+b) % 16384 = a+b-16384 ∧
+    (a+b) % 16384 < 8192 ∧ 8192 < a := by omega
+
+-- Equal exclusive end / next start partitions the unwrapped logical stream.
+theorem ring_partition (a b i : ℕ) (h : i < a+b) :
+    (i < a ∧ ¬(a ≤ i ∧ i-a < b)) ∨ (¬ i < a ∧ a ≤ i ∧ i-a < b) := by omega
+
+theorem ring_poll (us : ℕ) (h : us ≤ 800) : 16*us < 16384 := by omega
+
+-- Model one atomic reservation attempt (FREE=0, WRITER=1, READER=3).
+def ringReserve (s : ℕ) : ℕ × Bool :=
+  if s = 0 then (1, true) else (s, false)
+
+theorem ring_exclusive (s : ℕ) :
+    (ringReserve s).2 = true ↔ s = 0 := by
+  by_cases h : s = 0 <;> simp [ringReserve, h]
+
+theorem ring_busy_preserved (s : ℕ) (busy : s ≠ 0) :
+    ringReserve s = (s, false) := by simp [ringReserve, busy]
+
+theorem ring_consumer_overlap (beginUs stopUs workUs : ℕ)
+    (started : beginUs < stopUs) (busy : stopUs < beginUs + workUs) :
+    0 < stopUs - beginUs ∧ stopUs - beginUs < workUs := by omega
+
+#print axioms ring_banks
+#print axioms ring_rotation
+#print axioms ring_cut
+#print axioms ring_partition
+#print axioms ring_poll
+#print axioms ring_exclusive
+#print axioms ring_busy_preserved
+#print axioms ring_consumer_overlap
+
 end SLOS

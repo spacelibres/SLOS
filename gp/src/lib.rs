@@ -6,6 +6,14 @@ use slos_ipc::{Sample, Subscriber};
 pub mod watchdog;
 pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;
+#[cfg(feature = "ring-lab")]
+pub const RING_KEYS: [&str; 8] = [
+    "RGPATH", "RGTIME", "RGFIRST", "RGSECOND", "RGRUN", "RGTHIRD", "RGFOURTH", "RGREPEAT",
+];
+#[cfg(all(feature = "ring-lab", feature = "rx-lab"))]
+pub const RING_BASE: usize = 5 + RX_KEYS.len();
+#[cfg(all(feature = "ring-lab", not(feature = "rx-lab")))]
+pub const RING_BASE: usize = 5;
 #[cfg(feature = "rx-lab")]
 pub const RX_KEYS: [&str; 47] = [
     "RXPATH",
@@ -186,6 +194,14 @@ impl<'a> Service<'a> {
                         b"DUMPMID" => 3,
                         _ => 4,
                     })
+                }
+            }
+            #[cfg(feature = "ring-lab")]
+            key if key.starts_with(b"RG") => {
+                match RING_KEYS.iter().position(|k| k.as_bytes() == key) {
+                    Some(_) if self.offline => Reply::Offline,
+                    Some(i) => Reply::Dump(RING_BASE + i),
+                    None => Reply::Denied,
                 }
             }
             #[cfg(feature = "rx-lab")]

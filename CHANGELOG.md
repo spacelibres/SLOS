@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.14 · 2026-12-31
+
+- 中文 · 测得相邻短窗的控制间隔为 2,608 至 2,619 µs。新增纯 Rust 双缓冲交接、忙块保护、主机复算和 8 项形式证明。[12 轮板测](verification/v14/README.md)均在忙块被覆盖前停机。尚未实现持续采集。
+- English · Measured gaps between snapshot commands, added a Rust two-bank handoff, busy-bank protection, host checks and eight proofs. All 12 trials stopped before reusing a busy bank. Sustained capture remains open.
+- 日本語 · 単発取得の間隔を測定し、Rust による二重バッファの受け渡し、上書き防止、ホスト検証、8 件の証明を追加しました。実機試験 12 回すべてで再利用を拒否して停止しました。連続取得は未達です。
+
 ## 0.0.13 · 2026-12-31
 
 - 中文 · 启用接收后重写四个偏置中点，新增双历史与增益对照、单触发 4,096 对采样和三频点离线误差估计。[六次板测](verification/v13/README.md)通过。未验证本振锁定和连续射频接收。

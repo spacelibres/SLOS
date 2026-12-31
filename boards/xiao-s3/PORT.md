@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.13 移植约定
+# XIAO ESP32-S3 · 0.0.14 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -116,3 +116,13 @@ PROFILE 以至少 100 ms 的窗口统计千分比。GP 扣除未读到字节的�
 - [Espressif SRAM 权限定义](https://github.com/espressif/esp-idf/blob/v5.4.2/components/soc/esp32s3/include/soc/memprot_defs.h)与[分界线定义](https://github.com/espressif/esp-idf/blob/v5.4.2/components/hal/esp32s3/include/hal/memprot_ll.h)。
 - [esp-hal 1.3.0 DMA 接口](https://docs.espressif.com/projects/rust/esp-hal/1.3.0/esp32s3/esp_hal/dma/index.html)。升级时须复核内存要求、结束判定及传输对象的析构行为。
 - [实机证据及验证边界](../../verification/README.md)。
+
+## 0.0.14 环形采样与交接
+
+地址与寄存器选择参考 ESP-SDR 的[内存布局](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/common/ring_capture.h)和[环形控制](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/common/ring_capture.c)。SLOS 在 Rust 中独立实现固定双块试验，不引入上游 C、驱动或 PHY 库。限此 S3 工程，未将这些实验寄存器视为通用 HAL 契约。
+
+- `dump-stack.x` 将栈顶限制在 0x3FCB0000。两个 NOLOAD 块依次为 [0x3FCB0000, 0x3FCC0000) 和 [0x3FCC0000, 0x3FCD0000)。短窗及 16 字保护区在 [0x3FCD0000, 0x3FCD4040)。三者均不用于堆或作业栈。
+- CPU 0 验证空闲控制、地址和两块共 32,768 字的哨兵回读。通过 SENSITIVE.INTERNAL_SRAM_USAGE_3 的 MAC dump 字段选 1 或 2，退出选 0。DUMP_CTRL 0x60033D5C 取 0x34000 后置位 bit 31，进度读取 0x60033D60 低 14 位。仅按标称 16 对/µs 检验，首次索引和启动时刻分别记录。
+- 每段轮询以 10,240 对为门槛，接受增量 10,240 至 10,800、耗时 580 至 800 µs。所有权寄存器读回、等待 3 µs 和内存屏障后才发布已切出的块。第二次达到门槛时检查 RUN、选择位和第一块 READER 状态，尝试预留并要求失败。停机撤销硬件所有权后再交第二块。无第三段。
+- CPU 1 对第二块从物理下标 8,192 开始扫描，使回绕保留相邻关系。统计后恢复物理坐标，验证两块的半开区间在切换点相接。哨兵碰撞、隐藏整圈、采样源重复以及总线写入延迟不能仅凭索引排除。统计和清零回读均计入 CPU 1 耗时。
+- 只读命令与字段见[实测记录](../../verification/v14/README.md)。实验结束并恢复接收状态后才交给常规 ADC 作业，运行时无环形采样服务。

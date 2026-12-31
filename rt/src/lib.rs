@@ -11,6 +11,7 @@ pub mod packet;
 pub mod phy;
 pub mod pool;
 pub mod protection;
+pub mod ring;
 pub mod scheduler;
 pub mod timer;
 pub mod window;

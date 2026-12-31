@@ -1,5 +1,6 @@
 //! Opt-in acceptance test for a connected SLOS board. No boot/reset commands.
 #![forbid(unsafe_code)]
+mod ring;
 mod rx;
 use std::{
     error::Error,
@@ -330,6 +331,7 @@ fn main() -> Result<()> {
         Some("--phy") => "phy",
         Some("--dump") => "dump",
         Some("--rx") => "rx",
+        Some("--ring") => "ring",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -342,7 +344,7 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
-    if matches!(experiment, "phy" | "dump" | "rx") {
+    if matches!(experiment, "phy" | "dump" | "rx" | "ring") {
         let data = fields::<10>(&mut link, "PHY")?;
         let [
             code,
@@ -381,7 +383,7 @@ fn main() -> Result<()> {
         .into_iter()
         .enumerate()
     {
-        if matches!(experiment, "dump" | "rx") {
+        if matches!(experiment, "dump" | "rx" | "ring") {
             let d = fields::<11>(&mut link, key)?;
             let [
                 state,
@@ -419,15 +421,24 @@ fn main() -> Result<()> {
             return Err("unexpected dump interface".into());
         }
     }
-    if matches!(experiment, "dump" | "rx") {
+    if matches!(experiment, "dump" | "rx" | "ring") {
         if !valid || durations[2] <= durations[3] || durations[3] <= durations[4] {
             return Err("dump transaction failed".into());
         }
         println!("Digital windows=5 changing_unclipped_iq={active} rf=0");
     }
+    if experiment == "ring" {
+        ring::check(&mut link)?;
+    } else if matches!(experiment, "normal" | "phy" | "dump" | "rx") {
+        for key in ring::KEYS {
+            if ask(&mut link, key.as_bytes())? != "ERR DENIED" {
+                return Err("unexpected ring interface".into());
+            }
+        }
+    }
     if experiment == "rx" {
         rx::check(&mut link)?;
-    } else if matches!(experiment, "normal" | "phy" | "dump") {
+    } else if matches!(experiment, "normal" | "phy" | "dump" | "ring") {
         for key in rx::KEYS
             .into_iter()
             .chain(rx::dc::KEYS)
@@ -488,7 +499,7 @@ fn main() -> Result<()> {
         None
         | Some(
             "--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy"
-            | "--dump" | "--rx",
+            | "--dump" | "--rx" | "--ring",
         ) => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),

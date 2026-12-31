@@ -1,11 +1,19 @@
 //! Fixed S3 receive-only startup test. See PORT.md for register provenance.
 //! No ROM PHY calls, packet engine, LO programming, or host-directed MMIO.
-use super::{MID, SLOW, complete, measure, snapshot};
+#[cfg(feature = "rx-lab")]
+use super::{MID, measure};
+use super::{SLOW, complete, snapshot};
 use crate::stop;
-use slos_rt::{protection::Fatal, window::Moments};
+use slos_rt::protection::Fatal;
+#[cfg(feature = "rx-lab")]
+use slos_rt::window::Moments;
 
+#[cfg(feature = "rx-lab")]
 mod dc;
+#[cfg(feature = "rx-lab")]
 mod gain;
+#[cfg(feature = "ring-lab")]
+pub(crate) mod ring;
 const CLOCK: usize = 0x6000_6110;
 const BUS: usize = 0x6000_6104;
 const ROUTE: usize = 0x6000_610c;
@@ -24,13 +32,14 @@ const TX_SUPPLY: u32 = 1 << 27;
 // Only the four DC offset and three receiver controls are addressable.
 const SELECTORS: [u32; 7] = [0x8008, 0x800c, 0x10008, 0x1000c, 0x8000, 0x8004, 0x10004];
 const SETTINGS: [u32; 7] = [256, 256, 256, 256, 388, 393, 1];
+#[cfg(feature = "rx-lab")]
 type Rows = [[u32; 11]; slos_gp::RX_KEYS.len()];
 fn read(addr: usize) -> u32 {
     // SAFETY: only the S3 port calls this with aligned constant addresses.
     unsafe { core::ptr::read_volatile(core::ptr::without_provenance(addr)) }
 }
 fn write(addr: usize, value: u32) {
-    // SAFETY: startup on CPU0 owns the powered wrapper with CPU1 and DMA idle.
+    // SAFETY: startup on CPU0 owns the powered wrapper with DMA idle and CPU1 excluded from FE controls.
     // Only the fixed FE control registers below are written.
     unsafe { core::ptr::write_volatile(core::ptr::without_provenance_mut(addr), value) }
 }
@@ -63,7 +72,7 @@ fn command(index: usize, expected: u32) -> bool {
         || (expected != 0
             && expected != SETTINGS[index]
             && (index >= 4 || !(240..=272).contains(&expected))
-            && !(index == 6 && gain::CODES.contains(&expected)))
+            && !(cfg!(feature = "rx-lab") && index == 6 && expected == 33))
     {
         return false;
     }
@@ -136,12 +145,12 @@ fn reset(writes: usize) -> bool {
     ok && values() == [0; 7]
 }
 
-fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
+fn prepare(s: &Saved, clock_row: &mut [u32; 11]) -> bool {
     if !s.clock(RX) {
         return false;
     }
-    rows[2] = snapshot(SLOW);
-    if !complete(&rows[2]) || !tx_idle() {
+    *clock_row = snapshot(SLOW);
+    if !complete(clock_row) || !tx_idle() {
         return false;
     }
     // SAFETY: only RFRX_PBUS_PU. Never set TXRF_I2C_PU.
@@ -154,7 +163,11 @@ fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
     }
     write(ROUTE, s.route & !AUTO);
     write(BUS, s.bus | 1);
-    if read(ROUTE) != s.route & !AUTO || read(BUS) != s.bus | 1 {
+    read(ROUTE) == s.route & !AUTO && read(BUS) == s.bus | 1
+}
+#[cfg(feature = "rx-lab")]
+fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
+    if !prepare(s, &mut rows[2]) {
         return false;
     }
     let mut stats = Moments::default();
@@ -225,17 +238,7 @@ fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
     ];
     dc::run(s, rows) && gain::run(s, rows)
 }
-pub(super) fn run() -> Rows {
-    let mut rows = [[0; 11]; slos_gp::RX_KEYS.len()];
-    let Some(s) = Saved::capture() else {
-        return rows;
-    };
-    rows[1] = snapshot(SLOW);
-    if !complete(&rows[1]) || !s.verify() {
-        return rows;
-    }
-    let mut writes = 0;
-    let success = observe(&s, &mut rows, &mut writes);
+fn restore(s: &Saved, writes: usize) {
     // Return receiver controls to zero before disabling the command path.
     let mut ok = reset(writes);
     write(BUS, s.bus);
@@ -248,6 +251,20 @@ pub(super) fn run() -> Rows {
     if !ok || !s.verify() {
         stop(Fatal::Integrity)
     }
+}
+#[cfg(feature = "rx-lab")]
+pub(super) fn run() -> Rows {
+    let mut rows = [[0; 11]; slos_gp::RX_KEYS.len()];
+    let Some(s) = Saved::capture() else {
+        return rows;
+    };
+    rows[1] = snapshot(SLOW);
+    if !complete(&rows[1]) || !s.verify() {
+        return rows;
+    }
+    let mut writes = 0;
+    let success = observe(&s, &mut rows, &mut writes);
+    restore(&s, writes);
     rows[11] = snapshot(SLOW);
     delay(10000);
     rows[27] = snapshot(SLOW);

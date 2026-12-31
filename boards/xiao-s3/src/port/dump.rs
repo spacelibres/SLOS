@@ -1,4 +1,4 @@
-//! Dedicated S3 only. Fixed, non-circular digital snapshot, never a radio-ready signal.
+//! Dedicated S3 only. Fixed snapshots, with a separate bounded ring experiment.
 //! Empirical S3 dump register interface from ESPARGOS/esp-sdr, see PORT.md.
 use crate::{now, stop};
 use core::ptr::{read_volatile, write_volatile};
@@ -6,11 +6,15 @@ use slos_rt::{
     protection::{Fatal, Resource},
     window::Window,
 };
-#[cfg(feature = "rx-lab")]
+#[cfg(any(feature = "rx-lab", feature = "ring-lab"))]
 mod rx;
+#[cfg(feature = "ring-lab")]
+pub(crate) use rx::ring::{resume_jobs, worker};
+#[cfg(all(feature = "ring-lab", not(feature = "rx-lab")))]
+pub(super) const ROWS: usize = 5 + slos_gp::RING_KEYS.len();
 #[cfg(feature = "rx-lab")]
 pub(super) const ROWS: usize = 5 + slos_gp::RX_KEYS.len();
-#[cfg(not(feature = "rx-lab"))]
+#[cfg(not(any(feature = "rx-lab", feature = "ring-lab")))]
 pub(super) const ROWS: usize = 5;
 
 const COUNT: usize = 1024;
@@ -31,7 +35,7 @@ unsafe extern "C" {
 pub(super) fn observe(full: bool) -> [[u32; 11]; ROWS] {
     super::require(Resource::PhyBootstrap);
     // SAFETY: dedicated startup. Only the Wi-Fi register clock and two analog
-    // control bus power gates, then AGC, DC and PBUS memory. Only rx-lab issues fixed PBUS commands. No TXRF gate.
+    // control bus power gates, then AGC, DC and PBUS memory. Only rx-lab and ring-lab issue fixed PBUS commands. No TXRF gate.
     let (rtc, apb) = unsafe { (&*esp32s3::RTC_CNTL::ptr(), &*esp32s3::APB_CTRL::ptr()) };
     let a = rtc.ana_conf().read();
     let gates = apb.wifi_clk_en();
@@ -97,6 +101,10 @@ pub(super) fn observe(full: bool) -> [[u32; 11]; ROWS] {
                 if full && shots[..5].iter().all(complete) {
                     shots[5..].copy_from_slice(&rx::run());
                 }
+                #[cfg(feature = "ring-lab")]
+                if full && shots[..5].iter().all(complete) {
+                    shots[5..].copy_from_slice(&rx::ring::run());
+                }
                 mem.modify(|_, w| {
                     w.agc_mem_force_pu()
                         .bit(saved.agc_mem_force_pu().bit())
@@ -134,10 +142,14 @@ fn snapshot(rate: u32) -> [u32; 11] {
 fn measure(rate: u32, moments: Option<&mut slos_rt::window::Moments>) -> [u32; 11] {
     capture(rate, COUNT, moments)
 }
-fn capture(
+fn capture(rate: u32, count: usize, moments: Option<&mut slos_rt::window::Moments>) -> [u32; 11] {
+    timed(rate, count, moments, &mut [0; 2])
+}
+fn timed(
     rate: u32,
     count: usize,
     mut moments: Option<&mut slos_rt::window::Moments>,
+    times: &mut [u64; 2],
 ) -> [u32; 11] {
     if !matches!((count, rate), (COUNT, SLOW | MID | 0) | (LONG, SLOW)) {
         return [0; 11];
@@ -145,7 +157,7 @@ fn capture(
     let command = (1 << 31) | rate | count as u32;
     super::require(Resource::PhyBootstrap);
     // SAFETY: exclusive startup transaction, modem wrapper already up, CPU1
-    // stopped and DMA not started. Never use the analog flags as RF lock.
+    // cannot access this bank and DMA has not started. Never use the analog flags as RF lock.
     let (bus, ana, rtc, apb, fe) = unsafe {
         (
             &*esp32s3::SENSITIVE::ptr(),
@@ -209,7 +221,9 @@ fn capture(
                 }
             }
         }
-        let elapsed = now().wrapping_sub(start) as u32;
+        let end = now();
+        *times = [start, end];
+        let elapsed = end.wrapping_sub(start) as u32;
         write_volatile(CTRL, 0);
         if read_volatile(CTRL) & ((1 << 31) | TRIGGER) != 0 {
             stop(Fatal::Integrity)
