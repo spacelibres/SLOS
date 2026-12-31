@@ -594,4 +594,43 @@ theorem dump_timing_order (slow mid fast : ℕ)
 #print axioms dump_silent
 #print axioms dump_timing_order
 
+-- Bounds for the fixed S3 PBUS command and the integer RX statistics.
+theorem rx_pbus_word (r dev data : ℕ) (hr : 1 ≤ r ∧ r ≤ 2)
+    (hd : dev ≤ 3) (hx : data ≤ 511) :
+    32768 ≤ r*32768 + data*64 + dev*4 + 3 ∧
+    r*32768 + data*64 + dev*4 + 3 < 131072 := by omega
+
+theorem rx_pbus_distinct (r d x s e y : ℕ) (hd : d ≤ 3) (he : e ≤ 3)
+    (hx : x ≤ 511) (hy : y ≤ 511)
+    (eq : r*32768+x*64+d*4+3 = s*32768+y*64+e*4+3) :
+    r = s ∧ x = y ∧ d = e := by omega
+
+theorem rx_offset (raw : ℕ) (h : raw < 1024) :
+    (if raw < 512 then raw + 512 else raw - 512) < 1024 ∧
+    ((if raw < 512 then raw + 512 else raw - 512 : ℕ) : Int) =
+      (if raw < 512 then (raw : Int) else (raw : Int) - 1024) + 512 := by
+  split <;> omega
+
+theorem rx_moment_step (n sum sq x : ℕ) (count : n < 4096)
+    (hs : sum ≤ n*1023) (hq : sq ≤ n*1046529) (hx : x ≤ 1023) :
+    sum+x ≤ (n+1)*1023 ∧ sq+x*x ≤ (n+1)*1046529 ∧
+    sum+x < 2^32 ∧ sq+x*x < 2^32 := by
+  have := Nat.mul_le_mul hx hx
+  omega
+
+theorem rx_host_width (s q : ℕ) (hs : s ≤ 4096*1023) (hq : q < 2^32) :
+    s*s < 2^64 ∧ 2*(4096*q) < 2^64 := by
+  have := Nat.mul_le_mul hs hs
+  omega
+
+theorem rx_window_edges (a b c d : ℕ) (ha : a < 1024) (hb : b < 1024)
+    (hc : c < 1024) (hd : d < 1024) : a+b+c+d ≤ 4092 := by omega
+
+#print axioms rx_pbus_word
+#print axioms rx_pbus_distinct
+#print axioms rx_offset
+#print axioms rx_moment_step
+#print axioms rx_host_width
+#print axioms rx_window_edges
+
 end SLOS

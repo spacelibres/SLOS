@@ -1,5 +1,6 @@
 //! Opt-in acceptance test for a connected SLOS board. No boot/reset commands.
 #![forbid(unsafe_code)]
+mod rx;
 use std::{
     error::Error,
     io::{Read, Write},
@@ -328,6 +329,7 @@ fn main() -> Result<()> {
         Some("--iq") => "iq",
         Some("--phy") => "phy",
         Some("--dump") => "dump",
+        Some("--rx") => "rx",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -340,7 +342,7 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
-    if matches!(experiment, "phy" | "dump") {
+    if matches!(experiment, "phy" | "dump" | "rx") {
         let data = fields::<10>(&mut link, "PHY")?;
         let [
             code,
@@ -379,7 +381,7 @@ fn main() -> Result<()> {
         .into_iter()
         .enumerate()
     {
-        if experiment == "dump" {
+        if matches!(experiment, "dump" | "rx") {
             let d = fields::<11>(&mut link, key)?;
             let [
                 state,
@@ -417,11 +419,20 @@ fn main() -> Result<()> {
             return Err("unexpected dump interface".into());
         }
     }
-    if experiment == "dump" {
+    if matches!(experiment, "dump" | "rx") {
         if !valid || durations[2] <= durations[3] || durations[3] <= durations[4] {
             return Err("dump transaction failed".into());
         }
         println!("Digital windows=5 changing_unclipped_iq={active} rf=0");
+    }
+    if experiment == "rx" {
+        rx::check(&mut link)?;
+    } else if matches!(experiment, "normal" | "phy" | "dump") {
+        for key in rx::KEYS {
+            if ask(&mut link, key.as_bytes())? != "ERR DENIED" {
+                return Err("unexpected RX interface".into());
+            }
+        }
     }
     let c0 = if experiment == "capture" {
         Some(capture(&mut link)?)
@@ -473,7 +484,7 @@ fn main() -> Result<()> {
         None
         | Some(
             "--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy"
-            | "--dump",
+            | "--dump" | "--rx",
         ) => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),

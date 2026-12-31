@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.10 移植约定
+# XIAO ESP32-S3 · 0.0.11 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -82,7 +82,17 @@ PROFILE 以至少 100 ms 的窗口统计千分比。GP 扣除未读到字节的�
 
 - [链接脚本](dump-stack.x)仅在 dump-lab 启用。CPU 0 栈顶下移，限制指令别名并禁止 DRAM2 活跃分配。仅保留 1,024 个字和 16 个保护字，禁止直接使用上游完整大缓冲。预填并读回标记，再通过 SENSITIVE 的 SRAM_USAGE_3 将第 2 位交给硬件。持有期间仅访问控制寄存器和计时器。
 - 以固定通道顺序 0、1、2、3 配置 0x60033D90，0x60033D5C 控制长度与分频。触发前核对通道、内存归属、命令和旧完成位。轮询上限为 20 ms 或 500,000 次。关闭使能和触发后归还内存，恢复通道并检查控制字，完成位单独处理。标记未变按缺口处理。保护区异常或未清零时停止喂狗。
-- 每个原始字低十位为 I，接下来十位为 Q，分别按补码解释。仅统计变化和边界，不对外暴露原始值。板上未调谐，未执行 PBUS 模式切换。CKGEN、PLL 控制总线供电和前端存储器上电均在结束时恢复及核对。详见[五组对照](../../verification/v10/README.md)。
+- 每个原始字低十位为 I，接下来十位为 Q，分别按补码解释。仅统计变化和边界，不对外暴露原始值。单独使用 dump-lab 时未调谐，未执行 PBUS 模式切换。CKGEN、PLL 控制总线供电和前端存储器上电均在结束时恢复及核对。详见[五组对照](../../verification/v10/README.md)。
+
+## S3 接收控制实验
+
+[rx-lab](src/port/dump/rx.rs) 仅针对本次验证的 S3。下列寄存器解释包含经验假设。不得将这些设置用于其他芯片、并发无线协议栈或生产固件。
+
+- 依据 [ESP-IDF 工具清单](https://github.com/espressif/esp-idf/blob/v5.4.2/tools/tools.json)核对 [Espressif ROM 调试资料 20241011](https://github.com/espressif/esp-rom-elfs/releases/tag/20241011)，压缩包 SHA-256 为 `921f000164a421c7628fbfee55b173384aafaa51883adc65cd27bf9b0af9e9a9`。仅离线核对 S3 的 rom_set_rxclk_en、rom_pbus_rd_addr、rom_pbus_rd_shift、rom_pbus_force_test、rom_pbus_xpd_rx_on、rom_pbus_set_dco 等符号对应的字段与操作。未把调试镜像链接、执行或收入仓库。
+- 对照 [ESP-SDR 接收实现](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/targets/esp32s3/receiver.c)、[openmac-phy 初始化](https://github.com/belikh/esp32-open-mac/blob/19fe344178d08c82f5489736247a73ea6b70f60b/rust/openmac-phy/src/esp32s3/init.rs)及 [RTC 定义](https://github.com/espressif/esp-idf/blob/v5.4.2/components/soc/esp32s3/register/soc/rtc_cntl_reg.h)。SLOS 独立实现固定的接收侧子集，未运行其调谐、发射或校准过程。
+- 仅接受 0x60006110、0x60006104、0x6000610C 分别为 0x50、0x5FFE0000、0x7FFF9FFF，七个目标读回为零等已知初态。检查时钟位 16、17、TXRF_I2C_PU 和两个旁路字段均为零。接收时钟使用位 14、15。RFRX_PBUS_PU 位 28 与 TXRF_I2C_PU 位 27 分开。清路由位 27，设置命令位 0。
+- 固定设备与寄存器对 (2,1)、(3,1)、(2,2)、(3,2) 写 256，(0,1)、(1,1)、(1,2) 写 388、393、1。设备左移 2，数据左移 6，寄存器左移 15。触发位 1 置位后轮询忙位 31，最多 4,096 次，撤销触发并逐个核对命令和九位影子值。恢复时先清三个接收值再清四个偏置值。恢复失败进入致命故障。
+- 直接控制期间观测到 0x60006110 位 30 会变化，仅此阶段比较时屏蔽该位，写入使用保存值和预定掩码。退出时检查整个寄存器。位 24 的模拟含义未经独立确认。保持它开启，交替写入、清零、重新写入七项，固定等待 3 ms 后采样。末次恢复后再取常量窗口，检查寄存器和上层电源恢复。影子回读和波形统计不构成物理接收证明。
 
 ## 复核资料
 

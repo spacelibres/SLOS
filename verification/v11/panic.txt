@@ -1,0 +1,7 @@
+SLOS 2 0.0.11 gp=0 period=1000 rf=0 mode=panic
+PROFILE 0 60 11119 1315 800 608 2128 54 0
+OBJECTS 0 0 110 110 0 0 0
+KERNEL 1 0 1890 0 1890 0 0 112 1 0
+OFFLINE after 4110 ms
+FAULT 4 latched, nine requests offline
+PASS ROM reports TG0WDT_SYS_RST 1001 ms after OFFLINE

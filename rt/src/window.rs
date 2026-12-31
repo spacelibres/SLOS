@@ -30,3 +30,34 @@ impl Window {
         self.last = sample;
     }
 }
+
+/// Integer statistics of up to 4096 signed ten-bit pairs. Accumulate
+/// offset-binary codes (signed value + 512), without retaining payload.
+#[derive(Default)]
+pub struct Moments {
+    count: u32,
+    sides: [[u32; 4]; 2],
+    overflow: bool,
+}
+impl Moments {
+    pub fn push(&mut self, word: u32) {
+        if self.count >= 4096 {
+            self.overflow = true;
+            return;
+        }
+        for (row, code) in self.sides.iter_mut().zip([word, word >> 10]) {
+            let x = (code & 1023) ^ 512;
+            if self.count == 0 {
+                row[0] = x;
+            }
+            row[0] = row[0].min(x);
+            row[1] = row[1].max(x);
+            row[2] += x;
+            row[3] += x * x;
+        }
+        self.count += 1;
+    }
+    pub fn finish(self) -> Option<[[u32; 4]; 2]> {
+        (self.count == 4096 && !self.overflow).then_some(self.sides)
+    }
+}

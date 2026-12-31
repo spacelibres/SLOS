@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.11 · 2026-12-31
+
+- 中文 · 新增 S3 只收实验、PBUS 回读与恢复检查、分量统计和五次实机记录复核。两路变化可重复，尚有直流偏置，未证实天线接收。[实测](verification/v11/README.md)
+- English · Added a receive-only S3 experiment, PBUS readback and restoration checks, bounded statistics and five boot transcripts. Both components vary with substantial DC bias. RF reception remains unverified.
+- 日本語 · S3 の受信実験、PBUS の読み戻しと復元確認、統計処理、起動 5 回分の検証を追加しました。両成分の変化と大きな直流偏りを観測し、無線受信は未確認です。
+
 ## 0.0.10 · 2026-12-31
 
 - 中文 · 参考 ESP-SDR 的公开接口，以 Rust 实现 S3 固定数字快照、链接期栈区隔离、采样内存归还和清零检查。三档实测均写满，I、Q 全零。原生射频未通过。详见[实测与限制](verification/v10/README.md)。

@@ -51,3 +51,29 @@ fn holes_break_adjacency_and_rails_count_components() {
         (4, [1, 2], 3, 4)
     );
 }
+
+#[test]
+fn offset_moments_cover_all_ten_bit_codes_and_ignore_metadata() {
+    let mut m = slos_rt::window::Moments::default();
+    for n in 0..4096 {
+        let x = n % 1024;
+        m.push(0xfff0_0000 | x | ((1023 - x) << 10));
+    }
+    let sum = (0..1024).sum::<u32>() * 4;
+    let sq = (0..1024).map(|x| x * x).sum::<u32>() * 4;
+    assert_eq!(m.finish(), Some([[0, 1023, sum, sq]; 2]));
+}
+
+#[test]
+fn moment_limit_handles_both_rails_and_rejects_wrong_counts() {
+    for n in [0, 4095, 4096, 4097] {
+        let mut m = slos_rt::window::Moments::default();
+        for _ in 0..n {
+            m.push(511 | (512 << 10))
+        }
+        assert_eq!(
+            m.finish(),
+            (n == 4096).then_some([[1023, 1023, 4096 * 1023, 4096 * 1023 * 1023], [0; 4]])
+        );
+    }
+}

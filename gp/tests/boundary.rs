@@ -144,3 +144,34 @@ fn dump_keys_are_cached_diagnostics_only() {
         assert_eq!(request(&mut service, key, 100), Denied);
     }
 }
+
+#[test]
+fn rx_key_space_is_closed_and_offline_safe() {
+    let mut bus = Channel::default();
+    let (_, rx) = bus.split();
+    let mut service = Service::new(rx, 1, 5, 0, 100);
+    for k in [
+        b"RX".as_slice(),
+        b"RXSTART",
+        b"RXON 1",
+        b"RXPATHX",
+        b"rxon",
+        b"PBUS",
+        b"SETGAIN",
+    ] {
+        assert_eq!(request(&mut service, k, 0), Denied);
+    }
+    #[cfg(feature = "rx-lab")]
+    for (i, key) in slos_gp::RX_KEYS.into_iter().enumerate() {
+        assert_eq!(request(&mut service, key.as_bytes(), 0), Dump(i + 5));
+    }
+    #[cfg(not(feature = "rx-lab"))]
+    for key in [b"RXPATH".as_slice(), b"RXON", b"RXSTATS"] {
+        assert_eq!(request(&mut service, key, 0), Denied);
+    }
+    service.supervise(100);
+    #[cfg(feature = "rx-lab")]
+    for key in slos_gp::RX_KEYS {
+        assert_eq!(request(&mut service, key.as_bytes(), 100), Offline);
+    }
+}

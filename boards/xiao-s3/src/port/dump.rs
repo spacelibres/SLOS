@@ -6,6 +6,9 @@ use slos_rt::{
     protection::{Fatal, Resource},
     window::Window,
 };
+#[cfg(feature = "rx-lab")]
+mod rx;
+pub(super) const ROWS: usize = if cfg!(feature = "rx-lab") { 18 } else { 5 };
 const COUNT: usize = 1024;
 const TAIL: usize = 16;
 const MARK: u32 = 0xd96a_99c3;
@@ -20,16 +23,16 @@ unsafe extern "C" {
     static mut _dump_start: [u32; COUNT + TAIL];
 }
 
-pub(super) fn observe() -> [[u32; 11]; 5] {
+pub(super) fn observe() -> [[u32; 11]; ROWS] {
     super::require(Resource::PhyBootstrap);
     // SAFETY: dedicated startup. Only the Wi-Fi register clock and two analog
-    // control bus power gates, then AGC, DC and PBUS memory. No transaction on the bus, no TXRF gate.
+    // control bus power gates, then AGC, DC and PBUS memory. Only rx-lab issues fixed PBUS commands. No TXRF gate.
     let (rtc, apb) = unsafe { (&*esp32s3::RTC_CNTL::ptr(), &*esp32s3::APB_CTRL::ptr()) };
     let a = rtc.ana_conf().read();
     let gates = apb.wifi_clk_en();
     let old = gates.read().bits();
     const WIFI: u32 = 1 << 6;
-    let mut shots = [[0; 11]; 5];
+    let mut shots = [[0; 11]; ROWS];
     if a.txrf_i2c_pu().bit() || a.ckgen_i2c_pu().bit() || a.pll_i2c_pu().bit() || old & WIFI != 0 {
         return shots;
     }
@@ -76,12 +79,16 @@ pub(super) fn observe() -> [[u32; 11]; 5] {
                     && on.dc_mem_force_pu().bit()
                     && on.pbus_mem_force_pu().bit()
                 {
-                    for (dst, rate) in shots[2..].iter_mut().zip([SLOW, MID, 0]) {
+                    for (dst, rate) in shots[2..5].iter_mut().zip([SLOW, MID, 0]) {
                         *dst = snapshot(rate);
                         if !complete(dst) {
                             break;
                         }
                     }
+                }
+                #[cfg(feature = "rx-lab")]
+                if shots[..5].iter().all(complete) {
+                    shots[5..].copy_from_slice(&rx::run());
                 }
                 mem.modify(|_, w| {
                     w.agc_mem_force_pu()
@@ -115,6 +122,9 @@ fn complete(s: &[u32; 11]) -> bool {
 }
 
 fn snapshot(rate: u32) -> [u32; 11] {
+    measure(rate, None)
+}
+fn measure(rate: u32, mut moments: Option<&mut slos_rt::window::Moments>) -> [u32; 11] {
     let command = (1 << 31) | rate | COUNT as u32;
     super::require(Resource::PhyBootstrap);
     // SAFETY: exclusive startup transaction, modem wrapper already up, CPU1
@@ -200,6 +210,11 @@ fn snapshot(rate: u32) -> [u32; 11] {
         let mut window = Window::default();
         for i in 0..COUNT {
             let bits = read_volatile(ptr.add(i));
+            if bits != MARK
+                && let Some(m) = moments.as_mut()
+            {
+                m.push(bits);
+            }
             window.push(
                 (bits != MARK).then(|| {
                     (

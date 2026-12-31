@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.10 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.11 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -35,3 +35,9 @@ The S3 dump interface is empirical. Its register behavior and SRAM mapping may d
 The portable crates use no external production dependencies and forbid unsafe Rust. The host forbids unsafe code. Board code denies it outside the [Xtensa port](boards/xiao-s3/PORT.md). Review each unsafe operation there against the pinned HAL, chip registers and final linker map. No C sources are required in the SLOS tree. Toolchain, HAL, ROM and third-party internals are outside this assertion. Dependency checks cover Cargo's declared normal and build graph. They complement source review and do not sandbox build tools.
 
 Review each new command, endpoint, interrupt and DMA buffer for ownership, bounds, failure mode and denial of service. Add rejection and recovery tests. Any bidirectional control requires a separate policy and an explicit authorization design. Keep device identities, raw flash backups and credentials out of this repository. Report vulnerabilities privately to the maintainers. Do not attach secrets to public issues.
+
+## S3 RX experiment
+
+Only `rx-lab` issues fixed receive-side PBUS commands. Its empirical register assumptions are specific to the tested S3. Never run it alongside a modem stack. Keep the board isolated. Firmware checks selected TX controls and never requests transmission. These checks cannot establish RF silence or analog restoration. If interrupted, retained analog control bits may block a later trial. Disconnect power and recheck the intended board before retrying. No console override is available.
+
+Cached counters, extrema and moments can reveal information about local activity. Use only in a controlled environment. The API exposes neither raw windows nor a reconfiguration path.

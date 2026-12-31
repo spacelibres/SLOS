@@ -150,7 +150,7 @@ impl Bootstrap for Port {
 pub(crate) struct Report {
     pub(crate) phy: [u32; 10],
     #[cfg(feature = "dump-lab")]
-    pub(crate) dump: [[u32; 11]; 5],
+    pub(crate) dump: [[u32; 11]; super::dump::ROWS],
 }
 pub(crate) fn run() -> Report {
     super::require(Resource::PhyBootstrap);
@@ -184,7 +184,7 @@ pub(crate) fn run() -> Report {
     }
     let injected = rejected == Err(Failure::Counter) && !p.discard_first && p.state() == p.initial;
     #[cfg(feature = "dump-lab")]
-    let mut dump = [[0; 11]; 5];
+    let mut dump = [[0; 11]; super::dump::ROWS];
     let result = if injected {
         p.active = 0;
         slos_rt::phy::trial_with(&mut p, XTAL, || {

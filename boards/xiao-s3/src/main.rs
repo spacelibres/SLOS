@@ -27,7 +27,9 @@ const _: () = assert!(
         <= 1,
     "select one lab mode"
 );
-const MODE: &str = if cfg!(feature = "dump-lab") {
+const MODE: &str = if cfg!(feature = "rx-lab") {
+    "rx"
+} else if cfg!(feature = "dump-lab") {
     "dump"
 } else if cfg!(feature = "phy-lab") {
     "phy"
@@ -255,7 +257,15 @@ fn main() -> ! {
             }
             #[cfg(feature = "dump-lab")]
             Reply::Dump(index) => {
-                let key = ["DUMP", "DUMPBUS", "DUMPMEM", "DUMPMID", "DUMPFAST"][index];
+                let keys = ["DUMP", "DUMPBUS", "DUMPMEM", "DUMPMID", "DUMPFAST"];
+                #[cfg(feature = "rx-lab")]
+                let key = if index < 5 {
+                    keys[index]
+                } else {
+                    slos_gp::RX_KEYS[index - 5]
+                };
+                #[cfg(not(feature = "rx-lab"))]
+                let key = keys[index];
                 let [
                     state,
                     flags,

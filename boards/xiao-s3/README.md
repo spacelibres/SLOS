@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.10 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.11 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -104,3 +104,9 @@ The read-only `PHY` reply contains the result code, verified injected rollback, 
 Use the RAM procedure above with `--features dump-lab` on the board build. Verify the ELF before loading. CPU 0 stack top must be 0x3FCB0000, the NOLOAD window starts at 0x3FCD0000 and ends at 0x3FCD1040. Run `slos-probe COM5 --dump` from the host. The board performs the sequence once per boot. Repeated console reads return cached statistics. Reload the normal RAM image afterwards.
 
 This uses empirical S3 registers identified by [ESP-SDR](https://github.com/ESPARGOS/esp-sdr). Use only a dedicated XIAO ESP32-S3. The probe validates digital completion, coverage, restoration and timing. Read `changing_unclipped_iq` separately. The observed value was zero. No firmware in this repository qualifies RF reception. See [measurements](../../verification/v10/README.md).
+
+## Fixed RX experiment
+
+Build with `--features rx-lab` only. Use the same RAM-only load, dedicated board and stack/window checks as for dump-lab. Run `slos-probe COM5 --rx` after startup. Do not start another firmware or a second serial client during the trial. Reload normal RAM firmware when done. If a previous reset left analog gates active, the trial may refuse to start. Recheck after removing power.
+
+The five DUMP windows precede eleven receive-path snapshots. RXPATH reports sequence identification, three clock configurations, the number of settings in the last batch, three RX readbacks, the common midpoint, sequence success and final window completion. RXBASE through RXBACK follow the DUMP field order. RXSTATS reports the slow active count, then min, max, sum and sum of squares of each offset-binary component and the two within-window change totals. See the [fixed sequence](PORT.md) and [five-boot report](../../verification/v11/README.md). Reads return cached statistics only. The host rejects unstable reports, constant or clipped active windows and changing controls. This experiment cannot establish the physical source of variation.

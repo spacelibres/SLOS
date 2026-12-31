@@ -6,6 +6,11 @@ use slos_ipc::{Sample, Subscriber};
 pub mod watchdog;
 pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;
+#[cfg(feature = "rx-lab")]
+pub const RX_KEYS: [&str; 13] = [
+    "RXPATH", "RXBASE", "RXCLOCK", "RXPBUS", "RXON", "RXOFF", "RXAGAIN", "RXNEXT", "RXLAST",
+    "RXMID", "RXFAST", "RXBACK", "RXSTATS",
+];
 
 #[derive(Debug, Eq, PartialEq, Clone, Copy)]
 pub enum Reply {
@@ -138,6 +143,13 @@ impl<'a> Service<'a> {
                     })
                 }
             }
+            #[cfg(feature = "rx-lab")]
+            key if key.starts_with(b"RX") => match RX_KEYS.iter().position(|k| k.as_bytes() == key)
+            {
+                Some(_) if self.offline => Reply::Offline,
+                Some(index) => Reply::Dump(5 + index),
+                None => Reply::Denied,
+            },
             b"HELLO" => Reply::Hello,
             b"FAULT" => Reply::Fault,
             b"READ" | b"HEALTH" | b"FRAME" | b"KERNEL" | b"BENCH" | b"OBJECTS" | b"CAPTURE"
