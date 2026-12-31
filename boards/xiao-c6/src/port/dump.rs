@@ -87,11 +87,13 @@ pub fn cycles(rows: &mut [[u32; 17]], mut feed: impl FnMut()) {
 #[cfg(feature = "handoff-lab")]
 mod handoff;
 #[cfg(feature = "handoff-lab")]
-pub fn handoffs(rows: &mut [[u32; 17]; 52], mut feed: impl FnMut()) {
+pub fn handoffs(rows: &mut [[u32; 17]; 176], mut feed: impl FnMut()) {
     let (rx, aux) = rows.split_at_mut(16);
     let (contrast, rest) = aux.split_at_mut(8);
     let (synthetic, rest) = rest.split_at_mut(6);
-    let (clock, tails) = rest.split_at_mut(8);
+    let (clock, rest) = rest.split_at_mut(8);
+    let (latch, rest) = rest.split_at_mut(8);
+    let (proofs, tails) = rest.split_at_mut(2);
     for (i, mode) in slos_rt::relay::MODES.into_iter().enumerate() {
         rx[8 + i][1] = u32::from(i >= 6);
         rx[i] = capture(
@@ -101,16 +103,19 @@ pub fn handoffs(rows: &mut [[u32; 17]; 52], mut feed: impl FnMut()) {
             15,
             mode,
             &mut rx[8 + i],
-            (&mut contrast[i], &mut clock[i]),
+            (&mut contrast[i], &mut clock[i], &mut latch[i]),
         );
         if rx[i][15] == 0 && rx[8 + i][16] == 0 {
-            super::relay::suffix(&mut tails[i]);
+            super::relay::window(i, tails, None);
+            if i >= 6 {
+                super::relay::window(8 + i, tails, Some(&mut proofs[i - 6]));
+            }
         }
         feed();
     }
     for (i, bin) in slos_rt::relay::TONES.into_iter().enumerate() {
         handoff::synthetic(bin, &mut synthetic[i]);
-        super::relay::suffix(&mut tails[8 + i]);
+        super::relay::window(8 + i, tails, None);
         feed();
     }
     super::relay::close();
@@ -160,7 +165,7 @@ fn capture(
     source: u32,
     mode: u32,
     #[cfg(feature = "handoff-lab")] relay: &mut [u32; 17],
-    #[cfg(feature = "handoff-lab")] extra_reports: (&mut [u32; 17], &mut [u32; 17]),
+    #[cfg(feature = "handoff-lab")] extra_reports: (&mut [u32; 17], &mut [u32; 17], &mut [u32; 17]),
 ) -> [u32; 17] {
     // SAFETY: startup in an exclusive RAM image. This board owns all
     // four banks and no modem driver or ADC runs yet. The optional LP worker only accesses LP RAM.
@@ -314,9 +319,10 @@ fn capture(
         assert_eq!((count, divider, source), (WORDS, 3, 15));
         assert_eq!(read(LANES), order);
         assert_eq!(read(SOURCE) & 0x78000, 15 << 15);
-        let (contrast, clock) = extra_reports;
+        let (contrast, clock, latch) = extra_reports;
         handoff::transfer(owner, &mut row, relay, clock);
         sense::contrast(mode, contrast);
+        sense::latch(mode, latch);
     }
     #[cfg(not(feature = "handoff-lab"))]
     {

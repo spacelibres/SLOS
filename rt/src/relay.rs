@@ -61,7 +61,7 @@ struct History {
     state: u32,
 }
 impl History {
-    fn check<const FILTERED: bool>(
+    fn check<const VERSION: u8>(
         &mut self,
         r: [u32; 17],
         id: u32,
@@ -130,7 +130,9 @@ impl History {
             for i in 0..blocks {
                 let pair = if !synthetic {
                     [0, 0]
-                } else if FILTERED {
+                } else if VERSION == 29 {
+                    crate::prefilter::reference_v29(id, i)
+                } else if VERSION == 30 {
                     crate::prefilter::reference(id, i)
                 } else {
                     reference(id, i)
@@ -147,17 +149,19 @@ impl History {
     }
 }
 pub fn verify<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
-    verify_version::<false>(rows)
+    verify_version::<28>(rows)
 }
 pub fn filtered<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
-    verify_version::<true>(rows)
+    verify_version::<29>(rows)
 }
-fn verify_version<'a, const FILTERED: bool>(
-    mut rows: impl Iterator<Item = &'a str>,
-) -> Option<Audit> {
+pub fn multi<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
+    verify_version::<30>(rows)
+}
+fn verify_version<'a, const VERSION: u8>(mut rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
     let mut a = Audit::default();
     let mut frames = [[0; 17]; 8];
     let mut output = frames.iter_mut();
+    let mut pressure = [[0; 17]; 2];
     a.capture = crate::handoff::verify_modes(rows.by_ref().take(8), MODES, |x| {
         *output.next().unwrap() = x
     })?;
@@ -167,12 +171,13 @@ fn verify_version<'a, const FILTERED: bool>(
     };
     for (i, h) in frames.iter().enumerate() {
         let r = parse(rows.next()?, "C6L ")?;
-        history.check::<FILTERED>(r, h[0], h[2], h[9] >> 8, i >= 6, false)?;
+        history.check::<VERSION>(r, h[0], h[2], h[9] >> 8, i >= 6, false)?;
         a.generated += r[2];
         a.received += r[3];
         a.dropped += r[4];
         a.peak_us = a.peak_us.max(r[14]);
         if i >= 6 {
+            pressure[i - 6] = r;
             a.gaps[i - 6] = [r[8], r[9]];
         }
     }
@@ -193,56 +198,50 @@ fn verify_version<'a, const FILTERED: bool>(
     }
     for bin in TONES {
         let r = parse(rows.next()?, "C6V ")?;
-        history.check::<FILTERED>(r, bin, VISITS, VISITS * LENGTH / 1024, false, true)?;
+        history.check::<VERSION>(r, bin, VISITS, VISITS * LENGTH / 1024, false, true)?;
         a.synthetic += r[3];
     }
-    if FILTERED {
+    if VERSION >= 29 {
         for id in MODES {
             clocks(rows.next()?, id)?;
+        }
+    }
+    if VERSION == 30 {
+        for id in MODES {
+            let r = parse(rows.next()?, "C6T ")?;
+            let forced = u32::from(matches!(id, 77 | 79 | 80 | 83));
+            if r[..11]
+                != [
+                    id,
+                    forced,
+                    forced * 0xc000,
+                    0,
+                    0,
+                    127,
+                    0,
+                    0,
+                    forced * 3,
+                    0,
+                    0,
+                ]
+                || !(1000..=4000).contains(&r[11])
+                || !(2000..=2010).contains(&r[12])
+                || r[13..] != [0x7f7f, 0, 0, 1]
+            {
+                return None;
+            }
+        }
+        for (i, summary) in pressure.iter().enumerate() {
+            let proof = parse(rows.next()?, "C6P ")?;
+            recovery(i + 14, summary, &proof)?;
         }
     }
     rows.next().is_none().then_some(a)
 }
 
-/// Verify one private last-slot receipt. The rolling state before these eight
-/// outputs comes from LP. Public evidence carries only the terminal states.
-pub fn receipt(index: usize, summary: &str, raw: &str) -> Option<()> {
-    let synthetic = index >= 8;
-    let id = if synthetic {
-        *TONES.get(index - 8)?
-    } else {
-        MODES[index]
-    };
-    let r = parse(summary, if synthetic { "C6V " } else { "C6L " })?;
-    let packet = parse(raw, "C6F ")?;
-    if r[0] != id || r[10] != r[11] || r[16] != 0 || r[2] < 8 {
-        return None;
-    }
-    let base = r[15].checked_add(r[2])?.checked_sub(8)?;
-    let mut state = packet[0];
-    let mut previous = None;
-    for (j, &pair) in packet[1..].as_chunks::<2>().0.iter().enumerate() {
-        let limit = crate::prefilter::LIMIT;
-        if pair.iter().any(|&x| x > 2 * limit as u32) {
-            return None;
-        }
-        let v = pair.map(|x| x as i32 - limit);
-        if synthetic {
-            if v != crate::prefilter::reference(id, r[2] - 8 + j as u32) {
-                return None;
-            }
-        } else if matches!(id, 70 | 85) {
-            if v != [0, 0] {
-                return None;
-            }
-        } else if matches!(id, 77 | 83) && (v == [0, 0] || previous.is_some_and(|old| old != v)) {
-            return None;
-        }
-        previous = Some(v);
-        state = step(state, base.checked_add(1 + j as u32)?, v);
-    }
-    (state == r[10]).then_some(())
-}
+mod window;
+pub use window::check_window;
+use window::recovery;
 fn clocks(line: &str, id: u32) -> Option<()> {
     let r = parse(line, "C6K ")?;
     let rx = if matches!(id, 70 | 85) { 0 } else { 0xc000 };

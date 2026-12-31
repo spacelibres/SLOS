@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.29
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.30
 
-[实测与边界](../../verification/v29/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v30/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -8,9 +8,11 @@ gate-lab、bus-lab、cycle-lab 和 handoff-lab 仅限独占开发板，会复位
 
 cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先板载、再外接口两次、最后板载。仅核对 GPIO 输出锁存。没有外部受控源时不能据此认定天线接收。
 
-For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of the final eight filtered pairs per profile after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
+For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+0.0.30 的 handoff-lab 在接收总线已处于强制模式时增加固定接收锁存脉冲。仅限独占测试板，不要接入敏感信号。主机在有效期内核验末四批及两次恢复窗口，正常模式不会输出这些数据。
 
 0.0.29 的 handoff-lab 在双核交接前完成滤波，USB 仅一次返回固定尾段，20 秒后拒绝新请求。主机不打印输出值。常规镜像拒绝此命令。
 
@@ -84,5 +86,7 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+0.0.30 では各試験の最後の 4 バッチと、過負荷による欠落の前後を検査します。専用の評価ボードと信頼できる USB 接続を使用してください。
 
 0.0.29 の handoff-lab は各試験の最後の 8 組だけを一度読み取れます。信頼できる USB 接続を使用してください。

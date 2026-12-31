@@ -509,6 +509,7 @@ fn reject_bad_handoffs() {
 
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["windows_v30"] = relay::windows()?;
     report["fir_v29"] = relay::fir()?;
     report["relay_v28"] = relay::verify()?;
     report["handoff_v27"] = json!({"source":"embedded verification/v27 c6-handoff and c6-repeat","trials":[handoff(HANDOFF)?,handoff(REPLAY)?],"filter_length":1024,"rf_verified":false});

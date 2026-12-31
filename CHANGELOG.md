@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.30 · 2027-01-01
+
+- 中文 · C6 采用 128 字分组的 49 抽头 FIR，降低全阻带最坏泄漏。新增双核逐批核对、过载缺口两侧的限时读回、接收触发对照与 15 项 Lean 证明。更新 MCP 和 Skill。[实测与限制](verification/v30/README.md)
+- English · Reduced the C6 worst stopband leak with 128-word groups. Added per-batch checks, fixed recovery windows, an RX latch comparison, 15 Lean checks and offline MCP and Skill support. RF origin remains open.
+- 日本語 · C6 の入力を 128 語に分け、阻止域の最大漏れを低減しました。バッチごとの照合、欠落前後の読出し、受信トリガーの比較と 15 件の Lean 検証を追加し、MCP と Skill を更新しました。
+
 ## 0.0.29 · 2027-01-01
 
 - 中文 · C6 加入抽取前的对称 FIR、采集期间估计器检查和限时单次主机核验。保留双核过载测试，更新 MCP、Skill、数字频率扫描和 Lean 证明。[实测和边界](verification/v29/README.md)

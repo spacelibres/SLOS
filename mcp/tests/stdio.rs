@@ -64,6 +64,15 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let win = &rx["windows_v30"];
+    assert_eq!(win["rf_verified"], false);
+    assert_eq!(win["length"], 6272);
+    for trial in win["trials"].as_array().unwrap() {
+        assert_eq!(trial["windows"]["reported_batches"], 64);
+        assert_eq!(trial["windows"]["reported_synthetic"], 312);
+        assert_eq!(trial["windows"]["observed_latch_completions"], 0);
+        assert_eq!(trial["windows"]["private_receipts_embedded"], false);
+    }
     let fir = &rx["fir_v29"];
     assert_eq!(fir["trials"][1]["segments"], 4352);
     assert_eq!(fir["reported_local_pairs_per_boot"], 112);

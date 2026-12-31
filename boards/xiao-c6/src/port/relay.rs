@@ -7,6 +7,9 @@ const BASE: usize = 0x5000_3100;
 struct Slot {
     first: AtomicU32,
     length: AtomicU32,
+    before: AtomicU32,
+    after: AtomicU32,
+    archive: AtomicU32,
     words: [AtomicU32; 28],
 }
 #[repr(C)]
@@ -24,9 +27,10 @@ struct Shared {
     gap_first: AtomicU32,
     resume: AtomicU32,
     fault: AtomicU32,
-    prefix: AtomicU32,
     slots: [Slot; 4],
+    recovery: [Slot; 4],
 }
+const _: () = assert!(size_of::<Shared>() == 1108);
 const _: () = assert!(
     BASE >= super::BASE + size_of::<super::Mail>() && BASE + size_of::<Shared>() <= 0x5000_4000
 );
@@ -68,6 +72,7 @@ pub(super) fn consume() {
             q.resume.store(first, Relaxed);
         }
         last = first.wrapping_sub(1);
+        let before = digest;
         let mut i = 0u32;
         while i < n {
             // SAFETY: length checked above, offsets 0..=27.
@@ -85,13 +90,33 @@ pub(super) fn consume() {
             if x.wrapping_add(LIMIT) > 2 * LIMIT || y.wrapping_add(LIMIT) > 2 * LIMIT {
                 q.fault.store(2, Release)
             }
-            if i == n.wrapping_sub(8) {
-                q.prefix.store(digest, Relaxed);
-            }
+
             last = last.wrapping_add(1);
             digest = digest.rotate_left(7).wrapping_add(last) ^ x;
             digest = digest.rotate_left(11).wrapping_add(y);
             i = i.wrapping_add(1);
+        }
+        if before != slot.before.load(Relaxed) || digest != slot.after.load(Relaxed) {
+            q.fault.store(3, Release);
+        }
+        let save = slot.archive.load(Relaxed);
+        if save < 4 {
+            // SAFETY: checked archive index, LP is the sole archive writer.
+            let dst = unsafe { q.recovery.get_unchecked(save as usize) };
+            dst.first.store(first, Relaxed);
+            dst.length.store(n, Relaxed);
+            dst.before.store(before, Relaxed);
+            dst.after.store(digest, Relaxed);
+            let mut j = 0usize;
+            while j < n.wrapping_mul(2) as usize {
+                // SAFETY: checked 13 or 14 pairs above, both arrays have 28 words.
+                unsafe {
+                    dst.words
+                        .get_unchecked(j)
+                        .store(slot.words.get_unchecked(j).load(Relaxed), Relaxed);
+                }
+                j = j.wrapping_add(1);
+            }
         }
         q.last.store(last, Relaxed);
         q.digest.store(digest, Relaxed);
@@ -118,7 +143,7 @@ pub(super) fn close() {
         assert!(now() - t < 3000, "LP stop");
     }
     assert_eq!(q.fault.load(Acquire), 0);
-    for s in &q.slots {
+    for s in q.slots.iter().chain(&q.recovery) {
         for w in &s.words {
             w.store(0, Relaxed);
             assert_eq!(w.load(Relaxed), 0);
@@ -183,6 +208,19 @@ impl Sender {
             }
             let s = &q.slots[(self.head & 3) as usize];
             let next = self.base + offset + 1;
+            s.before.store(self.digest, Relaxed);
+            let save = if self.pressure {
+                match visit {
+                    259 => 0,
+                    260 => 1,
+                    269 => 2,
+                    270 => 3,
+                    _ => 4,
+                }
+            } else {
+                4
+            };
+            s.archive.store(save, Relaxed);
             s.first.store(next, Relaxed);
             s.length.store(values.len() as u32, Relaxed);
             for (i, &[x, y]) in values.iter().enumerate() {
@@ -190,6 +228,7 @@ impl Sender {
                 s.words[2 * i + 1].store(y as u32, Relaxed);
                 self.digest = slos_rt::relay::step(self.digest, next + i as u32, [x, y]);
             }
+            s.after.store(self.digest, Relaxed);
             self.head += 1;
             q.head.store(self.head, Release);
             self.peak = self.peak.max(used + 1);
@@ -232,19 +271,36 @@ impl Sender {
     }
 }
 
-/// Only after the final acknowledged slot. Encode signed sums with a fixed bias.
-pub(super) fn suffix(out: &mut [u32; 17]) {
+/// Four acknowledged batches in stream order. No producer during this copy.
+/// Each private batch spans two lines, padded only outside the declared length.
+pub(super) fn window(index: usize, rows: &mut [[u32; 17]], public: Option<&mut [u32; 17]>) {
     drained();
     let q = shared();
     let tail = q.tail.load(Acquire);
-    assert!(tail != 0);
-    let s = &q.slots[((tail - 1) & 3) as usize];
-    let n = s.length.load(Relaxed);
-    assert!((13..=14).contains(&n));
-    out[0] = q.prefix.load(Relaxed);
-    for (dst, src) in out[1..].iter_mut().zip(&s.words[(2 * n - 16) as usize..]) {
-        *dst = src
-            .load(Relaxed)
-            .wrapping_add(slos_rt::prefilter::LIMIT as u32);
+    assert!(tail >= 4 && q.fault.load(Acquire) == 0);
+    let mut summary = [0u32; 17];
+    summary[0] = index as u32;
+    for i in 0..4 {
+        let s = if public.is_some() {
+            &q.recovery[i]
+        } else {
+            &q.slots[((tail as usize) + i) & 3]
+        };
+        let first = s.first.load(Relaxed);
+        let n = s.length.load(Relaxed);
+        assert!((13..=14).contains(&n));
+        let meta = [first, n, s.before.load(Relaxed), s.after.load(Relaxed)];
+        summary[1 + 4 * i..5 + 4 * i].copy_from_slice(&meta);
+        let part = &mut rows[index * 8 + i * 2..][..2];
+        part[0][..2].copy_from_slice(&[index as u32, i as u32]);
+        part[0][2..6].copy_from_slice(&meta);
+        for (j, src) in s.words[..(n * 2) as usize].iter().enumerate() {
+            part[(6 + j) / 17][(6 + j) % 17] = src
+                .load(Relaxed)
+                .wrapping_add(slos_rt::prefilter::LIMIT as u32);
+        }
+    }
+    if let Some(row) = public {
+        *row = summary;
     }
 }

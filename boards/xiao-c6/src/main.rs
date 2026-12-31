@@ -240,8 +240,8 @@ fn main() -> ! {
     let peer = port::Peer::start(p.LP_CORE);
     #[cfg(feature = "handoff-lab")]
     let sense_report = {
-        static REPORT: StaticCell<[[u32; 17]; 52]> = StaticCell::new();
-        let rows = REPORT.init_with(|| [[0; 17]; 52]);
+        static REPORT: StaticCell<[[u32; 17]; 176]> = StaticCell::new();
+        let rows = REPORT.init_with(|| [[0; 17]; 176]);
         port::dump::handoffs(rows, || wdt.feed());
         rows
     };
@@ -357,6 +357,8 @@ fn main() -> ! {
                         16..=23 => "C6E",
                         24..=29 => "C6V",
                         30..=37 => "C6K",
+                        38..=45 => "C6T",
+                        46..=47 => "C6P",
                         _ => "C6F",
                     }
                 } else if cfg!(feature = "cycle-lab") {
@@ -369,8 +371,8 @@ fn main() -> ! {
                     "C6R"
                 },
                 &sense_report[index][..],
-                if cfg!(feature = "handoff-lab") && index < 38 {
-                    38
+                if cfg!(feature = "handoff-lab") && index < 48 {
+                    48
                 } else {
                     sense_report.len()
                 },
@@ -429,7 +431,7 @@ fn main() -> ! {
             #[cfg(feature = "sense-lab")]
             b"SLOSR" => sending = Some(0),
             #[cfg(feature = "handoff-lab")]
-            b"SLOSF" if suffix.take() => sending = Some(38),
+            b"SLOSF" if suffix.take() => sending = Some(48),
             #[cfg(feature = "path-lab")]
             b"SLOSP" => sending = Some(0),
             #[cfg(all(
@@ -471,14 +473,14 @@ struct Suffix {
 }
 #[cfg(feature = "handoff-lab")]
 impl Suffix {
-    fn new(start: u64, rows: &mut [[u32; 17]; 52]) -> Self {
+    fn new(start: u64, rows: &mut [[u32; 17]; 176]) -> Self {
         let valid = rows[..8].iter().all(|r| r[15] == 0)
             && rows[8..16]
                 .iter()
                 .chain(&rows[24..30])
                 .all(|r| r[16] == 0 && r[10] == r[11]);
         if !valid {
-            rows[38..].fill([0; 17]);
+            rows[48..].fill([0; 17]);
         }
         Self {
             start,
@@ -487,22 +489,22 @@ impl Suffix {
             valid,
         }
     }
-    fn expire(&mut self, t: u64, rows: &mut [[u32; 17]; 52]) -> bool {
+    fn expire(&mut self, t: u64, rows: &mut [[u32; 17]; 176]) -> bool {
         if self.valid && t - self.start >= 20_000_000 {
-            rows[38..].fill([0; 17]);
+            rows[48..].fill([0; 17]);
             self.valid = false;
             return core::mem::take(&mut self.active);
         }
         false
     }
-    fn sent(&mut self, index: usize, rows: &mut [[u32; 17]; 52]) {
-        if index == 37 {
+    fn sent(&mut self, index: usize, rows: &mut [[u32; 17]; 176]) {
+        if index == 47 {
             self.passes = self.passes.saturating_add(1);
         }
-        if index >= 38 {
+        if index >= 48 {
             rows[index].fill(0);
         }
-        if index == 51 {
+        if index == 175 {
             self.valid = false;
             self.active = false;
         }

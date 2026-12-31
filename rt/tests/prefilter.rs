@@ -6,11 +6,11 @@ use std::f64::consts::PI;
 
 #[test]
 fn gain_delay_and_alias_budget() {
-    let weight = |k: usize| TAPS[k.abs_diff(12)];
-    let dc: i32 = (0..25).map(weight).sum();
-    let l1: i32 = (0..25).map(|k| weight(k).abs()).sum();
-    assert_eq!((dc, l1), (8192, 10692));
-    assert_eq!(LIMIT, l1 * 64);
+    let weight = |k: usize| TAPS[k.abs_diff(24)];
+    let dc: i32 = (0..49).map(weight).sum();
+    let l1: i32 = (0..49).map(|k| weight(k).abs()).sum();
+    assert_eq!((dc, l1), (16384, 21396));
+    assert_eq!(LIMIT, l1 * 32);
     let delay = f64::from(WINDOW - 1) / 2.;
     // Evaluate the exact-coefficient linear response at 1/2000 output-rate spacing.
     let mut peak = [0f64; 3];
@@ -50,8 +50,8 @@ fn gain_delay_and_alias_budget() {
         if region == 0 {
             let mut re = 0.;
             let mut im = 0.;
-            for j in 0..25 {
-                let angle = w * ((j * 256) as f64 + 127.5 - delay);
+            for j in 0..49 {
+                let angle = w * ((j * 128) as f64 + 63.5 - delay);
                 re += f64::from(weight(j)) * angle.cos();
                 im += f64::from(weight(j)) * angle.sin();
             }
@@ -75,7 +75,7 @@ fn gain_delay_and_alias_budget() {
         / 2000f64.powi(2);
     println!("peak={peak:?} frequency={worst:?} remainder={remainder} phase={phase}");
     assert!(phase < 1e-9);
-    for (p, bound) in peak.into_iter().zip([0.0015, 0.001, 0.10]) {
+    for (p, bound) in peak.into_iter().zip([0.0015, 0.001, 0.042]) {
         assert!(p + remainder < bound);
     }
 }
@@ -142,28 +142,97 @@ fn shortcuts_never_hide_an_error() {
     }
 }
 
+use slos_rt::relay::{check_window, step};
+/// Reconstruct a complete sequence of public checkpoints and private rows.
+/// Use nonzero offsets and inconsistent inputs; no physical samples needed.
+fn packet(index: usize, lengths: [usize; 4]) -> (String, Option<String>, Vec<String>) {
+    let base = 32768;
+    let mut digest = 4117;
+    let mut lines = Vec::new();
+    let mut checkpoint = vec![index as u32];
+    let gap = index == 14;
+    let mut seq = base + if gap { 3359 } else { 53 };
+    for (j, len) in lengths.into_iter().enumerate() {
+        if gap && j == 2 {
+            seq += 104;
+        }
+        let mut row = [0u32; 34];
+        row[..5].copy_from_slice(&[index as u32, j as u32, seq, len as u32, digest]);
+        for k in 0..len {
+            let xy = if gap {
+                [-684672, 684672]
+            } else {
+                slos_rt::prefilter::reference(6, seq - base - 1)
+            };
+            digest = step(digest, seq, xy);
+            seq += 1;
+            row[6 + 2 * k] = (xy[0] + LIMIT) as u32;
+            row[7 + 2 * k] = (xy[1] + LIMIT) as u32;
+        }
+        row[5] = digest;
+        checkpoint.extend(&row[2..6]);
+        for part in row.as_chunks::<17>().0 {
+            lines.push(format!("C6F {} rf=0", numbers(part)));
+        }
+    }
+    if gap {
+        (
+            format!(
+                "C6L 79 1 13328 13224 104 1016 1016 4 3385 3489 123 123 1 104 12 {base} 0 rf=0"
+            ),
+            Some(format!("C6P {} rf=0", numbers(&checkpoint))),
+            lines,
+        )
+    } else {
+        (
+            format!("C6V 6 0 104 104 0 8 8 1 0 0 {digest} {digest} 0 0 10 {base} 0 rf=0"),
+            None,
+            lines,
+        )
+    }
+}
+fn numbers(v: &[u32]) -> String {
+    v.iter().map(u32::to_string).collect::<Vec<_>>().join(" ")
+}
 #[test]
-fn receipt_is_bound_to_payload_order_and_summary() {
-    use slos_rt::{
-        prefilter::{LIMIT, reference},
-        relay::{receipt, step},
-    };
-    let mut line = String::from("C6F 91");
-    let mut digest = 91;
-    for i in 96..104 {
-        let [a, b] = reference(6, i);
-        line.push_str(&format!(" {} {}", a + LIMIT, b + LIMIT));
-        digest = step(digest, i + 1, [a, b]);
+fn private_batch_replay() {
+    for i in [12, 14] {
+        let (s, p, lines) = packet(i, [13; 4]);
+        let check = |v: &[String]| check_window(i, &s, p.as_deref(), v.iter().map(String::as_str));
+        assert_eq!(check(&lines), Some(52));
+        for j in 0..8 {
+            let mut bad = lines.clone();
+            bad.swap(j, (j + 1) % 8);
+            assert_eq!(check(&bad), None);
+            assert_eq!(check(&lines[..j]), None);
+            for k in 1..=17 {
+                let mut row: Vec<_> = lines[j].split_whitespace().collect();
+                row[k] = "4294967295";
+                bad.clone_from(&lines);
+                bad[j] = row.join(" ");
+                assert_eq!(check(&bad), None, "row={j} field={k}");
+            }
+        }
+        assert_eq!(check(&[lines.clone(), lines].concat()), None);
     }
-    line.push_str(" rf=0");
-    let summary = format!("C6V 6 0 104 104 0 8 8 1 0 0 {digest} {digest} 0 0 10 0 0 rf=0");
-    assert_eq!(receipt(12, &summary, &line), Some(()));
+}
+#[test]
+fn recovered_batches_must_straddle_the_reported_gap() {
+    let (s, p, v) = packet(14, [13, 13, 14, 13]);
+    let p = p.unwrap();
+    let check = |s: &str, p: Option<&str>| check_window(14, s, p, v.iter().map(String::as_str));
+    assert_eq!(check(&s, Some(&p)), Some(53));
+    assert_eq!(check(&s, None), None);
+    for bad in [
+        s.replace("3385", "3386"),
+        s.replace("3489", "3490"),
+        s.replace("32768", "4294967295"),
+    ] {
+        assert_eq!(check(&bad, Some(&p)), None);
+    }
     for j in 1..=17 {
-        let mut words: Vec<_> = line.split_ascii_whitespace().collect();
+        let mut words: Vec<_> = p.split_whitespace().collect();
         words[j] = "4294967295";
-        assert_eq!(receipt(12, &summary, &words.join(" ")), None);
+        assert_eq!(check(&s, Some(&words.join(" "))), None);
     }
-    assert!(receipt(11, &summary, &line).is_none());
-    assert!(receipt(12, &summary.replace("10 0 0", "10 1 0"), &line).is_none());
-    assert!(receipt(12, &summary, &format!("{line} extra")).is_none());
 }

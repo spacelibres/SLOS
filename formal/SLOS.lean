@@ -1626,4 +1626,77 @@ theorem fir29_slots : 13*4 + 4*120 + 4 = 536 ∧
 #print axioms fir29_tail
 #print axioms fir29_slots
 
+/- C6 128-word FIR, four-slot retirement and two-sided recovery windows.
+   Assumes bounded input words and an unwrapped sequence counter. -/
+theorem fir30_dc :
+    1994 + 2 * (1937+1777+1529+1223+892+567+277+45-120-217-252-238-194-135-74-23+14+35+42+40+31+21+12+6 : ℤ) = 16384 ∧
+    1994 + 2 * (1937+1777+1529+1223+892+567+277+45+120+217+252+238+194+135+74+23+14+35+42+40+31+21+12+6 : ℤ) = 21396 ∧
+    (128 * 16384 : ℤ) = 1024 * 2048 := by decide
+
+theorem fir30_group (count : ℕ) (h : count ≤ 128) :
+    count*1023*1025 < 4294967296 ∧ count*512 ≤ 65536 := by omega
+
+theorem fir30_mac (x : ℤ) (h : -65536*21396 ≤ x ∧ x ≤ 65536*21396) :
+    let y := if x < 0 then (x+1023)/2048 else (x+1024)/2048;
+    -2147483648 < x-1024 ∧ x+1024 < 2147483647 ∧ -684672 ≤ y ∧ y ≤ 684672 := by
+  dsimp
+  split <;> omega
+
+theorem fir30_phase (n : ℕ) :
+    128*((n/128)%8)+n%128 = n%1024 ∧ (n/128)/8 = n/1024 := by omega
+
+theorem fir30_symmetric (j : ℕ) (h : j < 6272) :
+    (6271-j)/128 + j/128 = 48 ∧ (6271-j)+j = 6271 := by omega
+
+theorem fir30_warmup (n : ℕ) : 6272 ≤ (n+1)*1024 ↔ 6 ≤ n := by omega
+
+theorem fir30_mirror (head k : ℕ) (a : head < 49) (b : k < 49) :
+    head+k < 98 ∧ head+49 < 98 ∧ (head+49)%49 = head := by omega
+
+theorem fir30_bias (x : ℤ) (hx : -684672 ≤ x ∧ x ≤ 684672) :
+    0 ≤ x+684672 ∧ x+684672 ≤ 1369344 ∧ x+684672-684672 = x := by omega
+
+theorem window30_slot (tail i : ℕ) (a : 4 ≤ tail) (b : i < 4) :
+    (tail+i)%4 = (tail-4+i)%4 ∧ tail-4+i < tail := by omega
+
+theorem window30_wire (len i : ℕ) (a : 13 ≤ len ∧ len ≤ 14) (b : i < 2*len) :
+    (6+i)/17 < 2 ∧ (6+i)%17 < 17 ∧ ((6+i)/17)*17 + (6+i)%17 = 6+i := by omega
+
+theorem window30_rows (win batch side : ℕ) (a : win < 16) (b : batch < 4)
+    (c : side < 2) :
+    48 ≤ 48+win*8+batch*2+side ∧ 48+win*8+batch*2+side < 176 := by omega
+
+theorem window30_two (phase words : ℕ) (a : phase < 1024)
+    (b : 2*13312 ≤ words ∧ words ≤ 2*13440) :
+    26 ≤ (phase+words)/1024 ∧ (phase+words)/1024 ≤ 27 := by omega
+
+theorem window30_four (phase words : ℕ) (a : phase < 1024)
+    (b : 4*13312 ≤ words ∧ words ≤ 4*13440) :
+    52 ≤ (phase+words)/1024 ∧ (phase+words)/1024 ≤ 53 := by omega
+
+theorem window30_recovery (base first resume pre post lost : ℕ)
+    (a : resume = first + lost) (b : 26 ≤ pre ∧ pre ≤ 27)
+    (c : 26 ≤ post ∧ post ≤ 27) (d : first > pre) :
+    base+resume+post - (base+first-pre) = pre+post+lost ∧
+    52 ≤ pre+post ∧ pre+post ≤ 54 := by omega
+
+theorem window30_layout : 4*(13+8*(5+28)) = 1108 ∧
+    0x50003100 + 1108 = 0x50003554 ∧ 0x50003554 ≤ 0x50004000 := by decide
+
+#print axioms fir30_dc
+#print axioms fir30_group
+#print axioms fir30_mac
+#print axioms fir30_phase
+#print axioms fir30_symmetric
+#print axioms fir30_warmup
+#print axioms fir30_mirror
+#print axioms fir30_bias
+#print axioms window30_slot
+#print axioms window30_wire
+#print axioms window30_rows
+#print axioms window30_two
+#print axioms window30_four
+#print axioms window30_recovery
+#print axioms window30_layout
+
 end SLOS

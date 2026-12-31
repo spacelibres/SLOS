@@ -9,7 +9,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn line(p: &mut impl Read) -> Result<String> {
     let mut result = Vec::new();
-    for _ in 0..160 {
+    for _ in 0..208 {
         let mut byte = [0];
         p.read_exact(&mut byte)?;
         if byte[0] == b'\n' {
@@ -345,18 +345,41 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
 }
 
 fn handoff(p: &mut (impl Read + Write)) -> Result<()> {
-    let rows = frozen(p, slos_rt::relay::ROWS + 8)?;
-    let a = slos_rt::relay::filtered(rows.iter().map(String::as_str))
+    let rows = frozen(p, slos_rt::relay::ROWS + 18)?;
+    let a = slos_rt::relay::multi(rows.iter().map(String::as_str))
         .ok_or("invalid LP relay or handoff")?;
     p.write_all(b"SLOSF")?;
-    for j in 0..14 {
-        let summary = &rows[if j < 8 { 8 + j } else { 24 + j - 8 }];
-        slos_rt::relay::receipt(j, summary, &line(p)?).ok_or("invalid filtered receipt")?;
+    let mut totals = [0u32; 3];
+    for j in 0..16 {
+        let at = match j {
+            0..=7 => 8 + j,
+            8..=13 => 16 + j,
+            _ => j,
+        };
+        let proof = if j >= 14 {
+            Some(rows[32 + j].as_str())
+        } else {
+            None
+        };
+        let batch = (0..8).map(|_| line(p)).collect::<Result<Vec<_>>>()?;
+        let count =
+            slos_rt::relay::check_window(j, &rows[at], proof, batch.iter().map(String::as_str))
+                .ok_or_else(|| format!("invalid filtered window {j}"))?;
+        totals[if j < 8 {
+            0
+        } else if j < 14 {
+            1
+        } else {
+            2
+        }] += count;
     }
     if request(p, b"SLOSF")? != "DENY" {
-        return Err("tail replay".into());
+        return Err("window replay".into());
     }
-    println!("TAIL verified=112 live=64 synthetic=48 replay=denied rf=0");
+    let [live, synthetic, recovered] = totals;
+    println!(
+        "WINDOW batches=64 live={live} synthetic={synthetic} recovery={recovered} replay=denied rf=0"
+    );
     let [n, w, t, peak, margin] = a.capture;
     println!(
         "RELAY segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} generated={} received={} dropped={} offer_us={} synthetic={} rf=0",

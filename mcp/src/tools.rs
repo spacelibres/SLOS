@@ -32,7 +32,7 @@ pub fn list() -> Vec<Value> {
         ),
         (
             "slos_c6_verify",
-            "Verify C6 HP and LP telemetry, digital windows, clock, path, RX selectors, circular cursor, two-bank handoff, LP queue loss, prefilter, block sums and synthetic controls, ABBA, estimator, USB backpressure and watchdog evidence. No live device access.",
+            "Verify C6 HP and LP telemetry, digital windows, clock, path, RX selectors, circular cursor, two-bank handoff, LP queue loss, four-batch recovery checkpoints, RX latch trials, prefilter, block sums and synthetic controls, ABBA, estimator, USB backpressure and watchdog evidence. No live device access.",
             json!({}),
             json!([]),
         ),

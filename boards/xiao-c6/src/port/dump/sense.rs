@@ -179,3 +179,80 @@ impl Drop for Overlap {
         self.restore()
     }
 }
+
+/// Independent follow-up after the unchanged timing trials. Fixed RX-only
+/// latch comparison, never changes channel, oscillator or transmit gates.
+#[cfg(feature = "handoff-lab")]
+pub(super) fn latch(id: u32, row: &mut [u32; 17]) {
+    use super::bus::delay;
+    const GATE: usize = 0x600a_0904;
+    const LATCH: usize = 0x600a_702c;
+    const APPLY: u32 = 1 << 23;
+    let saved = read(LATCH);
+    let ctrl = read(CTRL);
+    let mode = read(MODE);
+    let forced = read(GATE) & 1;
+    assert_eq!(forced, u32::from(matches!(id, 77 | 79 | 80 | 83)));
+    assert_eq!(ctrl & 3, 0);
+    assert_eq!(saved & APPLY, 0);
+    let before = results();
+    let len = if id & 1 == 0 { 1024 } else { 4096 };
+    let config = (ctrl & !0x19_fffc) | 0x10_0000 | (len << 2);
+    let selected = (mode & !0x0c00_0000) | 0x0400_0000;
+    // SAFETY: read-only clock and reset snapshot in exclusive startup.
+    let sys = unsafe { &*esp32c6::MODEM_SYSCON::ptr() };
+    row[0] = id;
+    row[1] = forced;
+    row[2] = read(0x600a_0910) & 0xc300;
+    row[3] = sys.modem_rst_conf().read().bits() & 0x8000_4100;
+    row[4] = done();
+    row[5] = monitor();
+    write(MODE, selected);
+    write(CTRL, config | 1);
+    delay(1);
+    row[6] = done();
+    write(CTRL, config | 3);
+    row[7] = done();
+    let start = now();
+    if forced != 0 {
+        let level = (saved & 0x00ff_ffff) | (70 << 24);
+        write(LATCH, level);
+        write(LATCH, level | APPLY);
+        row[8] = u32::from(read(LATCH) == level | APPLY);
+        delay(1);
+        write(LATCH, level);
+        row[8] |= u32::from(read(LATCH) == level) << 1;
+    }
+    row[9] = done();
+    let (mut lo, mut hi) = (monitor(), monitor());
+    let mut polled = 0;
+    let mut status = 0;
+    while now() - start < 2000 {
+        let v = monitor();
+        lo = lo.min(v);
+        hi = hi.max(v);
+        polled += 1;
+        status |= done();
+    }
+    row[10] = status;
+    row[11] = polled;
+    row[12] = (now() - start) as u32;
+    row[13] = lo | (hi << 8);
+    for (i, (a, b)) in before.into_iter().zip(results()).enumerate() {
+        row[14] |= (u32::from(a != b) << i) | (u32::from(b != 0) << (8 + i));
+    }
+    write(CTRL, config | 1);
+    delay(1);
+    write(CTRL, config);
+    write(CTRL, ctrl);
+    write(MODE, mode);
+    if forced != 0 {
+        write(LATCH, saved);
+    }
+    row[15] = done();
+    assert_eq!(
+        (read(LATCH), read(CTRL), read(MODE), read(GATE) & 1),
+        (saved, ctrl, mode, forced)
+    );
+    row[16] = 1;
+}

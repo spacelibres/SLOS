@@ -22,13 +22,16 @@ impl Filter {
     ) -> [u32; 2] {
         let (mut any, mut all) = (0, u32::MAX);
         while !part.is_empty() {
-            let take = part.len().min((256 - self.fill) as usize);
+            let take = part.len().min((128 - self.fill) as usize);
             let (group, tail) = part.split_at_mut(take);
             let delta = any & !all;
             let [x, y, sum, low] = if let Some(word) = uniform {
                 constant(group, word)
             } else if LIVE && delta & 1023 != 0 && delta & 0xffc00 != 0 {
-                fold::<false>(group)
+                match <&mut [u32; 128]>::try_from(&mut *group) {
+                    Ok(array) => full_group(array),
+                    Err(_) => fold::<false>(group),
+                }
             } else {
                 fold::<true>(group)
             };
@@ -37,11 +40,11 @@ impl Filter {
             self.packed = self.packed.wrapping_add(sum);
             self.low += low;
             self.fill += take as u32;
-            if self.fill == 256 {
+            if self.fill == 128 {
                 let q = self.packed.wrapping_sub(self.low) >> 10;
                 self.history
-                    .enter([self.low as i32 - 131072, q as i32 - 131072]);
-                self.phase = (self.phase + 1) & 3;
+                    .enter([self.low as i32 - 65536, q as i32 - 65536]);
+                self.phase = (self.phase + 1) & 7;
                 if self.phase == 0 {
                     emit(self.history.output());
                 }
@@ -54,7 +57,7 @@ impl Filter {
         [any, all]
     }
     pub fn pending(&self) -> u32 {
-        self.phase * 256 + self.fill
+        self.phase * 128 + self.fill
     }
 }
 /// The sink is called only after the full arc and both guards pass. At most
@@ -198,6 +201,52 @@ fn constant(part: &mut [u32], word: u32) -> [u32; 4] {
     }
     tail.fill(MARK);
     [word, word, n * v, n * (v & 1023)]
+}
+
+/// The common changing-lane case processes an entire group without a
+/// per-eight-word loop branch. Every word participates in format checking.
+#[inline(never)]
+fn full_group(words: &mut [u32; 128]) -> [u32; 4] {
+    let (mut packed, mut low, mut any) = (0u32, 0u32, 0u32);
+    macro_rules! take {
+        ($i:expr) => {{
+            let w = words[$i];
+            any |= w;
+            let v = w ^ 0x80200;
+            packed = packed.wrapping_add(v);
+            low = low.wrapping_add(v & 1023);
+            words[$i] = MARK;
+        }};
+    }
+    macro_rules! row {
+        ($j:expr) => {{
+            take!($j + 0);
+            take!($j + 1);
+            take!($j + 2);
+            take!($j + 3);
+            take!($j + 4);
+            take!($j + 5);
+            take!($j + 6);
+            take!($j + 7);
+            take!($j + 8);
+            take!($j + 9);
+            take!($j + 10);
+            take!($j + 11);
+            take!($j + 12);
+            take!($j + 13);
+            take!($j + 14);
+            take!($j + 15);
+        }};
+    }
+    row!(0);
+    row!(16);
+    row!(32);
+    row!(48);
+    row!(64);
+    row!(80);
+    row!(96);
+    row!(112);
+    [any, u32::MAX, packed, low]
 }
 
 /// Replay bounded summaries, without inferring a physical rate or input source.

@@ -112,3 +112,9 @@ The startup relay uses a single HP producer and a single LP consumer in reserved
 The dedicated C6 handoff image exposes one fixed filtered suffix per profile on local USB. Anyone with port access can request this limited output after two public report reads during the first 20 seconds following the experiment. Use a trusted board and host. Activation consumes the one-shot capability. Expiry discards unstaged rows. An already staged row can still finish transmitting. The normal image rejects the request. Zeroing logical buffers cannot guarantee physical erasure of compiler temporaries, USB buffers, host memory or RAM after an abrupt reset.
 
 The Rust probe checks the final eight pairs per profile against an LP-provided prefix and the terminal digest. It prints aggregate status only. Do not publish the private rows. A consistent digest does not authenticate the sender. MCP has no port access and cannot reconstruct the private receipts.
+
+### 0.0.30
+
+The C6 handoff image now permits **64 private batches per boot**. Each of 14 profiles contributes its last four acknowledged batches. Two additional windows cover two batches before and two after the intentional gaps. Use only a dedicated board and trusted local USB host. The existing one-shot, two-read and 20-second bounds still apply. The public reports include sequence ranges and intermediate error-detection states, which can leak information about low-entropy inputs. Keep sensitive signals disconnected. No raw words or private batch rows belong in version control. Normal firmware rejects the window request.
+
+The estimator experiment applies one fixed RX latch pulse on profiles that already own the forced RX bus. It does not select a channel, run PHY initialization or start a transmitter. Register semantics are experimental. Do not run alongside another radio client.

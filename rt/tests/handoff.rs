@@ -27,14 +27,14 @@ fn scalar_reference_across_seams() {
             sum[0] += pair[0];
             sum[1] += pair[1];
             n += 1;
-            if n % 256 == 0 {
+            if n % 128 == 0 {
                 parts.push(sum);
                 sum = [0, 0];
             }
             if n % 1024 == 0 {
                 let mut acc = [0i64; 2];
-                for lag in 0..25usize {
-                    let tap = i64::from(slos_rt::prefilter::TAPS[lag.abs_diff(12)]);
+                for lag in 0..49usize {
+                    let tap = i64::from(slos_rt::prefilter::TAPS[lag.abs_diff(24)]);
                     let pair = parts[(parts.len() - 1).saturating_sub(lag)];
                     for j in 0..2 {
                         acc[j] += tap * i64::from(pair[j]);
