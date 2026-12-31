@@ -1,6 +1,7 @@
 //! Opt-in acceptance test for a connected SLOS board. No boot/reset commands.
 #![forbid(unsafe_code)]
 mod delivery;
+mod flow;
 mod ring;
 mod rx;
 use std::{
@@ -416,7 +417,7 @@ fn main() -> Result<()> {
         16u64
     };
     let experiment = match mode.as_deref() {
-        None | Some("--soak" | "--usb-pressure") => "normal",
+        None | Some("--soak" | "--usb-pressure" | "--flow" | "--flow-soak") => "normal",
         Some("--transient") => "transient",
         Some("--isolation") => "isolation",
         Some("--stall") => "stall",
@@ -447,6 +448,9 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
+    if matches!(mode.as_deref(), Some("--flow" | "--flow-soak")) {
+        return flow::trial(link, id, mode.as_deref() == Some("--flow-soak"));
+    }
     if mode.as_deref() == Some("--usb-pressure") {
         return pressure(link, id);
     }

@@ -104,6 +104,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
 } else if cfg!(feature = "usb-lab") {
     "usb"
+} else if cfg!(feature = "bus-lab") {
+    "bus"
 } else if cfg!(feature = "gate-lab") {
     "gate"
 } else if cfg!(feature = "sense-lab") {
@@ -200,7 +202,9 @@ fn main() -> ! {
     };
     #[cfg(feature = "clock-lab")]
     let clock_report = port::dump::clocks();
-    #[cfg(feature = "gate-lab")]
+    #[cfg(feature = "bus-lab")]
+    let sense_report = port::dump::buses();
+    #[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
     let sense_report = port::dump::gates();
     #[cfg(all(feature = "sense-lab", not(feature = "gate-lab")))]
     let sense_report = port::dump::senses();
@@ -293,7 +297,9 @@ fn main() -> ! {
             let (tag, row, last) = ("C6C", &clock_report[index][..], clock_report.len());
             #[cfg(feature = "sense-lab")]
             let (tag, row, last) = (
-                if cfg!(feature = "gate-lab") {
+                if cfg!(feature = "bus-lab") {
+                    "C6B"
+                } else if cfg!(feature = "gate-lab") {
                     "C6G"
                 } else {
                     "C6R"

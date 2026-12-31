@@ -1,10 +1,10 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.24
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.25
 
-[实测与边界](../../verification/v24/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v25/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
-gate-lab 仅限独占开发板，会复位数字前端。收到非零常量不能当作信号。
+gate-lab 和 bus-lab 仅限独占开发板，会复位数字前端。后者还会操作实验性接收字段。来源 15 的两路变化很小，尚未确定其物理来源。
 
 ## RAM-only procedure
 
@@ -37,6 +37,7 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features bus-lab` | `--bus` | Exclusive startup RX controls. Read 32 records twice and verify 2,048 D0 frames. No raw window export |
 | `--features gate-lab` | `--gate` | Exclusive FE reset, RX clock and sixteen routes. Read all 26 records twice, require a final zero state and 2,048 ADC frames |
 | `--features sense-lab` | `--sense` | Eight bounded negative controls read twice, then 2,048 ADC frames |
 | `--features usb-lab` | `--usb` | One synthetic burst per boot. Pause reads for 2.2 s, check endpoint blockage, LP and watchdog progress, then 2,048 ADC frames |
@@ -56,7 +57,7 @@ USB commands are five ASCII bytes without LF. A partial command expires after 50
 | `SLOS?` | Board, version, mode, period in µs and RF status |
 | `SLOS!` | STAT with LP sequence, digest, interrupt peak µs, maximum observed interval error µs, drained blocks and last watchdog-qualified sample index |
 | `SLOS+` | Next complete [SLB2](../../ipc/src/stream.rs) ADC block including CRC, followed by a little-endian u32 LP digest for its last sample. 172 bytes in total |
-| `SLOSR` | Only in sense-lab (eight C6R rows) or gate-lab (26 C6G rows). Frozen reports, no retrigger |
+| `SLOSR` | Only in sense-lab (eight C6R rows), gate-lab (26 C6G rows) or bus-lab (32 C6B rows). Frozen reports, no retrigger |
 | `SLOSQ` | Only in usb-lab. 4,096 records of 192 bytes then PAUSE and three counters. Drain the burst before sending another request |
 | `SLOSC` | Only in clock-lab. Reads 36 frozen rows. Never changes the running configuration |
 | `SLOSP` | Only in path-lab. Frozen negative controls. No host-specified register, route or clock setting |
@@ -68,4 +69,4 @@ The next frame can begin before the request. The host uses the first frame's tra
 
 ## 日本語
 
-XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。推定器の試験では 8 回とも完了信号を確認できませんでした。受信クロック停止後に残る固定値は、デジタルフロントエンドをリセットすると消えます。通常モードは無線信号を取得しません。16 経路のうち経路 15 だけが完了し、デジタル値はすべてゼロでした。
+XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。推定器の試験では 8 回とも完了信号を確認できませんでした。受信クロック停止後に残る固定値は、デジタルフロントエンドをリセットすると消えます。通常モードは無線信号を取得しません。16 経路のうち経路 15 だけが完了し、従来の経路試験ではデジタル値はすべてゼロでした。別の bus-lab では 8 窓で両系統が変化しましたが、RF 由来かは未確認です。

@@ -57,6 +57,12 @@ fn real_stdio_all_tools() {
     assert_eq!(result(&r[8])["gate_v24"]["constant_nonzero"], 5120);
     assert_eq!(result(&r[8])["gate_v24"]["changes"], 0);
     assert_eq!(
+        result(&r[8])["bus_v25"]["trials"][0]["varying_words"],
+        20480
+    );
+    assert_eq!(result(&r[8])["bus_v25"]["trials"][1]["rf_verified"], false);
+    assert!((0.000079..0.000080).contains(&result(&r[7])["interpolated_peak"].as_f64().unwrap()));
+    assert_eq!(
         result(&r[7])["sixty_fourth_gain"].as_array().unwrap().len(),
         5
     );

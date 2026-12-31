@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.24 移植约定
+# XIAO ESP32-S3 · 0.0.25 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -181,3 +181,7 @@ rate-lab 中前段改为 3,584 − (起始位置 mod 512)，中段 5,632 个字�
 普通控制台和实验结束后的命令通道共用 [Response](../../gp/src/console.rs)。HAL 1.3.0 的 fmt::Write 在每个 write_str 后执行 flush，原实现忽略格式化返回的错误。现在先在固定缓冲中完成整行格式化。每次监督循环仅在端点可写时推进实际写入的字节数，末尾调用 try_flush，完成后清除暂存并释放租约。静态池的租约由 RefMut 保持独占。保留原 DMA 完整性检查。过载时仍可能发生主机写入超时，不能并发提交无限量命令。
 
 滤波固定块和跨段路径共享 32 字分组与 16 个移位窗口。CPU 0 的每块两组贡献分别受 136 × 32 × 1023 和 120 × 32 × 1023 限制。
+
+## 0.0.25
+
+The control probe reads up to 512 bytes per iteration, returns credit only at a validated LF and admits complete groups within a 136-request limit. It uses the existing staged GP transmitter. No new RT allocation or wait is introduced. Synthetic cases 93–97 change input generation outside the measured filter interval.

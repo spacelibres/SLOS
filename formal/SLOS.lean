@@ -1367,4 +1367,44 @@ theorem gate_accounting : 26 = 15+11 ∧ 11*1024 = 11264 ∧ 5*1024 = 5120 := by
 #print axioms gate_partition
 #print axioms gate_accounting
 
+-- A full group costs 16 HELLO credits and one HEALTH credit.
+theorem flow_grant (sent ack total : ℕ) (a : ack ≤ sent)
+    (b : sent ≤ total) (c : sent - ack ≤ 136) :
+    let g := min (136 - (sent - ack)) (total - sent) / 17
+    sent + 17*g ≤ total ∧ sent + 17*g - ack ≤ 136 ∧ g ≤ 8 := by
+  dsimp
+  omega
+
+theorem flow_ack (sent ack : ℕ) (a : ack < sent)
+    (b : sent - ack ≤ 136) :
+    ack+1 ≤ sent ∧ sent-(ack+1) < sent-ack ∧ sent-(ack+1) ≤ 135 := by omega
+
+theorem flow_count : 2048*17 = 34816 ∧ 2048*16 = 32768 ∧ 2048/32 = 64 := by decide
+
+theorem interpolated_bounds (a b f : ℤ) (ha : -480 ≤ a ∧ a ≤ 480)
+    (hb : -480 ≤ b ∧ b ≤ 480) (hf : 0 ≤ f ∧ f < 64) :
+    -30720 ≤ (64-f)*a+f*b ∧ (64-f)*a+f*b ≤ 30720 := by
+  have h : 0 ≤ 64-f := by omega
+  have l := Int.mul_le_mul_of_nonneg_left ha.1 h
+  have r := Int.mul_le_mul_of_nonneg_left hb.1 hf.1
+  have u := Int.mul_le_mul_of_nonneg_left ha.2 h
+  have w := Int.mul_le_mul_of_nonneg_left hb.2 hf.1
+  omega
+
+theorem interpolation_round (v : ℤ) (h : -30720 ≤ v ∧ v ≤ 30720) :
+    let q := if v < 0 then -((-v+32)/64) else (v+32)/64;
+    -480 ≤ q ∧ q ≤ 480 ∧ -32 ≤ v-64*q ∧ v-64*q ≤ 32 := by
+  dsimp
+  split <;> omega
+
+theorem rx_bus_fields (slot : ℕ) (h : slot < 12) :
+    slot / 3 < 4 ∧ slot % 3 * 9 + 9 ≤ 27 ∧ slot+16 < 32 := by omega
+
+#print axioms flow_grant
+#print axioms flow_ack
+#print axioms flow_count
+#print axioms interpolated_bounds
+#print axioms interpolation_round
+#print axioms rx_bus_fields
+
 end SLOS

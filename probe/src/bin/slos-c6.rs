@@ -333,6 +333,34 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
+fn bus(p: &mut (impl Read + Write)) -> Result<()> {
+    let mut frozen = Vec::new();
+    for pass in 0..2 {
+        p.write_all(b"SLOSR")?;
+        for i in 0..32 {
+            let row = line(p)?;
+            if pass == 0 {
+                println!("{row}");
+                frozen.push(row);
+            } else if frozen[i] != row {
+                return Err("unstable bus evidence".into());
+            }
+        }
+    }
+    let report = slos_rt::c6_path::bus_controls(frozen.iter().map(String::as_str))
+        .ok_or("changed RX bus evidence")?;
+    println!(
+        "BUS estimator_timeouts=32 written={} varying_windows=8 varying_words={} i_changes={} q_changes={} i_span={} q_span={} rf=0",
+        report.written,
+        report.varying_words,
+        report.changes[0],
+        report.changes[1],
+        report.max_span[0],
+        report.max_span[1]
+    );
+    Ok(())
+}
+
 fn gate(p: &mut (impl Read + Write)) -> Result<()> {
     let mut frozen = Vec::new();
     for pass in 0..2 {
@@ -406,6 +434,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--usb") => "usb",
+        Some("--bus") => "bus",
         Some("--gate") => "gate",
         Some("--sense") => "sense",
         Some("--clock") => "clock",
@@ -427,6 +456,9 @@ fn main() -> Result<()> {
     println!("{hello}");
     if mode == "usb" {
         pause_trial(p)?;
+    }
+    if mode == "bus" {
+        bus(p)?;
     }
     if mode == "gate" {
         gate(p)?;
@@ -453,7 +485,7 @@ fn main() -> Result<()> {
         if request(p, b"SLOS?")? != hello {
             return Err("expired prefix retained".into());
         }
-        if (mode != "sense" && mode != "gate" && request(p, b"SLOSR")? != "DENY")
+        if (mode != "bus" && mode != "sense" && mode != "gate" && request(p, b"SLOSR")? != "DENY")
             || (mode != "usb" && request(p, b"SLOSQ")? != "DENY")
             || (mode != "clock" && request(p, b"SLOSC")? != "DENY")
             || (mode != "path" && request(p, b"SLOSP")? != "DENY")

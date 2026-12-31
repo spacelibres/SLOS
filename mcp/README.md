@@ -42,3 +42,7 @@ The server implements [MCP initialization](https://modelcontextprotocol.io/speci
 ## 日本語
 
 `$slos` で保存済みの検証記録を確認できます。合成信号の周波数応答とキューの再現試験は実測結果と区別してください。MCP はシリアルポート、書き込み、送信、任意ファイルの読み出しに対応していません。
+
+### 0.0.25
+
+`slos_c6_verify({})` replays both [v25 records](../verification/v25/README.md) under `bus_v25.trials`. Each trial contains 32 windows. The 8 varying windows contain 20,480 words. Changes count adjacent differences per lane. Spans are capped at 255 codes. Both selector readbacks stayed zero. No RF attribution is implied. `slos_sweep({})` compares `interpolated_gain` and `interpolated_peak` with the nearest-table result at ticks 1022–1026. The filter is unchanged.

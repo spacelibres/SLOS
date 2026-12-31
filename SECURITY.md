@@ -90,3 +90,7 @@ The C6 sense image tests inferred digital estimator controls before starting the
 The dedicated gate image resets the C6 digital front end during exclusive startup. It cannot preserve a prior radio session. The reset is intentional and limited to this image. No host-selected fields, PHY callbacks, TX or tuning are allowed. Nonzero but unchanging words are a negative result.
 
 S3 stages a single bounded reply, including a validated frame when requested. A stalled host can prevent later console requests and retain that one lease. The endpoint drains before reuse. Keep normal clients at one outstanding request. Driver queues on the host can time out when a writer withholds reads. Do not infer arbitrary backlog tolerance from a finite burst test.
+
+### 0.0.25
+
+The C6 `bus-lab` image owns the modem exclusively during startup. It uses experimental RX fields, fixed commands and local timeouts. The host has no command to choose registers or values. A failed assertion invalidates the run. A watchdog reset may leave modem clocks active. If the ownership check fails, disconnect power and establish a clean baseline before retrying. No claim of RF silence can be established without an independent monitor. Only window aggregates leave the board.

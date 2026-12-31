@@ -171,12 +171,14 @@ fn sweep() -> Value {
     };
     let eighth = band(65..=69);
     let sixteenth = band(74..=78);
+    let fine = band(93..=97);
+    let fine_peak = fine.iter().copied().fold(0.0_f64, f64::max);
     let band64 = band(88..=92);
     let peak64 = band64.iter().copied().fold(0.0_f64, f64::max);
     let band32 = band(83..=87);
     let peak32 = band32.iter().copied().fold(0.0_f64, f64::max);
     let peak16 = sixteenth.iter().copied().fold(0.0_f64, f64::max);
     let peak = eighth.iter().copied().fold(0.0_f64, f64::max);
-    json!({"sixty_fourth_gain":band64,"sixty_fourth_first_tick":1022,"sixty_fourth_peak":peak64,"thirty_second_gain":band32,"thirty_second_first_tick":510,"thirty_second_peak":peak32,"sixteenth_first_tick":254,"sixteenth_gain":sixteenth,"sixteenth_peak":peak16,"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
+    json!({"interpolated_gain":fine,"interpolated_peak":fine_peak,"sixty_fourth_gain":band64,"sixty_fourth_first_tick":1022,"sixty_fourth_peak":peak64,"thirty_second_gain":band32,"thirty_second_first_tick":510,"thirty_second_peak":peak32,"sixteenth_first_tick":254,"sixteenth_gain":sixteenth,"sixteenth_peak":peak16,"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
         "gain":points,"peak_folded_gain_over_sampled_bins":worst,"rf_verified":false})
 }

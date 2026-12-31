@@ -1,0 +1,2 @@
+SLOS 2 0.0.25 gp=0 period=1000 rf=0 mode=normal
+FLOW hello=32768 barriers=2048 sent=34816 ack=34816 peak=136 pauses=64 pause_ms=320 elapsed_us=33491516 irq=33490 feeds=1674 rf=0

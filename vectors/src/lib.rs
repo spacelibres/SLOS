@@ -14,7 +14,8 @@ pub const TONES: u32 = 64;
 /// with unequal cuts. All retain the same output endpoints.
 /// Cases 83..87 cover ticks 510..514 around the 32nd harmonic.
 /// Cases 88..92 cover ticks 1022..1026 around the 64th harmonic.
-pub const CASES: u32 = 92;
+/// Cases 93..97 repeat 88..92 with signed linear interpolation.
+pub const CASES: u32 = 97;
 
 pub fn segment(case: u32, index: usize) -> (usize, usize) {
     if case == 82 && index < 15 {
@@ -37,14 +38,26 @@ pub fn segment(case: u32, index: usize) -> (usize, usize) {
 pub type Trace = [u32; OUTPUTS];
 
 /// Nearest entry from a 1024-phase sinusoid of amplitude 480.
-fn sine(phase: u32) -> u32 {
-    let p = ((phase + 32) >> 6) & 1023;
+fn knot(p: u32) -> i32 {
+    let p = p & 1023;
     let i = (p & 255) as usize;
     let v = table::QUARTER[if p & 256 == 0 { i } else { 256 - i }];
-    let signed = if p < 512 { v } else { -v };
+    i32::from(if p < 512 { v } else { -v })
+}
+fn sine(phase: u32, fine: bool) -> u32 {
+    let signed = if fine {
+        let p = phase >> 6;
+        let f = (phase & 63) as i32;
+        let total = (64 - f) * knot(p) + f * knot(p + 1);
+        // Symmetric nearest integer; ties away from zero.
+        (total + 32 * total.signum()) / 64
+    } else {
+        knot((phase + 32) >> 6)
+    };
     signed as u32 & 1023
 }
 pub fn word(tick: u32, index: usize) -> u32 {
+    let fine = matches!(tick, 93..=97);
     let tick = match tick {
         65..=69 => tick + 61,
         70 => return 0,
@@ -55,10 +68,11 @@ pub fn word(tick: u32, index: usize) -> u32 {
         79..=82 => 1,
         83..=87 => tick + 427,
         88..=92 => tick + 934,
+        93..=97 => tick + 929,
         other => other,
     };
     let phase = (index as u32).wrapping_mul(tick) & 65535;
-    sine(phase + 16384) | (sine(phase) << 10)
+    sine(phase + 16384, fine) | (sine(phase, fine) << 10)
 }
 pub fn run(tick: u32, bank: &mut [u32; 16384]) -> Trace {
     assert!((1..=CASES).contains(&tick));

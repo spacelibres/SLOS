@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.25 · 2027-01-01
+
+- 中文 · C6 新增 16 组接收对照、两种窗口长度和 MCP 复核。S3 加入控制台限流和长测，补充插值波形与分阶段误差分析。新增 6 项 Lean 证明。[实测与失败记录](verification/v25/README.md)
+- English · Compared 16 C6 RX profiles at two lengths. Added host credits, extended S3 pressure tests, five interpolated tones and independent error analysis. RF origin remains unverified.
+- 日本語 · C6 の受信設定 16 種類を 2 種類の窓長で比較しました。S3 は要求数の制限、長時間試験と補間誤差の検証を追加しました。RF 受信は未確認です。
+
 ## 0.0.24 · 2027-01-01
 
 - 中文 · C6 新增独立接收时钟、前端复位和路径对照。S3 控制台在 USB 忙时保留发送位置和 DMA 租约，主机记录失败阶段。十六窗抽取与 MCP 增加第 64 倍频附近的测试。新增 12 项 Lean 证明。[实测与失败记录](verification/v24/README.md)

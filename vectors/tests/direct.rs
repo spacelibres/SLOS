@@ -41,11 +41,12 @@ fn independent_integer_convolution_and_gain() {
                 74..=78 => tick + 180,
                 83..=87 => tick + 427,
                 88..=92 => tick + 934,
+                93..=97 => tick + 929,
                 _ => tick,
             }) as f64
             / 16.;
         let boxcar = (x / 8.).sin() / (512. * (x / 4096.).sin());
-        let comb = if matches!(tick, 67 | 76 | 85 | 90) {
+        let comb = if matches!(tick, 67 | 76 | 85 | 90 | 95) {
             1.0
         } else {
             x.sin() / (8. * (x / 8.).sin())

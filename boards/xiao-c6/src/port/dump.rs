@@ -58,7 +58,7 @@ pub fn paths() -> [[u32; 17]; 20] {
         capture(1024, 3, true, src, mode)
     })
 }
-#[cfg(feature = "clock-lab")]
+#[cfg(any(feature = "clock-lab", feature = "bus-lab"))]
 mod adc;
 #[cfg(feature = "clock-lab")]
 pub fn clocks() -> [[u32; 17]; 36] {
@@ -69,7 +69,21 @@ pub fn clocks() -> [[u32; 17]; 36] {
         capture(n, div, true, 15, 3 + (i / 4) as u32)
     })
 }
-#[cfg(feature = "gate-lab")]
+#[cfg(feature = "bus-lab")]
+mod bus;
+#[cfg(feature = "bus-lab")]
+pub fn buses() -> [[u32; 17]; 32] {
+    core::array::from_fn(|i| {
+        capture(
+            if i < 16 { 1024 } else { 4096 },
+            3,
+            true,
+            15,
+            70 + (i % 16) as u32,
+        )
+    })
+}
+#[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
 mod receiver;
 #[cfg(feature = "sense-lab")]
 mod sense;
@@ -78,7 +92,7 @@ mod sense;
 pub fn senses() -> [[u32; 17]; 8] {
     core::array::from_fn(|i| capture(1024, 3, true, 15, 12 + i as u32))
 }
-#[cfg(feature = "gate-lab")]
+#[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
 pub fn gates() -> [[u32; 17]; 26] {
     // Reset, clock on/off, reset. Then recheck all routes with RX clock
     // on, and reset before leaving startup. No live host controls.
@@ -136,7 +150,7 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         _ => extra,
     };
     #[cfg(feature = "sense-lab")]
-    let extra = if matches!(mode,14..=17|44..=69) {
+    let extra = if matches!(mode,14..=17|44..=85) {
         extra | 0xf8_0000
     } else {
         extra
@@ -179,7 +193,7 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         }
     }
     #[cfg(feature = "gate-lab")]
-    if matches!(mode, 44 | 50 | 68) {
+    if matches!(mode, 44 | 50 | 68 | 70..=85) {
         let rst = sys.modem_rst_conf();
         let old = rst.read().bits();
         assert!(!rst.read().rst_fe().bit());
@@ -222,7 +236,16 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     }
     #[cfg(all(feature = "sense-lab", not(feature = "gate-lab")))]
     row[12..].copy_from_slice(&sense::measure(mode));
-    #[cfg(feature = "gate-lab")]
+    #[cfg(feature = "bus-lab")]
+    let receiver = {
+        if bus::powered(mode) {
+            rf.modify(|_, w| w.xpd_rfrx_pbus().set_bit());
+            assert_eq!(rf.read().bits(), power | (1 << 29));
+            bus::delay(50);
+        }
+        bus::Receiver::start(mode, &mut row)
+    };
+    #[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
     let receiver = receiver::Receiver::start(mode, &mut row);
     let order = (lanes & !0x1ffffff) | (1 << 6) | (2 << 12) | (3 << 18);
     let route = (src & !0x78000) | (source << 15);
@@ -274,6 +297,10 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     assert_eq!(read(CTRL) & !DONE, prev & !DONE);
     #[cfg(feature = "gate-lab")]
     receiver.restore();
+    #[cfg(feature = "bus-lab")]
+    if bus::powered(mode) {
+        rf.modify(|_, w| w.xpd_rfrx_pbus().clear_bit());
+    }
     if matches!(mode, 2 | 16 | 17) {
         rf.modify(|_, w| w.xpd_rfrx_pbus().clear_bit());
     }
@@ -298,12 +325,20 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         ],
         init
     );
+    #[cfg(feature = "bus-lab")]
+    let mut spans = [(511_i32, -512_i32); 2];
     let mut summary = Window::default();
     for i in 0..4 * WORDS {
         // SAFETY: HP owns all four banks again. Discard every raw word.
         let word = unsafe { ptr.add(i).read_volatile() };
         if (2 * WORDS..2 * WORDS + count).contains(&i) {
             row[11] += u32::from(word != MARK && word >> 20 != 0);
+            #[cfg(feature = "bus-lab")]
+            for (lane, (lo, hi)) in spans.iter_mut().enumerate() {
+                let value = i32::from(signed10(word >> (10 * lane)));
+                *lo = (*lo).min(value);
+                *hi = (*hi).max(value);
+            }
             summary.push(
                 (word != MARK).then(|| (signed10(word), signed10(word >> 10))),
                 -512,
@@ -316,6 +351,11 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     }
     for i in 0..4 * WORDS {
         assert_eq!(unsafe { ptr.add(i).read_volatile() }, 0)
+    }
+    #[cfg(feature = "bus-lab")]
+    for (lane, (lo, hi)) in spans.into_iter().enumerate() {
+        // Low half retains monitor min/max. Saturate each span at 255 codes.
+        row[16] |= ((hi - lo).min(255) as u32) << (16 + lane * 8);
     }
     row[5..10].copy_from_slice(&[
         summary.written,

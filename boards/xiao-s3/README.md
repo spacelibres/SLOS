@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.24 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.25 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -211,3 +211,7 @@ The [synthetic example](../../vectors/README.md) adds cases 83–87 at ticks 510
 For a deliberate overload control, load the **ordinary** RAM image and run `slos-probe PORT --usb-pressure`. This sends 265 HELLO requests and a HEALTH terminator in one write and waits 320 ms before reading. Require every line and a final standard handshake. Use a fresh boot after failure. This violates the usual one-request-at-a-time pacing only for this read-only experiment. The probe reports failures by phase and byte count where available.
 
 The [synthetic benchmark](../../vectors/README.md) now covers 92 cases including ticks 1022–1026. The two cores must share the same build because the 45-word exchange uses new coefficients.
+
+### 0.0.25
+
+With the ordinary RAM image and verified port, run `slos-probe PORT --flow` or `slos-probe PORT --flow-soak`. Each group ends in HEALTH after 16 HELLO requests. The probe checks every reply boundary, nondecreasing progress and post-run liveness. The long trial requests 64 pauses of 320 ms. A missing or unexpected barrier invalidates the run. The firmware and the radio transport have no new host commands. [Measurements](../../verification/v25/README.md)

@@ -283,8 +283,72 @@ fn gate(log: &str) -> Result<Value> {
        "fragment_us":expiry,"max_host_gap_us":gap,"after_gate":adc,"rf_verified":false}),
     )
 }
+const BUS: &str = include_str!("../../verification/v25/c6-bus.txt");
+const REPEAT: &str = include_str!("../../verification/v25/c6-repeat.txt");
+
+fn bus(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.25 bus 1000 rf=0") {
+        return Err("bus header");
+    }
+    let r = slos_rt::c6_path::bus_controls(lines.by_ref().take(32)).ok_or("RX bus controls")?;
+    let totals = format!(
+        "BUS estimator_timeouts=32 written={} varying_windows=8 varying_words={} i_changes={} q_changes={} i_span={} q_span={} rf=0",
+        r.written, r.varying_words, r.changes[0], r.changes[1], r.max_span[0], r.max_span[1]
+    );
+    if lines.next() != Some(totals.as_str()) {
+        return Err("bus totals");
+    }
+    let (expiry, gap, adc) = timing(lines)?;
+    Ok(
+        json!({"written":r.written,"varying_windows":8,"varying_words":r.varying_words,
+        "changes":r.changes,"max_span_codes_capped_255":r.max_span,
+        "estimator_timeouts":32,"selector_readback":[0,0],"rf_verified":false,
+        "fragment_us":expiry,"max_host_gap_us":gap,"after_bus":adc}),
+    )
+}
+
+#[test]
+fn reject_changed_bus_controls() {
+    for log in [BUS, REPEAT] {
+        bus(log).unwrap();
+        for (from, to) in [
+            ("70 16 ", "70 112 "),
+            ("79 402653296", "79 402653808"),
+            (" 83 402653296", " 80 402653296"),
+            (" 85 16 ", " 70 16 "),
+            ("varying_windows=8", "varying_windows=7"),
+            ("rf=0", "rf=1"),
+        ] {
+            let bad = log.replacen(from, to, 1);
+            assert_ne!(bad, log);
+            assert!(bus(&bad).is_err());
+        }
+        for (row, col, val) in [
+            (10, 7, "0"),
+            (10, 8, "1024"),
+            (10, 17, "32639"),
+            (12, 15, "0"),
+            (16, 10, "1024"),
+            (26, 6, "1024"),
+            (27, 16, "1"),
+            (31, 7, "1"),
+        ] {
+            let mut lines = log.lines().collect::<Vec<_>>();
+            let mut fields = lines[row].split_ascii_whitespace().collect::<Vec<_>>();
+            assert_ne!(fields[col], val);
+            fields[col] = val;
+            let bad = fields.join(" ");
+            lines[row] = &bad;
+            assert!(bus(&lines.join("\n")).is_err());
+        }
+        assert!(bus(&format!("{log}extra")).is_err());
+    }
+}
+
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["bus_v25"] = json!({"source":"embedded verification/v25/c6-bus.txt and c6-repeat.txt","trials":[bus(BUS)?,bus(REPEAT)?],"rf_verified":false});
     report["gate_v24"] = gate(GATE)?;
     report["usb_v23"] = usb(USB)?;
     report["sense_v23"] = sense(SENSE)?;

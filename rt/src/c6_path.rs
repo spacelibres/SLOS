@@ -231,3 +231,81 @@ pub fn gate_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u32
     }
     rows.next().is_none().then_some(elapsed)
 }
+
+/// Validate both lengths, including zero endpoints and fixed negative controls.
+/// Counts are changes between adjacent digital words, never RF attribution.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct BusReport {
+    pub changes: [u32; 2],
+    pub max_span: [u32; 2],
+    pub written: u32,
+    pub varying_words: u32,
+}
+pub fn bus_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<BusReport> {
+    let mut report = BusReport::default();
+    for n in [1024u32, 4096] {
+        for profile in 70..=85 {
+            let mut fields = rows
+                .next()?
+                .strip_prefix("C6B ")?
+                .strip_suffix(" rf=0")?
+                .split_ascii_whitespace();
+            let mut r = [0u32; 17];
+            for v in &mut r {
+                *v = fields.next()?.parse().ok()?;
+            }
+            let clock = matches!(profile, 71..=84);
+            let varying = matches!(profile, 79..=82);
+            let adc = match profile {
+                72 | 81 => 2,
+                73 | 82 => 3,
+                _ => 0,
+            };
+            let flags = 16
+                | (u32::from(clock) * 96)
+                | (adc << 7)
+                | (u32::from(matches!(profile, 75..=84)) << 28)
+                | (u32::from(matches!(profile, 78..=84)) << 27);
+            if fields.next().is_some()
+                || r[4].abs_diff(n / 16 + 2) > 4
+                || !(2000..=2010).contains(&r[14])
+                || r[16] & 65535 != 0x7f7f
+                || r != [
+                    3,
+                    n | (3 << 15),
+                    794688,
+                    15 << 15,
+                    r[4],
+                    n,
+                    r[6],
+                    r[7],
+                    0,
+                    n * u32::from(clock),
+                    0,
+                    0,
+                    profile,
+                    flags,
+                    r[14],
+                    0,
+                    r[16],
+                ]
+            {
+                return None;
+            }
+            for lane in 0..2 {
+                let changes = r[6 + lane];
+                let span = (r[16] >> (16 + 8 * lane)) & 255;
+                if changes >= n || (changes != 0) != varying || (span != 0) != varying {
+                    return None;
+                }
+                report.changes[lane] += changes;
+                report.max_span[lane] = report.max_span[lane].max(span);
+            }
+            report.written += n;
+            if varying {
+                report.varying_words += n;
+            }
+        }
+    }
+    rows.next().is_none().then_some(report)
+}
