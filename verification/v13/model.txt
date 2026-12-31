@@ -1,0 +1,1 @@
+offline_model windows=[16, 16, 16] center_error_hz=34.00010 sample_clock_ppm=25.0016 worst_residual_hz=0.00288 rf=0

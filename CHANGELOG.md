@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.13 · 2026-12-31
+
+- 中文 · 启用接收后重写四个偏置中点，新增双历史与增益对照、单触发 4,096 对采样和三频点离线误差估计。[六次板测](verification/v13/README.md)通过。未验证本振锁定和连续射频接收。
+- English · Reapplied midpoint trims after RX activation, added history and gain controls, 4,096-pair single triggers and a three-reference offline estimator. Six board runs passed. LO lock and continuous RF reception remain unverified.
+- 日本語 · 受信開始後の中点再設定、履歴と利得の比較、単発 4,096 組の取得、3 周波数によるオフライン推定を追加しました。実機試験 6 回を実施し、局部発振器のロックと連続受信は未確認です。
+
 ## 0.0.12 · 2026-12-31
 
 - 中文 · S3 只收实验新增四路直流偏置扫描、两步有界校正、独立窗口及中点回退验证。复测调制解调器重新上电后的数字基线。新增无堆 Rust 模型、主机独立复算和[六次板测记录](verification/v12/README.md)。射频接收仍未确认。

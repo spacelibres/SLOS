@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.12 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.13 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -43,3 +43,5 @@ Only `rx-lab` issues fixed receive-side PBUS commands. Its empirical register as
 Cached counters, extrema and moments can reveal information about local activity. Use only in a controlled environment. The API exposes neither raw windows nor a reconfiguration path.
 
 In 0.0.12 the RX startup path also probes four bounded offset controls. Only the predetermined sweep and two corrections inside the tested range are permitted. A second modem power/reset trial checks digital baseline recovery. No received message controls the sweep, resets the modem or persists calibration values. Offset observations are unauthenticated and cannot qualify a station as RF ready.
+
+The 0.0.13 experiment permits two fixed receive gain words in addition to the bounded offset sweep. It does not accept serial arguments or direct MMIO requests. Both snapshot sizes retain 16 guard words. A guard detects some overruns after the transfer and cannot contain a faulty device. The offline LO estimator trusts user-provided reference frequencies. Consistency does not authenticate recordings or identify a transmitter.

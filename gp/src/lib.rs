@@ -7,7 +7,7 @@ pub mod watchdog;
 pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;
 #[cfg(feature = "rx-lab")]
-pub const RX_KEYS: [&str; 29] = [
+pub const RX_KEYS: [&str; 47] = [
     "RXPATH",
     "RXBASE",
     "RXCLOCK",
@@ -37,6 +37,24 @@ pub const RX_KEYS: [&str; 29] = [
     "RXDSET",
     "RXDELAY",
     "RXREBOOT",
+    "RXHLOW",
+    "RXHLSTART",
+    "RXHLFIX",
+    "RXHHIGH",
+    "RXHHSTART",
+    "RXHHFIX",
+    "RXGA",
+    "RXGB",
+    "RXGC",
+    "RXGD",
+    "RXGE",
+    "RXGF",
+    "RXGG",
+    "RXGEND",
+    "RXGSET",
+    "RXGLEN",
+    "RXLONG",
+    "RXLONGIQ",
 ];
 
 #[derive(Debug, Eq, PartialEq, Clone, Copy)]

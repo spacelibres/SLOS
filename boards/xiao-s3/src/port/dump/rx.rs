@@ -5,6 +5,7 @@ use crate::stop;
 use slos_rt::{protection::Fatal, window::Moments};
 
 mod dc;
+mod gain;
 const CLOCK: usize = 0x6000_6110;
 const BUS: usize = 0x6000_6104;
 const ROUTE: usize = 0x6000_610c;
@@ -57,11 +58,12 @@ fn values() -> [u32; 7] {
     ]
 }
 fn command(index: usize, expected: u32) -> bool {
-    // Only the four offset controls admit non-default, nonzero values.
+    // Fixed offset envelope and a separate allowlist for the RX gain word.
     if index >= SETTINGS.len()
         || (expected != 0
             && expected != SETTINGS[index]
-            && (index >= 4 || !(240..=272).contains(&expected)))
+            && (index >= 4 || !(240..=272).contains(&expected))
+            && !(index == 6 && gain::CODES.contains(&expected)))
     {
         return false;
     }
@@ -178,6 +180,10 @@ fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
                     return false;
                 }
             }
+            // A midpoint written while RX is off may only update the shadow.
+            if enabled && !gain::center() {
+                return false;
+            }
         }
         let expected = if index == 5 { [0; 7] } else { SETTINGS };
         delay(3000);
@@ -217,7 +223,7 @@ fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
         0,
         0,
     ];
-    dc::run(s, rows)
+    dc::run(s, rows) && gain::run(s, rows)
 }
 pub(super) fn run() -> Rows {
     let mut rows = [[0; 11]; slos_gp::RX_KEYS.len()];

@@ -1,0 +1,17 @@
+SLOS 2 0.0.13 gp=0 period=1000 rf=0 mode=capture
+CAPTURE 1107 554 553 884801 834 0 135
+PROFILE 0 27 10938 1259 800 608 2176 21 0
+OBJECTS 0 0 111 111 0 0 0
+KERNEL 1 0 1898 0 1898 0 0 112 1 0
+RT core 1: Reading { number: 897, us: 1387290, max_late: 0, missed: 0, drops: 895 }
+acquisitions during host stall: 151
+CAPTURE 22804 11402 11402 18242400 835 0 135
+ADC samples=867880 capture_us=17357599 host_us=17357061
+PROFILE 48 27 225794 26786 800 608 2176 21 0
+OBJECTS 512 31 2280 2280 0 0 0
+BENCH 0 38782 11 18250 26 0
+KERNEL 1 0 38785 0 38785 0 0 2282 1 0
+host_receive_us=16345492 board_span_us=16352000
+512 ADC frames OK first=1857 span_us=16352000 dropped_blocks=50 gaps=0 IRQ=18248 packed=18248 retries=0 peak_us=6 feeds=911
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 1871, us: 2361290, max_late: 0, missed: 0, drops: 1667 }

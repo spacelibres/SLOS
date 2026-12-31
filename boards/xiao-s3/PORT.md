@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.12 移植约定
+# XIAO ESP32-S3 · 0.0.13 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -80,7 +80,7 @@ PROFILE 以至少 100 ms 的窗口统计千分比。GP 扣除未读到字节的�
 
 感谢 Florian Euchner、ESPARGOS 和 ESP-SDR 贡献者。S3 实验寄存器依据 [ESP-SDR 的说明](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/docs/how-it-works.md)和 [S3 实现](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/targets/esp32s3/receiver.c)独立用 Rust 实现。上游 GPL-3.0-or-later，本板示例 GPL-3.0-only。未引入上游 C 工程、设备固件或 PHY 库。地址与位义属于特定芯片的实验结果。
 
-- [链接脚本](dump-stack.x)仅在 dump-lab 启用。CPU 0 栈顶下移，限制指令别名并禁止 DRAM2 活跃分配。仅保留 1,024 个字和 16 个保护字，禁止直接使用上游完整大缓冲。预填并读回标记，再通过 SENSITIVE 的 SRAM_USAGE_3 将第 2 位交给硬件。持有期间仅访问控制寄存器和计时器。
+- [链接脚本](dump-stack.x)仅在 dump-lab 启用。CPU 0 栈顶下移，限制指令别名并禁止 DRAM2 活跃分配。保留最多 4,096 个字和 16 个保护字，禁止直接使用上游完整大缓冲。预填并读回标记，再通过 SENSITIVE 的 SRAM_USAGE_3 将第 2 位交给硬件。持有期间仅访问控制寄存器和计时器。
 - 以固定通道顺序 0、1、2、3 配置 0x60033D90，0x60033D5C 控制长度与分频。触发前核对通道、内存归属、命令和旧完成位。轮询上限为 20 ms 或 500,000 次。关闭使能和触发后归还内存，恢复通道并检查控制字，完成位单独处理。标记未变按缺口处理。保护区异常或未清零时停止喂狗。
 - 每个原始字低十位为 I，接下来十位为 Q，分别按补码解释。仅统计变化和边界，不对外暴露原始值。单独使用 dump-lab 时未调谐，未执行 PBUS 模式切换。CKGEN、PLL 控制总线供电和前端存储器上电均在结束时恢复及核对。详见[五组对照](../../verification/v10/README.md)。
 
@@ -103,6 +103,12 @@ PROFILE 以至少 100 ms 的窗口统计千分比。GP 扣除未读到字节的�
 3. 在本板观察到 A、C 主要影响 Q，B、D 主要影响 I。检查四项主通道跨度和交叉响应，用 B、A 两项按 I、Q 顺序分别校正。首次使用 RXDREF，第二次使用 RXDSTEP，C、D 保持 256。记录 RXDFIT，再额外等待 20 ms，不重写控制值，采集独立的 RXDTEST。最后回到中点并采集 RXDRETURN。
 4. 七项清零并恢复路由、供电及接收时钟，立即记录 RXBACK，等待 10 ms 再记录 RXDELAY。外层隔离、下电并检查恢复后，再走一次相同的上电、复位和相对计时程序。仅重复三个慢档数字基线窗口，三者均全零且恢复成功才返回 RXREBOOT。该名称只表示缓存的调制解调器复测结果，不会导致芯片重启。
 5. 这套测量没有写入持久校准数据。仅提供指定配置下的直流偏置和数字码余量。不能据此计算接收机增益、噪声系数、有效位数、射频动态范围或确认本振频率。
+
+## 0.0.13 启动、增益控制及长窗口
+
+- 启动时按原序写七个接收控制值，接收开启后补写四个 256。仅在历史对照中按原序开启而不立即补写。将四个偏置设为 240 或 272，采样后先清三个接收控制再清四个偏置，等待 3 ms。按原序开启并测量，再重写四个中点并测量。各阶段核对七项影子值。最终继续执行原有的关断、恢复和复测程序。
+- 沿用本页所列 [Espressif 调试资料](https://github.com/espressif/esp-rom-elfs/releases/tag/20241011)，离线核对 S3 的 rom_pbus_set_rxgain 与 rom_pbus_xpd_rx_on。仅改变设备 1 寄存器 2 的第 5 位，接收控制字固定为 1 和 33，保留位 0。未调用 ROM PHY，未加载校准表。字值不能直接换算为 ESP-SDR 上层增益索引或物理 dB。
+- 参考 [ESP-SDR 采样原理](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/docs/how-it-works.md)和 [S3 采样实现](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/targets/esp32s3/receiver.c)。仅允许 1,024 对三档及 4,096 对慢档。链接保留区间 [0x3FCD0000, 0x3FCD4040)，从每次实际结束位置起检查 16 个字。长窗触发至完成要求 254 至 266 µs。未启用环形模式。
 
 ## 复核资料
 

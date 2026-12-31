@@ -1,0 +1,16 @@
+SLOS 2 0.0.13 gp=0 period=1000 rf=0 mode=phy
+PHY 0 1 11 7864320 4 11 292601 292619 292620 139977
+PHY 0 1 11 7864320 4 11 292601 292619 292620 139977
+PROFILE 0 60 10901 1292 800 608 2128 55 0
+OBJECTS 0 0 108 108 0 0 0
+KERNEL 1 0 1856 0 1856 0 0 110 1 0
+RT core 1: Reading { number: 878, us: 1399020, max_late: 1, missed: 0, drops: 876 }
+acquisitions during host stall: 151
+PROFILE 46 60 29332 3454 800 608 2128 55 0
+OBJECTS 16 31 292 292 0 0 0
+BENCH 0 4984 11 2345 59 0
+KERNEL 1 0 4988 0 4988 0 0 294 1 0
+host_receive_us=478852 board_span_us=480000
+16 ADC frames OK first=1825 span_us=480000 dropped_blocks=49 gaps=0 IRQ=2343 packed=2343 retries=0 peak_us=40 feeds=116
+max interval error_us=1 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 1835, us: 2356020, max_late: 1, missed: 0, drops: 1631 }

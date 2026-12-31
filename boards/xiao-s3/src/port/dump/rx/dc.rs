@@ -7,7 +7,7 @@ use super::{
 use slos_rt::dc::Response;
 type Row = [u32; 11];
 
-fn group(s: &Saved, selected: [u32; 7]) -> Option<Row> {
+pub(super) fn group(s: &Saved, selected: [u32; 7]) -> Option<Row> {
     let mut stats = Moments::default();
     let mut changes = [0; 2];
     delay(3000);
@@ -39,7 +39,7 @@ fn trim(i: usize, code: u32) -> Option<()> {
     (i < 4 && (240..=272).contains(&code) && command(i, code)).then_some(())
 }
 
-fn pair([i, q]: [u32; 2]) -> Option<[u32; 7]> {
+pub(super) fn pair([i, q]: [u32; 2]) -> Option<[u32; 7]> {
     trim(0, q)?;
     trim(1, i)?;
     let mut expected = SETTINGS;
@@ -77,6 +77,7 @@ fn calibrate(s: &Saved, rows: &mut Rows) -> Option<()> {
     rows[23] = group(s, frozen)?;
     delay(20000);
     rows[24] = group(s, frozen)?;
+    super::gain::held_burst(s, rows, frozen)?;
     rows[25] = group(s, pair([256; 2])?)?;
     rows[26] = [
         1, 240, 272, first[0], first[1], last[0], last[1], 256, 256, 20000, 1,

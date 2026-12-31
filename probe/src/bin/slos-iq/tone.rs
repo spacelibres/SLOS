@@ -1,6 +1,7 @@
 //! Offline qualification against a user-specified single CW reference.
 //! The reference oscillator and the analog path require independent verification.
 mod calibration;
+pub(crate) mod lo;
 use super::{Result, continuous};
 use slos_ipc::iq::Frame;
 use std::f64::consts::TAU;
@@ -53,9 +54,47 @@ fn measure(samples: &[Z; N], offset: f64, hz: f64) -> Result<(f64, f64)> {
     Ok((delta, fraction))
 }
 pub fn check(data: &[u8], reference_hz: f64, tolerance: f64, calibrate: bool) -> Result<()> {
-    let mut check = calibrate.then(calibration::Check::default);
+    let mode = if calibrate {
+        Mode::Calibration(tolerance)
+    } else {
+        Mode::Tone(tolerance)
+    };
+    let reading = analyze(data, reference_hz, mode)?;
+    println!(
+        "windows={} unused_tail={} mean_error_hz={:.4} worst_abs_hz={:.4} minimum_energy_fraction={:.6}",
+        reading.windows, reading.tail, reading.mean, reading.worst, reading.energy
+    );
+    Ok(())
+}
+
+struct Reading {
+    cfg: continuous::Setup,
+    gain: Option<u8>,
+    offset: f64,
+    windows: u64,
+    tail: usize,
+    mean: f64,
+    min_delta: f64,
+    max_delta: f64,
+    worst: f64,
+    energy: f64,
+}
+
+enum Mode {
+    Tone(f64),
+    Calibration(f64),
+    Bracket,
+}
+
+fn analyze(data: &[u8], reference_hz: f64, mode: Mode) -> Result<Reading> {
+    let mut check = matches!(mode, Mode::Calibration(_)).then(calibration::Check::default);
+    let fixed_gain = !matches!(mode, Mode::Tone(_));
     let run = continuous::inspect(data)?;
     let hz = run.cfg.rate() as f64;
+    let tolerance = match mode {
+        Mode::Tone(t) | Mode::Calibration(t) => t,
+        Mode::Bracket => hz / (4 * STEP) as f64,
+    };
     let offset = reference_hz - run.cfg.mhz as f64 * 1_000_000.;
     if !(0.02..=0.45).contains(&(offset.abs() / hz))
         || !tolerance.is_finite()
@@ -72,6 +111,8 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64, calibrate: bool) ->
     let mut windows = 0u64;
     let mut gain = None;
     let mut sum = 0.;
+    let mut min_delta = f64::INFINITY;
+    let mut max_delta = f64::NEG_INFINITY;
     let mut worst = 0f64;
     let mut min = 1f64;
     let mut body = &data[data.iter().position(|b| *b == b'\n').ok_or("header")? + 1..];
@@ -79,7 +120,7 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64, calibrate: bool) ->
         let size = Frame::size(body).map_err(|_| "frame size")?;
         let (raw, rest) = body.split_at_checked(size).ok_or("payload")?;
         let frame = Frame::decode(raw).map_err(|_| "frame")?;
-        if calibrate && *gain.get_or_insert(frame.gain) != frame.gain {
+        if fixed_gain && *gain.get_or_insert(frame.gain) != frame.gain {
             return Err("gain changed during calibration".into());
         }
         for (i, q) in frame.pairs() {
@@ -90,6 +131,8 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64, calibrate: bool) ->
                 if let Some(c) = &mut check {
                     c.push(&samples, (offset + delta) / hz)?;
                 }
+                min_delta = min_delta.min(delta);
+                max_delta = max_delta.max(delta);
                 worst = worst.max(delta.abs());
                 sum += delta;
                 min = min.min(fraction);
@@ -105,11 +148,18 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64, calibrate: bool) ->
     if let Some(c) = check {
         c.report()?;
     }
-    println!(
-        "windows={windows} unused_tail={filled} mean_error_hz={:.4} worst_abs_hz={worst:.4} minimum_energy_fraction={min:.6}",
-        sum / windows as f64
-    );
-    Ok(())
+    Ok(Reading {
+        cfg: run.cfg,
+        gain,
+        offset,
+        windows,
+        tail: filled,
+        mean: sum / windows as f64,
+        min_delta,
+        max_delta,
+        worst,
+        energy: min,
+    })
 }
 #[cfg(test)]
 mod tests {

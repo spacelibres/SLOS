@@ -682,4 +682,53 @@ theorem dc_held_bound (s : ℤ) (h : -2*4096 ≤ s-512*4096 ∧ s-512*4096 ≤ 2
 #print axioms dc_axis_separation
 #print axioms dc_held_bound
 
+-- 0.0.13. A single slow trigger owns the larger SRAM window.
+theorem long_payload (i : ℕ) (h : i < 4096) :
+    0x3fcd0000 + 4*i + 4 ≤ 0x3fcd4000 := by omega
+
+theorem long_guard (i : ℕ) (h : i < 16) :
+    0x3fcd4000 ≤ 0x3fcd0000 + 4*(4096+i) ∧
+    0x3fcd0000 + 4*(4096+i) + 4 ≤ 0x3fcd4040 ∧
+    0x3fcd4040 ≤ 0x3fcdb700 := by omega
+
+theorem long_edges : 4096 - 1 = 4095 ∧ 4*(1024-1) = 4092 ∧
+    4096 < 2^15 := by decide
+
+-- If the two old histories differ by at least 24 codes and both new
+-- means differ by at most two, the history separation fell by ≥22.
+theorem rx_history_contrast (a b c d : ℤ)
+    (old : b - a ≥ 24*4096) (small : -2*4096 ≤ d-c ∧ d-c ≤ 2*4096) :
+    b-a-(d-c) ≥ 22*4096 ∧ b-a-(c-d) ≥ 22*4096 := by omega
+
+-- ABBA cancels an additive linear drift in equally spaced trial indices.
+theorem abba_linear (a b drift : ℤ) :
+    (b+drift) + (b+2*drift) - (a + (a+3*drift)) = 2*(b-a) := by omega
+
+theorem abba_threshold (a b : ℕ) (positive : a > 0) (ok : 11*a ≤ 10*b) :
+    b > a := by omega
+
+-- Exact affine model on scaled integer coordinates, prior to numerical fit.
+theorem lo_separation (center scale lo hi : ℤ) :
+    (center+scale*hi) - (center+scale*lo) = scale*(hi-lo) := by
+  rw [Int.mul_sub]
+  omega
+
+theorem lo_residual_extrema (scale center ref lo hi x tol : ℤ)
+    (pos : 0 ≤ scale) (within : lo ≤ x ∧ x ≤ hi)
+    (left : ref - center - scale*lo ≤ tol)
+    (right : -tol ≤ ref - center - scale*hi) :
+    -tol ≤ ref - center - scale*x ∧ ref - center - scale*x ≤ tol := by
+  have h := Int.mul_le_mul_of_nonneg_left within.1 pos
+  have k := Int.mul_le_mul_of_nonneg_left within.2 pos
+  omega
+
+#print axioms long_payload
+#print axioms long_guard
+#print axioms long_edges
+#print axioms rx_history_contrast
+#print axioms abba_linear
+#print axioms abba_threshold
+#print axioms lo_separation
+#print axioms lo_residual_extrema
+
 end SLOS

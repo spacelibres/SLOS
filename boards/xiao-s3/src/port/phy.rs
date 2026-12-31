@@ -213,7 +213,7 @@ pub(crate) fn run() -> Report {
                 [0; 11]
             }
         }) {
-            Ok((_, row)) => dump[super::dump::ROWS - 1] = row,
+            Ok((_, row)) => dump[5 + 28] = row,
             Err(Failure::Restore) => crate::stop(Fatal::Integrity),
             Err(_) => {}
         }

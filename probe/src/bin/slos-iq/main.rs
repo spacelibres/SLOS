@@ -73,6 +73,12 @@ fn session(path: &str) -> Result<Vec<u8>> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [op, low, a, high, b, held, c, tol] if op == "lo-check" => {
+            tone::lo::check(
+                [(low, a.parse()?), (high, b.parse()?), (held, c.parse()?)],
+                tol.parse()?,
+            )?;
+        }
         [op, path, reference, tol] if op == "tone-test" || op == "cal-test" => tone::check(
             &session(path)?,
             reference.parse()?,
@@ -115,7 +121,7 @@ fn main() -> Result<()> {
         }
         _ => {
             return Err(
-                "slos-iq stream PORT MHZ SECONDS BITS RATE NEW.iqs | slos-iq check-stream FILE.iqs | slos-iq tone-test|cal-test FILE.iqs REF_HZ TOL_HZ | slos-iq replay-test PORT FILE.iqs | slos-iq capture|capture8 PORT MHZ COUNT NEW.bin | slos-iq inspect RECORDING.bin | slos-iq spectrum RECORDING.bin NEW.csv"
+                "slos-iq lo-check LOW.iqs LOW_HZ HIGH.iqs HIGH_HZ HELD.iqs HELD_HZ TOL_HZ | slos-iq stream PORT MHZ SECONDS BITS RATE NEW.iqs | slos-iq check-stream FILE.iqs | slos-iq tone-test|cal-test FILE.iqs REF_HZ TOL_HZ | slos-iq replay-test PORT FILE.iqs | slos-iq capture|capture8 PORT MHZ COUNT NEW.bin | slos-iq inspect RECORDING.bin | slos-iq spectrum RECORDING.bin NEW.csv"
                     .into(),
             );
         }

@@ -14,6 +14,7 @@ pub(super) const ROWS: usize = 5 + slos_gp::RX_KEYS.len();
 pub(super) const ROWS: usize = 5;
 
 const COUNT: usize = 1024;
+const LONG: usize = 4096;
 const TAIL: usize = 16;
 const MARK: u32 = 0xd96a_99c3;
 const DONE: u32 = 1 << 18;
@@ -24,7 +25,7 @@ const SELECT: u32 = (1 << 6) | (2 << 12) | (3 << 18);
 const SLOW: u32 = 1 << 16;
 const MID: u32 = 1 << 15;
 unsafe extern "C" {
-    static mut _dump_start: [u32; COUNT + TAIL];
+    static mut _dump_start: [u32; LONG + TAIL];
 }
 
 pub(super) fn observe(full: bool) -> [[u32; 11]; ROWS] {
@@ -130,8 +131,18 @@ fn complete(s: &[u32; 11]) -> bool {
 fn snapshot(rate: u32) -> [u32; 11] {
     measure(rate, None)
 }
-fn measure(rate: u32, mut moments: Option<&mut slos_rt::window::Moments>) -> [u32; 11] {
-    let command = (1 << 31) | rate | COUNT as u32;
+fn measure(rate: u32, moments: Option<&mut slos_rt::window::Moments>) -> [u32; 11] {
+    capture(rate, COUNT, moments)
+}
+fn capture(
+    rate: u32,
+    count: usize,
+    mut moments: Option<&mut slos_rt::window::Moments>,
+) -> [u32; 11] {
+    if !matches!((count, rate), (COUNT, SLOW | MID | 0) | (LONG, SLOW)) {
+        return [0; 11];
+    }
+    let command = (1 << 31) | rate | count as u32;
     super::require(Resource::PhyBootstrap);
     // SAFETY: exclusive startup transaction, modem wrapper already up, CPU1
     // stopped and DMA not started. Never use the analog flags as RF lock.
@@ -167,10 +178,10 @@ fn measure(rate: u32, mut moments: Option<&mut slos_rt::window::Moments>) -> [u3
     // SAFETY: private linker-reserved window. Access it only with CPU ownership.
     // No reference survives a hand-off. Disable the engine before returning the bank.
     unsafe {
-        for i in 0..COUNT + TAIL {
+        for i in 0..count + TAIL {
             write_volatile(ptr.add(i), MARK)
         }
-        if (0..COUNT + TAIL).any(|i| read_volatile(ptr.add(i)) != MARK) {
+        if (0..count + TAIL).any(|i| read_volatile(ptr.add(i)) != MARK) {
             stop(Fatal::Integrity)
         }
         write_volatile(CTRL, 0);
@@ -214,7 +225,7 @@ fn measure(rate: u32, mut moments: Option<&mut slos_rt::window::Moments>) -> [u3
         }
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         let mut window = Window::default();
-        for i in 0..COUNT {
+        for i in 0..count {
             let bits = read_volatile(ptr.add(i));
             if bits != MARK
                 && let Some(m) = moments.as_mut()
@@ -232,11 +243,11 @@ fn measure(rate: u32, mut moments: Option<&mut slos_rt::window::Moments>) -> [u3
                 511,
             );
         }
-        let guard = (COUNT..COUNT + TAIL).all(|i| read_volatile(ptr.add(i)) == MARK);
-        for i in 0..COUNT + TAIL {
+        let guard = (count..count + TAIL).all(|i| read_volatile(ptr.add(i)) == MARK);
+        for i in 0..count + TAIL {
             write_volatile(ptr.add(i), 0)
         }
-        if !guard || (0..COUNT + TAIL).any(|i| read_volatile(ptr.add(i)) != 0) {
+        if !guard || (0..count + TAIL).any(|i| read_volatile(ptr.add(i)) != 0) {
             stop(Fatal::Integrity)
         }
         [

@@ -58,3 +58,15 @@ For a private wired test with the normal RF instrument disconnected, see [iq-lab
 `slos-iq cal-test FILE.iqs REF_HZ TOL_HZ` inherits the tone checks and requires a constant gain byte. Use only an isolated, controlled reference. The first full window trains a model in Q-corrected coordinates. Least squares fits a constant, cosine and sine to each channel at the estimated frequency. For z = DC + u exp(jt) + v exp(−jt), set k = v / conj(u). With w = z − DC, evaluate (w − k conj(w)) / (1 − |k|²). Reject ill-conditioned fits, amplitudes below four counts and |k| above 0.2.
 
 Freeze DC and k for all later windows. Require at least one full held-out window. Each must have residual DC magnitude and image amplitude at most 2% of its fitted desired amplitude. These are lab thresholds. The ratios are amplitudes, not powers. The incomplete tail contributes to file integrity checks only. Coefficients are printed only after all checks pass. No file or device setting is changed. A coherent interferer, compression, frequency-dependent error or a bad reference can invalidate physical interpretation.
+
+## Three-reference offline LO check
+
+```sh
+slos-iq lo-check LOW.iqs LOW_HZ HIGH.iqs HIGH_HZ HELD.iqs HELD_HZ TOL_HZ
+```
+
+Supply three independently referenced IQS1 recordings with the same nominal center, format, rate and fixed gain. Use one stable offset tone per file. This command only reads files. SLOS startup statistics lack the raw samples needed by this estimator.
+
+All tones must be 2–45% of nominal sample rate away from center. The low and high tones must bracket center by at least 10% of rate on each side. Place the held tone between them and at least 5% of rate from both. Each file needs at least two complete 4,096-pair windows with no tail. The single-tone test enforces 95% explained AC energy and a maximum nominal frequency mismatch of rate / 256 per window.
+
+Let x be the independently known source offset from nominal center and y the signed baseband frequency computed in nominal sample-clock units. Fit x = c + s y to the two endpoint means. Report c in Hz and (s − 1) × 10⁶ in ppm. With those parameters frozen, require every window, including the held recording, to have absolute residual at most TOL_HZ, positive and bounded by rate / 1024. The extrema suffice because the model is affine. Tolerance applies to the residual. Frequency drift between sessions or inaccurate references can bias both parameters. The output cannot establish a hardware lock or identify an RF source.
