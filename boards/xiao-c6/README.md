@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.22
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.23
 
-[实测与边界](../../verification/v22/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v23/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -35,6 +35,8 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features sense-lab` | `--sense` | Eight bounded negative controls read twice, then 2,048 ADC frames |
+| `--features usb-lab` | `--usb` | One synthetic burst per boot. Pause reads for 2.2 s, check endpoint blockage, LP and watchdog progress, then 2,048 ADC frames |
 | `--features dump-lab` | `--dump` | Five boot-only digital windows, stable double read and 2,048 ADC frames |
 | `--features clock-lab` | `--clock` | Nine boot-only profiles. Compare two lengths and three dividers, read BBPLL fields, then verify 2,048 ADC frames |
 | `--features path-lab` | `--path` | XIAO only. Reserve GPIO3 and GPIO14 for the onboard antenna switch. Recheck 22 controls twice and 2,048 ADC frames |
@@ -51,6 +53,8 @@ USB commands are five ASCII bytes without LF. A partial command expires after 50
 | `SLOS?` | Board, version, mode, period in µs and RF status |
 | `SLOS!` | STAT with LP sequence, digest, interrupt peak µs, maximum observed interval error µs, drained blocks and last watchdog-qualified sample index |
 | `SLOS+` | Next complete [SLB2](../../ipc/src/stream.rs) ADC block including CRC, followed by a little-endian u32 LP digest for its last sample. 172 bytes in total |
+| `SLOSR` | Only in sense-lab. Eight frozen estimator and digital dump summaries |
+| `SLOSQ` | Only in usb-lab. 4,096 records of 192 bytes then PAUSE and three counters. Drain the burst before sending another request |
 | `SLOSC` | Only in clock-lab. Reads 36 frozen rows. Never changes the running configuration |
 | `SLOSP` | Only in path-lab. Frozen negative controls. No host-specified register, route or clock setting |
 | `SLOSD` | Only in standalone dump-lab. Five read-only summaries. Never retriggers acquisition |
@@ -61,4 +65,4 @@ The next frame can begin before the request. The host uses the first frame's tra
 
 ## 日本語
 
-XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。通常モードは無線信号を取得しません。16 経路のうち経路 15 だけが完了し、デジタル値はすべてゼロでした。
+XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。推定器の試験では 8 回とも完了信号を確認できませんでした。通常モードは無線信号を取得しません。16 経路のうち経路 15 だけが完了し、デジタル値はすべてゼロでした。

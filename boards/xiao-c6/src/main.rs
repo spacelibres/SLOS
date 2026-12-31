@@ -3,10 +3,17 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_code)]
+#[cfg(feature = "usb-lab")]
+mod pause;
 #[allow(unsafe_code)]
 mod port;
 #[cfg(any(
+    all(feature = "usb-lab", any(feature = "dump-lab", feature = "stall-lab")),
     all(feature = "dump-lab", feature = "stall-lab"),
+    all(
+        feature = "sense-lab",
+        any(feature = "clock-lab", feature = "path-lab")
+    ),
     all(feature = "clock-lab", feature = "path-lab")
 ))]
 compile_error!("select one lab mode");
@@ -95,6 +102,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "usb-lab") {
+    "usb"
+} else if cfg!(feature = "sense-lab") {
+    "sense"
 } else if cfg!(feature = "clock-lab") {
     "clock"
 } else if cfg!(feature = "path-lab") {
@@ -164,7 +175,7 @@ fn main() -> ! {
     wdt.feed();
     #[cfg(all(
         feature = "dump-lab",
-        not(any(feature = "path-lab", feature = "clock-lab"))
+        not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab"))
     ))]
     let report = port::dump::run();
     #[cfg(feature = "path-lab")]
@@ -187,6 +198,8 @@ fn main() -> ! {
     };
     #[cfg(feature = "clock-lab")]
     let clock_report = port::dump::clocks();
+    #[cfg(feature = "sense-lab")]
+    let sense_report = port::dump::senses();
     let peer = port::Peer::start(p.LP_CORE);
     port::prepare_adc();
     let mut cfg = AdcConfig::new();
@@ -225,6 +238,8 @@ fn main() -> ! {
     };
     #[cfg(feature = "dump-lab")]
     let mut sending = None::<usize>;
+    #[cfg(feature = "usb-lab")]
+    let mut pause = pause::Trial::default();
     let mut pending = false;
     let mut fed = 0u32;
     let mut blocks = 0u32;
@@ -263,6 +278,8 @@ fn main() -> ! {
                 tx.append(&record);
             }
         }
+        #[cfg(feature = "usb-lab")]
+        pause.observe(tx.len > 0 && !usb.write_ready(), blocks);
         if tx.busy(&mut usb) {
             continue;
         }
@@ -270,6 +287,8 @@ fn main() -> ! {
         if let Some(index) = sending {
             #[cfg(feature = "clock-lab")]
             let (tag, row, last) = ("C6C", &clock_report[index][..], clock_report.len());
+            #[cfg(feature = "sense-lab")]
+            let (tag, row, last) = ("C6R", &sense_report[index][..], sense_report.len());
             #[cfg(feature = "path-lab")]
             let (tag, row, last) = (
                 "C6P",
@@ -280,7 +299,7 @@ fn main() -> ! {
                 },
                 22usize,
             );
-            #[cfg(not(any(feature = "clock-lab", feature = "path-lab")))]
+            #[cfg(not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab")))]
             let (tag, row, last) = ("C6D", &report[index][..11], report.len());
             tx.write_str(tag).unwrap();
             for value in row {
@@ -288,6 +307,10 @@ fn main() -> ! {
             }
             tx.write_str(" rf=0\n").unwrap();
             sending = (index + 1 < last).then_some(index + 1);
+            continue;
+        }
+        #[cfg(feature = "usb-lab")]
+        if pause.produce(&mut tx) {
             continue;
         }
         // Timeout is measured on the board from the last actual byte.
@@ -311,13 +334,17 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "usb-lab")]
+            b"SLOSQ" if pause.start() => continue,
             #[cfg(feature = "clock-lab")]
             b"SLOSC" => sending = Some(0),
+            #[cfg(feature = "sense-lab")]
+            b"SLOSR" => sending = Some(0),
             #[cfg(feature = "path-lab")]
             b"SLOSP" => sending = Some(0),
             #[cfg(all(
                 feature = "dump-lab",
-                not(any(feature = "clock-lab", feature = "path-lab"))
+                not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab"))
             ))]
             b"SLOSD" => sending = Some(0),
             b"SLOS?" => {

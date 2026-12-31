@@ -54,6 +54,16 @@ fn real_stdio_all_tools() {
     ]);
     let r = exchange(&inputs);
     assert_eq!(r.len(), 9);
+    assert_eq!(result(&r[8])["usb_v23"]["synthetic_bytes"], 786432);
+    assert_eq!(result(&r[8])["sense_v23"]["timeouts"], 8);
+    assert_eq!(
+        result(&r[7])["thirty_second_gain"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+    assert!(result(&r[7])["thirty_second_peak"].as_f64().unwrap() < 0.001);
     assert_eq!(result(&r[8])["clock_v22"]["windows"], 36);
     assert_eq!(result(&r[7])["sixteenth_gain"].as_array().unwrap().len(), 5);
     assert!(result(&r[7])["sixteenth_peak"].as_f64().unwrap() < 0.001);
@@ -66,7 +76,7 @@ fn real_stdio_all_tools() {
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-11-25");
     assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 6);
     assert_eq!(result(&r[2])["device_access"], false);
-    assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.97478409).abs() < 1e-5);
+    assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.97481138).abs() < 1e-5);
     assert!(result(&r[4])["gain"].as_f64().unwrap() < 0.001);
     assert_eq!(result(&r[5])["dropped_frames"], 24);
     assert_eq!(result(&r[5])["resumed"], 289);

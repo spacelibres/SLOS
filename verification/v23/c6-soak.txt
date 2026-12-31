@@ -1,0 +1,4 @@
+SLOS C6 0.0.23 normal 1000 rf=0
+FRAGMENT expired_us=50812
+HOST frames=2048 max_gap_us=33247 max_request_us=33231 gaps_gt48ms=0 requests_gt48ms=0 block_delta=2048 span_error_us=0 clock_difference_us=769 failed=0
+PASS C6 adc_frames=2048 samples=65536 lp_recomputed=65504 first=2145 span_us=65504000 host_us=65503231 audited=67681 peak_us=85 jitter_us=0 pause_progress=152 denied=3 gaps=0 rf=0

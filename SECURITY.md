@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.22 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.23 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -80,3 +80,7 @@ The C6 path image controls the XIAO antenna switch and briefly opens the receive
 ### 0.0.22
 
 Only the C6 clock image reads the three fixed BBPLL bytes via internal I2C. No analog write commands or bus addresses are accepted from USB. The read selector and gate state are restored before ADC operation. Clock controls do not establish RF readiness. Partial commands expire after 50 ms of board time with an explicit EXPIRED reply. A stalled reader can block its own session but cannot request unbounded queued responses.
+
+### 0.0.23
+
+The C6 sense image tests inferred digital estimator controls before starting the ADC or LP core. A timeout is a negative observation. No library PHY, calibration, gain, tuning or TX is used. The USB image permits one fixed synthetic burst per boot. A connected host can block the console indefinitely by withholding reads. HP acquisition and LP auditing continue, but history can expire. Neither check demonstrates over-the-air reception.

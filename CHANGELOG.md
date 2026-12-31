@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.23 · 2027-01-01
+
+- 中文 · C6 增加有界接收估计器对照与 USB 停读试验。S3 八窗抽取覆盖第 32 倍附近。MCP 和 Skill 区分负结果、合成流量和射频证据。新增 11 条 Lean 证明。[实测](verification/v23/README.md)
+- English · Added C6 estimator timeouts, USB endpoint stall accounting and eight shifted S3 windows. Added 32nd-band controls and offline checks. RF remains unverified.
+- 日本語 · C6 の推定器と USB 停止を検査しました。S3 の窓を 8 個に増やし、第 32 高調波付近を確認しました。RF 受信は未確認です。
+
 ## 0.0.22 · 2027-01-01
 
 - 中文 · C6 增加时钟切换、基带 ADC 配置只读检查和主机分项审计。USB 按包发送，残缺命令主动到期。S3 的四窗抽取在第十六倍频附近降低了残留，实测变长分段和 82 组向量。[验证记录](verification/v22/README.md)保留时限代价与全零结果。

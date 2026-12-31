@@ -11,7 +11,7 @@ const DONE: u32 = 1 << 18;
 const TRIGGER: u32 = 1 << 19;
 const ENABLE: u32 = 1 << 31;
 const MARK: u32 = 0xd96a99c3;
-#[cfg(not(any(feature = "path-lab", feature = "clock-lab")))]
+#[cfg(not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab")))]
 const PLAN: [(usize, u32, bool); 5] = [
     (1024, 3, false),
     (1024, 3, true),
@@ -32,7 +32,7 @@ fn write(reg: usize, value: u32) {
     unsafe { core::ptr::without_provenance_mut::<u32>(reg).write_volatile(value) }
 }
 
-#[cfg(not(any(feature = "path-lab", feature = "clock-lab")))]
+#[cfg(not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab")))]
 pub fn run() -> [[u32; 17]; 5] {
     PLAN.map(|(count, divider, fe)| {
         let row = capture(count, divider, fe, 15, 0);
@@ -68,6 +68,12 @@ pub fn clocks() -> [[u32; 17]; 36] {
         let (n, div) = [(1024, 3), (4096, 3), (1024, 1), (1024, 0)][i % 4];
         capture(n, div, true, 15, 3 + (i / 4) as u32)
     })
+}
+#[cfg(feature = "sense-lab")]
+mod sense;
+#[cfg(feature = "sense-lab")]
+pub fn senses() -> [[u32; 17]; 8] {
+    core::array::from_fn(|i| capture(1024, 3, true, 15, 12 + i as u32))
 }
 fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32; 17] {
     // SAFETY: startup in an exclusive RAM image. This board owns all
@@ -112,6 +118,12 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         11 => extra & !0x79ff,
         _ => extra,
     };
+    #[cfg(feature = "sense-lab")]
+    let extra = if (14..18).contains(&mode) {
+        extra | 0xf8_0000
+    } else {
+        extra
+    };
     const MUX: u32 = 1 << 21;
     let selected = if matches!(mode, 6 | 7) {
         base & !MUX
@@ -140,7 +152,7 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         force.modify(|_, w| unsafe { w.bits(fo | extra) });
         assert_eq!(force.read().bits(), fo | extra);
     }
-    if mode == 2 {
+    if matches!(mode, 2 | 16 | 17) {
         assert_eq!(power & (1 << 29), 0, "RX gate already active");
         rf.modify(|_, w| w.xpd_rfrx_pbus().set_bit());
         assert_eq!(rf.read().bits(), power | (1 << 29));
@@ -172,6 +184,8 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         row[15] = clocks.read().bits();
         row[16] = adc::snapshot();
     }
+    #[cfg(feature = "sense-lab")]
+    row[12..].copy_from_slice(&sense::measure(mode));
     let order = (lanes & !0x1ffffff) | (1 << 6) | (2 << 12) | (3 << 18);
     let route = (src & !0x78000) | (source << 15);
     if prev & (ENABLE | TRIGGER | DONE) != 0 {
@@ -220,7 +234,7 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     assert_eq!(read(SOURCE), src);
     assert_eq!(read(LANES), lanes);
     assert_eq!(read(CTRL) & !DONE, prev & !DONE);
-    if mode == 2 {
+    if matches!(mode, 2 | 16 | 17) {
         rf.modify(|_, w| w.xpd_rfrx_pbus().clear_bit());
     }
     if mode != 0 {

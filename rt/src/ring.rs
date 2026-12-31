@@ -81,9 +81,17 @@ pub fn consume_arc(bank: &mut [u32], first: u32, end: u32, mark: u32) -> Option<
 }
 
 pub(crate) fn untouched(words: &[u32], mark: u32) -> bool {
-    let (groups, tail) = words.as_chunks::<4>();
-    for &[a, b, c, d] in groups {
-        if (a ^ mark) | (b ^ mark) | (c ^ mark) | (d ^ mark) != 0 {
+    let (groups, tail) = words.as_chunks::<8>();
+    for &[a, b, c, d, e, f, g, h] in groups {
+        if a != mark
+            || b != mark
+            || c != mark
+            || d != mark
+            || e != mark
+            || f != mark
+            || g != mark
+            || h != mark
+        {
             return false;
         }
     }

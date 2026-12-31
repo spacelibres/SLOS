@@ -1,0 +1,5 @@
+SLOS C6 0.0.23 usb 1000 rf=0
+USB records=4096 bytes=786432 held_us=2201412 blocked_us=2160306 lp_acks=2160 feeds=68 start=839 end=5537 rf=0
+FRAGMENT expired_us=50754
+HOST frames=2048 max_gap_us=33051 max_request_us=33036 gaps_gt48ms=0 requests_gt48ms=0 block_delta=2048 span_error_us=0 clock_difference_us=1111 failed=0
+PASS C6 adc_frames=2048 samples=65536 lp_recomputed=65504 first=5729 span_us=65504000 host_us=65502889 audited=71264 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0

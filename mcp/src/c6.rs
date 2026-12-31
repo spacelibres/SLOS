@@ -152,6 +152,14 @@ fn clock(log: &str) -> Result<Value> {
     {
         return Err("wrong clock totals");
     }
+    let (expiry, gap, adc) = timing(lines)?;
+    Ok(
+        json!({"source":"embedded verification/v22/c6-clock.txt","windows":36,"written":64512,"nonzero_words":0,
+        "transfer_delta_us":delta,"adc_config":[99,150,3],"fragment_us":expiry,"max_host_gap_us":gap,"after_clock":adc,"rf_verified":false}),
+    )
+}
+
+fn timing(mut lines: std::str::Lines<'_>) -> Result<(u64, u64, Value)> {
     let expiry = lines
         .next()
         .and_then(|s| s.strip_prefix("FRAGMENT expired_us="))
@@ -184,7 +192,7 @@ fn clock(log: &str) -> Result<Value> {
     if num("failed=") != Some(0) || f.next().is_some() {
         return Err("host failure");
     }
-    let adc = telemetry(lines.next().ok_or("missing clock ADC")?)?;
+    let adc = telemetry(lines.next().ok_or("missing ADC")?)?;
     let span = adc["span_us"].as_u64().ok_or("span")?;
     if lines.next().is_some()
         || span.abs_diff(65504000) != se
@@ -192,14 +200,69 @@ fn clock(log: &str) -> Result<Value> {
     {
         return Err("inconsistent time");
     }
-    Ok(
-        json!({"source":"embedded verification/v22/c6-clock.txt","windows":36,"written":64512,"nonzero_words":0,
-        "transfer_delta_us":delta,"adc_config":[99,150,3],"fragment_us":expiry,"max_host_gap_us":gap,"after_clock":adc,"rf_verified":false}),
-    )
+    Ok((expiry, gap, adc))
 }
 
+const SENSE: &str = include_str!("../../verification/v23/c6-sense.txt");
+const USB: &str = include_str!("../../verification/v23/c6-usb.txt");
+
+fn sense(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.23 sense 1000 rf=0") {
+        return Err("sense header");
+    }
+    let us = slos_rt::c6_path::sense_controls(lines.by_ref().take(8))
+        .ok_or("unexpected estimator evidence")?;
+    if lines.next() != Some("SENSE timeouts=8 written=8192 nonzero=0 rf=0") {
+        return Err("sense totals");
+    }
+    let (expiry, gap, adc) = timing(lines)?;
+    Ok(
+        json!({"source":"embedded verification/v23/c6-sense.txt","timeouts":8,"elapsed_us":us,"written":8192,"nonzero_words":0,"fragment_us":expiry,"max_host_gap_us":gap,"after_sense":adc,"rf_verified":false}),
+    )
+}
+fn usb(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.23 usb 1000 rf=0") {
+        return Err("usb header");
+    }
+    let mut keys = lines
+        .next()
+        .and_then(|s| s.strip_prefix("USB records=4096 bytes=786432 "))
+        .and_then(|s| s.strip_suffix(" rf=0"))
+        .ok_or("usb totals")?
+        .split_ascii_whitespace();
+    let mut num = |k: &str| {
+        keys.next()
+            .and_then(|s| s.strip_prefix(k))
+            .and_then(|s| s.parse::<u32>().ok())
+            .ok_or("usb counter")
+    };
+    let held = num("held_us=")?;
+    let us = num("blocked_us=")?;
+    let ack = num("lp_acks=")?;
+    let feeds = num("feeds=")?;
+    let start = num("start=")?;
+    let end = num("end=")?;
+    if keys.next().is_some()
+        || held < 2200000
+        || !(1000000..=5000000).contains(&us)
+        || ack.abs_diff(us / 1000) > 2
+        || feeds > 200
+        || ack.abs_diff(feeds * 32) > 33
+        || end.checked_sub(start).is_none_or(|x| x < ack)
+    {
+        return Err("usb timing");
+    }
+    let (expiry, gap, adc) = timing(lines)?;
+    Ok(
+        json!({"source":"embedded verification/v23/c6-usb.txt","synthetic_bytes":786432,"held_us":held,"blocked_us":us,"lp_acks":ack,"feeds":feeds,"fragment_us":expiry,"max_host_gap_us":gap,"after_usb":adc,"rf_verified":false}),
+    )
+}
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["usb_v23"] = usb(USB)?;
+    report["sense_v23"] = sense(SENSE)?;
     report["clock_v22"] = clock(CLOCK)?;
     report["path_v21"] = paths(PATHS)?;
     Ok(report)
@@ -208,6 +271,28 @@ pub fn verify() -> Result<Value> {
 #[test]
 fn reject_altered_c6_reports() {
     verify().unwrap();
+    for (key, bad) in [
+        ("16 200", "24 200"),
+        ("32639", "0"),
+        ("12 16", "13 16"),
+        ("timeouts=8", "timeouts=0"),
+        ("rf=0", "rf=1"),
+    ] {
+        assert_ne!(SENSE.replace(key, bad), SENSE);
+        assert!(sense(&SENSE.replace(key, bad)).is_err());
+    }
+    for key in [
+        "bytes=786432",
+        "held_us=",
+        "blocked_us=",
+        "lp_acks=",
+        "feeds=",
+        "end=",
+        "failed=0",
+    ] {
+        assert!(usb(&USB.replace(key, "omitted")).is_err());
+    }
+    assert!(usb(&USB.replace("lp_acks=2160", "lp_acks=0")).is_err());
     for (src, bad) in [
         ("50566755", "50566754"),
         ("2147483648", "2149580800"),

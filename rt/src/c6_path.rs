@@ -129,3 +129,47 @@ pub fn clock_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u3
     }
     rows.next().is_none().then_some(deltas)
 }
+
+/// Verify this particular negative experiment, not a general RF detector.
+/// Reject a changed result so it can be investigated independently.
+pub fn sense_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u32; 8]> {
+    let mut elapsed = [0; 8];
+    for (i, t) in elapsed.iter_mut().enumerate() {
+        let mut fields = rows
+            .next()?
+            .strip_prefix("C6R ")?
+            .strip_suffix(" rf=0")?
+            .split_ascii_whitespace();
+        let mut r = [0u32; 17];
+        for v in &mut r {
+            *v = fields.next()?.parse().ok()?;
+        }
+        *t = r[14];
+        if fields.next().is_some()
+            || r[4].abs_diff(66) > 4
+            || !(2000..=2010).contains(t)
+            || r != [
+                3,
+                99328,
+                794688,
+                491520,
+                r[4],
+                1024,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                i as u32 + 12,
+                16,
+                *t,
+                0,
+                0x7f7f,
+            ]
+        {
+            return None;
+        }
+    }
+    rows.next().is_none().then_some(elapsed)
+}

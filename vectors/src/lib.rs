@@ -12,7 +12,8 @@ pub const TONES: u32 = 64;
 /// Cases 65..69 cover the 8th folding band, 70..73 exercise steady lanes.
 /// Cases 74..78 target the 16th band. Cases 79..82 repeat tone 1
 /// with unequal cuts. All retain the same output endpoints.
-pub const CASES: u32 = 82;
+/// Cases 83..87 cover ticks 510..514 around the 32nd harmonic.
+pub const CASES: u32 = 87;
 
 pub fn segment(case: u32, index: usize) -> (usize, usize) {
     if case == 82 && index < 15 {
@@ -51,6 +52,7 @@ pub fn word(tick: u32, index: usize) -> u32 {
         73 => return ((index as u32) & 1023) << 10,
         74..=78 => tick + 180,
         79..=82 => 1,
+        83..=87 => tick + 427,
         other => other,
     };
     let phase = (index as u32).wrapping_mul(tick) & 65535;

@@ -1213,4 +1213,66 @@ theorem c6_expiry (t start : ℕ) (h : 50000 ≤ t-start) :
 #print axioms c6_mux_separation
 #print axioms c6_expiry
 
+-- v23 eight shifted boxcars and fixed C6 controls.
+theorem eighth_lane (k s x : ℕ) (count : k < 64) (sum : s ≤ 1023*k) (lane : x ≤ 1023) :
+    s+x ≤ 1023*(k+1) ∧ s+x ≤ 65472 ∧ (s+x)*1024 ≤ 67043328 := by omega
+
+theorem eighth_parts (a b c d e f g h : ℕ)
+    (ha : a ≤ 65472) (hb : b ≤ 65472) (hc : c ≤ 65472) (hd : d ≤ 65472)
+    (he : e ≤ 65472) (hf : f ≤ 65472) (hg : g ≤ 65472) (hh : h ≤ 65472) :
+    let tail := b+d+f+h+2*(c+d+g+h)+4*(e+f+g+h)
+    let whole := 8*(a+b+c+d+e+f+g+h)
+    tail ≤ whole ∧ whole ≤ 4190208 ∧ tail ≤ 1833216 ∧
+    tail = b+2*c+3*d+4*e+5*f+6*g+7*h ∧
+    whole-tail = 8*a+7*b+6*c+5*d+4*e+3*f+2*g+h ∧ whole-tail ≤ 2356992 := by
+  dsimp
+  omega
+
+theorem eighth_windows (a b c d e f g h i j k l m n p : ℤ) :
+    (a+2*b+3*c+4*d+5*e+6*f+7*g)+(8*h+7*i+6*j+5*k+4*l+3*m+2*n+p) =
+    (a+b+c+d+e+f+g+h)+(b+c+d+e+f+g+h+i)+(c+d+e+f+g+h+i+j)+(d+e+f+g+h+i+j+k)+
+    (e+f+g+h+i+j+k+l)+(f+g+h+i+j+k+l+m)+(g+h+i+j+k+l+m+n)+(h+i+j+k+l+m+n+p) := by omega
+
+theorem eighth_bias (x y : ℤ) (a : 0 ≤ x ∧ x ≤ 1833216) (b : 0 ≤ y ∧ y ≤ 2356992) :
+    -2097152 ≤ x+y-2097152 ∧ x+y-2097152 ≤ 2093056 := by omega
+
+theorem eighth_rolling (r s : ℤ)
+    (h : 7*(-2097152*64) ≤ r ∧ r ≤ 7*(2093056*64))
+    (k : -2097152*64 ≤ s ∧ s ≤ 2093056*64) :
+    -2147483648 ≤ r ∧ r < 2147483648 ∧
+    -1073741824 ≤ r+s ∧ r+s ≤ 1071644672 := by omega
+
+theorem eighth_last (n : ℕ) (v : ℤ) (count : n ≤ 8)
+    (bounds : -1073741824*n ≤ v ∧ v ≤ 1071644672*n) :
+    -8589934592 ≤ v ∧ v ≤ 8573157376 ∧
+    -9223372036854775808 ≤ v+262144 ∧ v+262144 < 9223372036854775808 := by omega
+
+theorem eighth_round (v : ℤ) (bounds : -8589934592 ≤ v ∧ v ≤ 8573157376) :
+    let q := (v+262144)/524288;
+    -16384 ≤ q ∧ q ≤ 16352 ∧ -262144 ≤ v-q*524288 ∧ v-q*524288 < 262144 := by
+  dsimp
+  omega
+
+theorem eighth_support : 29*512+7*64 = 15296 ∧ 15296 ≤ 16384 := by decide
+
+theorem usb_record_budget : 4096*192 = 786432 ∧ 192 ≤ 208 := by decide
+
+theorem usb_progress (t a w : ℕ) (dt : 1000000 ≤ t)
+    (ha : t/1000 ≤ a+2) (hw : a ≤ w*32+33) : 998 ≤ a ∧ 31 ≤ w := by omega
+
+theorem estimator_lengths : 4096*4 < 131072 ∧ 1024*4 < 131072 ∧
+    8*1024 = 8192 := by decide
+
+#print axioms eighth_lane
+#print axioms eighth_parts
+#print axioms eighth_windows
+#print axioms eighth_bias
+#print axioms eighth_rolling
+#print axioms eighth_last
+#print axioms eighth_round
+#print axioms eighth_support
+#print axioms usb_record_budget
+#print axioms usb_progress
+#print axioms estimator_lengths
+
 end SLOS

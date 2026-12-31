@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.22 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.23 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -201,3 +201,7 @@ In a fresh rate-lab RAM boot for each case, run the same probe with `--rate-earl
 ### 0.0.22
 
 The synthetic example includes 82 cases. Cases 79–82 vary the segment lengths while repeating tone 1. The rate-lab command and wire format stay unchanged. [Measured results](../../verification/v22/README.md) include timing margins and remaining folding bands.
+
+### 0.0.23
+
+The [synthetic example](../../vectors/README.md) adds cases 83–87 at ticks 510–514. Use the matching 87-case probe. The 45-word internal exchange carries eight-window weights. See [observations and limits](../../verification/v23/README.md).

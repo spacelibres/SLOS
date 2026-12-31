@@ -1,11 +1,11 @@
 //! Streaming decimator for a detached, audited circular buffer.
-//! Average four 512-sample boxcars offset by 128 positions, then four length-8 averages at the intermediate rate.
+//! Average eight 512-sample boxcars offset by 64 positions, then four length-8 averages at the intermediate rate.
 //! Preserve every fractional bit up to a single final Q5 rounding.
 use crate::ring::{WORDS, untouched};
 
 pub const BLOCK: u32 = 512;
 pub const MIDDLE: u32 = 11 * BLOCK;
-const QUARTER: u32 = BLOCK / 4;
+const SLICE: u32 = BLOCK / 8;
 pub const SUMMARY: usize = 45;
 pub const STEP: u32 = 8 * BLOCK;
 pub const FIRST: u32 = 4 * STEP;
@@ -14,7 +14,7 @@ pub const FIRST: u32 = 4 * STEP;
 pub struct Filter {
     total: u32,
     sum: [u32; 2],
-    quarters: [[u32; 2]; 4],
+    slices: [[u32; 2]; 8],
     previous: [u32; 2],
     past: [[[i32; 2]; 8]; 4],
     rolling: [[i32; 2]; 3],
@@ -63,19 +63,35 @@ impl Layout {
     }
 }
 
-/// Weights of four displaced 512-position windows. A block contributes
+/// Weights of eight displaced 512-position windows. A block contributes
 /// to its current endpoint and the next one, without cross-core history.
-fn contributions(q: [[u32; 2]; 4]) -> [[u32; 2]; 2] {
-    let [a, b, c, d] = q;
+fn contributions(q: [[u32; 2]; 8]) -> [[u32; 2]; 2] {
+    let [a, b, c, d, e, f, g, h] = q;
     let mut now = [0; 2];
     let mut next = [0; 2];
     for k in 0..2 {
-        next[k] = b[k] + 2 * c[k] + 3 * d[k];
-        now[k] = 4 * (a[k] + b[k] + c[k] + d[k]) - next[k];
+        let cd = c[k] + d[k];
+        let efgh = e[k] + f[k] + g[k] + h[k];
+        next[k] = b[k] + d[k] + f[k] + h[k] + 2 * (cd + g[k] + h[k]) + 4 * efgh;
+        now[k] = 8 * (a[k] + b[k] + cd + efgh) - next[k];
     }
     [now, next]
 }
 
+/// Fixed-size blocks need no tail handling or cursor checks between slices.
+#[inline(never)]
+fn full(
+    block: &mut [u32; 512],
+    mark: u32,
+    reference: u32,
+    delta: &mut u32,
+) -> Option<[[u32; 2]; 2]> {
+    let mut q = [[0; 2]; 8];
+    for (s, w) in q.iter_mut().zip(block.as_chunks_mut::<64>().0) {
+        *delta |= paired(w.as_chunks_mut::<2>().0, mark, s, reference)?;
+    }
+    Some(contributions(q))
+}
 /// CPU0 reduces eleven blocks to eleven pairs of current and deferred sums.
 pub fn middle(parts: Parts<'_>, mark: u32, reference: u32) -> Option<PartialSums> {
     let mut out = [0; SUMMARY];
@@ -89,11 +105,7 @@ pub fn middle(parts: Parts<'_>, mark: u32, reference: u32) -> Option<PartialSums
             if i >= 44 {
                 return None;
             }
-            let mut q = [[0; 2]; 4];
-            for (s, w) in q.iter_mut().zip(block.as_chunks_mut::<128>().0) {
-                out[44] |= accumulate(w, mark, s, reference)?;
-            }
-            let [now, next] = contributions(q);
+            let [now, next] = full(block, mark, reference, &mut out[44])?;
             out[i..i + 4].copy_from_slice(&[now[0], now[1], next[0], next[1]]);
             i += 4;
         }
@@ -162,7 +174,7 @@ impl Filter {
         let sums = fetch()?;
         delta |= sums[44];
         for &[i, q, ni, nq] in sums[..44].as_chunks::<4>().0 {
-            if i.max(q) > 1023 * 128 * 10 || ni.max(nq) > 1023 * 128 * 6 {
+            if i.max(q) > 1023 * 64 * 36 || ni.max(nq) > 1023 * 64 * 28 {
                 return None;
             }
             self.total += BLOCK;
@@ -183,15 +195,23 @@ impl Filter {
     ) -> Option<()> {
         for mut part in parts {
             while !part.is_empty() {
-                let n = part.len().min((QUARTER - self.total % QUARTER) as usize);
+                if self.total.is_multiple_of(BLOCK) && part.len() >= 512 {
+                    let (block, rest) = part.split_first_chunk_mut::<512>()?;
+                    let pair = full(block, mark, reference, delta)?;
+                    self.total += BLOCK;
+                    self.output(pair, emit);
+                    part = rest;
+                    continue;
+                }
+                let n = part.len().min((SLICE - self.total % SLICE) as usize);
                 let (chunk, rest) = part.split_at_mut(n);
                 *delta |= accumulate(chunk, mark, &mut self.sum, reference)?;
                 self.total += n as u32;
-                if self.total.is_multiple_of(QUARTER) {
-                    let pos = ((self.total / QUARTER - 1) % 4) as usize;
-                    self.quarters[pos] = core::mem::take(&mut self.sum);
-                    if pos == 3 {
-                        self.output(contributions(self.quarters), emit);
+                if self.total.is_multiple_of(SLICE) {
+                    let pos = ((self.total / SLICE - 1) % 8) as usize;
+                    self.slices[pos] = core::mem::take(&mut self.sum);
+                    if pos == 7 {
+                        self.output(contributions(self.slices), emit);
                     }
                 }
                 part = rest;
@@ -201,7 +221,7 @@ impl Filter {
     }
     fn output(&mut self, [now, next]: [[u32; 2]; 2], emit: &mut impl FnMut(u32, u32)) {
         let mut pair: [i32; 2] =
-            core::array::from_fn(|k| (self.previous[k] + now[k]) as i32 - 1048576);
+            core::array::from_fn(|k| (self.previous[k] + now[k]) as i32 - 2097152);
         self.previous = next;
         let slot = ((self.total / BLOCK) % 8) as usize;
         // Three rolling stages fit i32. Only final endpoints need i64.
@@ -217,7 +237,7 @@ impl Filter {
         if self.total >= FIRST && self.total.is_multiple_of(STEP) {
             let [i, q] = [0, 1].map(|k| {
                 let v: i64 = self.past[3].iter().map(|s| i64::from(s[k])).sum();
-                ((v + 131072) >> 18) as u16
+                ((v + 262144) >> 19) as u16
             });
             emit(self.total, u32::from(i) | (u32::from(q) << 16));
         }
@@ -243,15 +263,17 @@ fn accumulate(words: &mut [u32], mark: u32, sum: &mut [u32; 2], reference: u32) 
 
 #[inline(never)]
 fn paired(groups: &mut [[u32; 2]], mark: u32, sum: &mut [u32; 2], reference: u32) -> Option<u32> {
-    let mut union = 0;
-    let mut common = !0u32;
+    let mut delta = 0;
     let [mut i, mut q] = *sum;
-    // Bias signed ten-bit lanes before summing. At most 128 * 1023
+    q <<= 10;
+    // Bias signed ten-bit lanes before summing. At most 64 * 1023
     // per lane, so wrapping_add is exact even with overflow checks enabled.
+    let mask = core::hint::black_box(0xffc00);
+    let bias = core::hint::black_box(0x80200);
     let mut add = |w: u32| {
-        let biased = w ^ 0x80200;
+        let biased = w ^ bias;
         i = i.wrapping_add(biased & 1023);
-        q = q.wrapping_add((biased >> 10) & 1023);
+        q = q.wrapping_add(biased & mask);
     };
     for group in groups {
         let [a, b] = *group;
@@ -260,13 +282,10 @@ fn paired(groups: &mut [[u32; 2]], mark: u32, sum: &mut [u32; 2], reference: u32
         if a == mark || b == mark {
             return None;
         }
-        union |= a | b;
-        common &= a & b;
+        delta |= (a ^ b) | (a ^ reference);
         add(a);
         add(b);
     }
-    // A bit differs iff it is present in the union but absent from the intersection.
-    let delta = (union | reference) ^ (common & reference);
-    *sum = [i, q];
+    *sum = [i, q >> 10];
     Some(delta)
 }

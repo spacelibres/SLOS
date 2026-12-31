@@ -313,6 +313,69 @@ fn clocks(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
+fn sense(p: &mut (impl Read + Write)) -> Result<()> {
+    let mut frozen = Vec::new();
+    for pass in 0..2 {
+        p.write_all(b"SLOSR")?;
+        for i in 0..8 {
+            let row = line(p)?;
+            if pass == 0 {
+                println!("{row}");
+                frozen.push(row);
+            } else if frozen[i] != row {
+                return Err("unstable sense evidence".into());
+            }
+        }
+    }
+    slos_rt::c6_path::sense_controls(frozen.iter().map(String::as_str))
+        .ok_or("changed estimator evidence")?;
+    println!("SENSE timeouts=8 written=8192 nonzero=0 rf=0");
+    Ok(())
+}
+
+fn pause_trial(p: &mut (impl Read + Write)) -> Result<()> {
+    let before = stats(p)?;
+    let started = Instant::now();
+    p.write_all(b"SLOSQ")?;
+    p.flush()?;
+    sleep(Duration::from_millis(2200));
+    let held = started.elapsed().as_micros();
+    for i in 0..4096u32 {
+        let mut buf = [0; 192];
+        p.read_exact(&mut buf)?;
+        if buf[..4] != i.to_le_bytes() || buf[4..].iter().any(|&b| b != (i as u8 ^ 0xa5)) {
+            return Err(format!("broken synthetic record {i}").into());
+        }
+    }
+    let proof = line(p)?;
+    let m = proof
+        .strip_prefix("PAUSE ")
+        .and_then(|s| s.strip_suffix(" rf=0"))
+        .ok_or("no endpoint audit")?
+        .split_whitespace()
+        .map(str::parse::<u64>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let [us, ack, feed]: [u64; 3] = m.try_into().map_err(|_| "bad endpoint audit")?;
+    let after = stats(p)?;
+    println!(
+        "USB records=4096 bytes=786432 held_us={held} blocked_us={us} lp_acks={ack} feeds={feed} start={} end={} rf=0",
+        before[0], after[0]
+    );
+    if !(1_000_000..=5_000_000).contains(&us)
+        || ack.abs_diff(us / 1000) > 2
+        || feed > 200
+        || ack.abs_diff(feed * 32) > 33
+        || u64::from(after[0].checked_sub(before[0]).ok_or("restart")?) < ack
+        || after[4]
+            .checked_sub(before[4])
+            .is_none_or(|x| u64::from(x) < feed)
+        || request(p, b"SLOSQ")? != "DENY"
+    {
+        return Err("unproven stall isolation or rearm".into());
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args.next().ok_or("expected port")?;
@@ -320,6 +383,8 @@ fn main() -> Result<()> {
     let mode = match opt.as_deref() {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
+        Some("--usb") => "usb",
+        Some("--sense") => "sense",
         Some("--clock") => "clock",
         Some("--path") => "path",
         Some("--stall") => "stall",
@@ -337,6 +402,12 @@ fn main() -> Result<()> {
         return Err("wrong image".into());
     }
     println!("{hello}");
+    if mode == "usb" {
+        pause_trial(p)?;
+    }
+    if mode == "sense" {
+        sense(p)?;
+    }
     if mode == "clock" {
         clocks(p)?;
     }
@@ -356,7 +427,9 @@ fn main() -> Result<()> {
         if request(p, b"SLOS?")? != hello {
             return Err("expired prefix retained".into());
         }
-        if (mode != "clock" && request(p, b"SLOSC")? != "DENY")
+        if (mode != "sense" && request(p, b"SLOSR")? != "DENY")
+            || (mode != "usb" && request(p, b"SLOSQ")? != "DENY")
+            || (mode != "clock" && request(p, b"SLOSC")? != "DENY")
             || (mode != "path" && request(p, b"SLOSP")? != "DENY")
             || (mode != "dump" && request(p, b"SLOSD")? != "DENY")
         {

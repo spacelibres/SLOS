@@ -39,3 +39,13 @@ C6P 的前十一项同 C6D。附加项为高十二位非零字数、0x600a20b4 �
 [只读访问](src/port/dump/adc.rs)依据 [BBPLL 字段](https://github.com/espressif/esp-idf/blob/v5.5.1/components/soc/esp32c6/include/soc/regi2c_bbpll.h)、[乐鑫内部总线控制](https://github.com/espressif/esp-idf/blob/v5.5.1/components/hal/esp32c6/include/hal/regi2c_ctrl_ll.h)与 esp-hal 1.3.0 C6 实现。另对照 [esp-open-radio 的测量条件](https://github.com/simantic-dev/esp-open-radio/blob/main/docs/open-phy-register-map.md#6-esp32-c6)。每次按实际选择器确定主机，仅读 0x66 的 4、9、10 三个字节，两遍一致后恢复选择掩码和总线时钟。忙等待超时即停止，不向命令口回写旧命令。
 
 C6C 前 12 项与 C6P 一致，随后为配置编号、CLK_CONF1、CLK_CONF1_FORCE_ON、CLK_CONF 及只读快照。快照由低到高为上述三个字节、CAL_DONE 位和主机编号。CAL_DONE 属于系统 BBPLL，不代表无线基带或模拟接收就绪。每种配置按 (1,024,3)、(4,096,3)、(1,024,1)、(1,024,0) 固定顺序采集。USB 读回不会重跑采样。
+
+## 0.0.23 · 独立估计器与 USB 对照
+
+字段推断依据为乐鑫 [esp-phy-lib 固定版本](https://github.com/espressif/esp-phy-lib/tree/cecd9b993c353e8c14f8f48f28a9e8aa9ab6ae83/esp32c6) 中 libphy.a 的 ram_iq_est_enable、dc_iq_est_new、rxiq_get_mis_new 与 phy_check_rx_sat。文件 SHA-256 为 8e91345c59e77d7d4e6825dffe060bab32e80b87e45a5f8dc047ea198e169457。仅离线查阅，未复制实现、链接或调用。以下地址属于 C6 的实验假设，未获官方寄存器规范保证。
+
+启动时检查 0x600a0474 低两位均空闲。0x600a0470 的 27:26 选 1，0x600a0474 的 20:19 选 2，16:2 取 1,024 或 4,096。先置位 0，至少 1 µs 后置位 1，轮询 0x600a04a0 位 16，等待上限 2 ms，退出时依次清除并恢复两寄存器，核对读回。0x600a0478 至 0x600a0490 七字只记活动掩码，0x600a708c 的 18:12 只记极值。未确定量纲或信号来源。
+
+每组按上述长度顺序执行。12–13 使用原有数字时钟，14–15 加开与 clock-lab 配置 5 相同的时钟，16–17 在此基础上临时开启 PMU 的 RFRX_PBUS，18–19 回到起始条件。每次结束再单独搬运路径 15 的 1,024 字。C6R 的前 12 个数沿用数字搬运报告，其余依次为配置号、标志、等待微秒、活动和监测。标志的低四位按初始、预备、触发、结束记录状态，第 4 位表示配置读回相符。活动的低七位表示非零，高字节低七位表示变化。监测低字节是最小值，次字节是最大值。正结果须重新评审。
+
+USB 对照使用小端 u32 序号和 188 个重复的低字节异或 0xa5。PAUSE 报告连续观察到端点不就绪的最长间隔、期间 LP 确认数和喂狗次数。按轮询观测，不能证明两次观测之间端点从未就绪。无原始样本或命令重入。
