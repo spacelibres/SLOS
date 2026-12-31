@@ -1,0 +1,2 @@
+SLOS C6 0.0.24 stall 1000 rf=0
+PASS ROM watchdog reset after 969 ms

@@ -48,6 +48,10 @@ pub(super) fn measure(profile: u32) -> [u32; 5] {
     let elapsed = (now() - start) as u32;
     let after = results();
     write(CTRL, config | 1);
+    let stop = now();
+    while now() - stop < 1 {
+        core::hint::spin_loop()
+    }
     write(CTRL, config);
     write(CTRL, old);
     write(MODE, mode);

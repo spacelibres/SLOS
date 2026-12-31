@@ -1,9 +1,10 @@
 //! Opt-in, one-shot USB subscription. The sampling loop never waits for credits.
-use crate::{Blocking, UsbSerialJtag, now, port::Progress};
+use crate::{UsbSerialJtag, now, port::Progress};
 use core::sync::atomic::{
     AtomicBool, AtomicU32,
     Ordering::{Acquire, Relaxed, Release},
 };
+use esp_hal::Blocking;
 use slos_ipc::delivery::{CAPACITY, Fifo, Frame, PAIRS, Packet, candidate, endpoint, ready};
 
 const RATE: bool = cfg!(feature = "rate-lab");

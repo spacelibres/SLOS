@@ -1,0 +1,2 @@
+SLOS 2 0.0.23 gp=0 period=1000 rf=0 mode=normal
+Error: "burst complete=256 damaged=0 partial=6 read=TimedOut"

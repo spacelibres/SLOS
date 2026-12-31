@@ -26,13 +26,13 @@ pub fn list() -> Vec<Value> {
         ),
         (
             "slos_sweep",
-            "Run 64 base tones and five controls each for harmonics 8, 16 and 32 on this host and measure gain. One tick is 1/16 of output rate.",
+            "Run 64 base tones and five controls each for harmonics 8, 16, 32 and 64 on this host and measure gain. One tick is 1/16 of output rate.",
             json!({}),
             json!([]),
         ),
         (
             "slos_c6_verify",
-            "Verify C6 HP and LP telemetry, digital windows, clock, path, estimator, USB backpressure and watchdog evidence. No live device access.",
+            "Verify C6 HP and LP telemetry, digital windows, clock, path, RX clock/reset, estimator, USB backpressure and watchdog evidence. No live device access.",
             json!({}),
             json!([]),
         ),
@@ -171,10 +171,12 @@ fn sweep() -> Value {
     };
     let eighth = band(65..=69);
     let sixteenth = band(74..=78);
+    let band64 = band(88..=92);
+    let peak64 = band64.iter().copied().fold(0.0_f64, f64::max);
     let band32 = band(83..=87);
     let peak32 = band32.iter().copied().fold(0.0_f64, f64::max);
     let peak16 = sixteenth.iter().copied().fold(0.0_f64, f64::max);
     let peak = eighth.iter().copied().fold(0.0_f64, f64::max);
-    json!({"thirty_second_gain":band32,"thirty_second_first_tick":510,"thirty_second_peak":peak32,"sixteenth_first_tick":254,"sixteenth_gain":sixteenth,"sixteenth_peak":peak16,"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
+    json!({"sixty_fourth_gain":band64,"sixty_fourth_first_tick":1022,"sixty_fourth_peak":peak64,"thirty_second_gain":band32,"thirty_second_first_tick":510,"thirty_second_peak":peak32,"sixteenth_first_tick":254,"sixteenth_gain":sixteenth,"sixteenth_peak":peak16,"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
         "gain":points,"peak_folded_gain_over_sampled_bins":worst,"rf_verified":false})
 }

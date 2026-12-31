@@ -259,8 +259,33 @@ fn usb(log: &str) -> Result<Value> {
         json!({"source":"embedded verification/v23/c6-usb.txt","synthetic_bytes":786432,"held_us":held,"blocked_us":us,"lp_acks":ack,"feeds":feeds,"fragment_us":expiry,"max_host_gap_us":gap,"after_usb":adc,"rf_verified":false}),
     )
 }
+const GATE: &str = include_str!("../../verification/v24/c6-gate.txt");
+
+fn gate(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.24 gate 1000 rf=0") {
+        return Err("gate header");
+    }
+    let us = slos_rt::c6_path::gate_controls(lines.by_ref().take(26))
+        .ok_or("unexpected clock/reset evidence")?;
+    if lines.next()
+        != Some(
+            "GATE estimator_timeouts=26 dump_timeouts=15 written=11264 constant_nonzero=5120 changes=0 rf=0",
+        )
+    {
+        return Err("gate totals");
+    }
+    let (expiry, gap, adc) = timing(lines)?;
+    Ok(
+        json!({"source":"embedded verification/v24/c6-gate.txt","estimator_timeouts":26,"elapsed_us":us,
+       "dump_timeouts":15,"written":11264,"constant_nonzero":5120,"changes":0,
+       "nonzero_after_clock_off":true,"zero_after_fe_reset":true,
+       "fragment_us":expiry,"max_host_gap_us":gap,"after_gate":adc,"rf_verified":false}),
+    )
+}
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["gate_v24"] = gate(GATE)?;
     report["usb_v23"] = usb(USB)?;
     report["sense_v23"] = sense(SENSE)?;
     report["clock_v22"] = clock(CLOCK)?;
@@ -268,6 +293,24 @@ pub fn verify() -> Result<Value> {
     Ok(report)
 }
 
+#[test]
+fn reject_altered_gate_trials() {
+    for (key, bad) in [
+        ("46 112", "46 16"),
+        ("48 16", "48 112"),
+        ("0 0 0 50 16", "1024 0 0 50 16"),
+        ("0 0 0 68 16", "1024 0 0 68 16"),
+        ("C6G 2", "C6G 3"),
+        ("1024 0 0 0 1024", "1024 1 0 0 1024"),
+        ("changes=0", "changes=1"),
+        ("rf=0", "rf=1"),
+    ] {
+        let log = GATE.replace(key, bad);
+        assert_ne!(log, GATE);
+        assert!(gate(&log).is_err());
+    }
+    assert!(gate(&format!("{GATE}extra")).is_err());
+}
 #[test]
 fn reject_altered_c6_reports() {
     verify().unwrap();

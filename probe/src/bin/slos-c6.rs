@@ -333,6 +333,28 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
+fn gate(p: &mut (impl Read + Write)) -> Result<()> {
+    let mut frozen = Vec::new();
+    for pass in 0..2 {
+        p.write_all(b"SLOSR")?;
+        for i in 0..26 {
+            let row = line(p)?;
+            if pass == 0 {
+                println!("{row}");
+                frozen.push(row);
+            } else if frozen[i] != row {
+                return Err("unstable gate evidence".into());
+            }
+        }
+    }
+    slos_rt::c6_path::gate_controls(frozen.iter().map(String::as_str))
+        .ok_or("changed estimator evidence")?;
+    println!(
+        "GATE estimator_timeouts=26 dump_timeouts=15 written=11264 constant_nonzero=5120 changes=0 rf=0"
+    );
+    Ok(())
+}
+
 fn pause_trial(p: &mut (impl Read + Write)) -> Result<()> {
     let before = stats(p)?;
     let started = Instant::now();
@@ -384,6 +406,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--usb") => "usb",
+        Some("--gate") => "gate",
         Some("--sense") => "sense",
         Some("--clock") => "clock",
         Some("--path") => "path",
@@ -404,6 +427,9 @@ fn main() -> Result<()> {
     println!("{hello}");
     if mode == "usb" {
         pause_trial(p)?;
+    }
+    if mode == "gate" {
+        gate(p)?;
     }
     if mode == "sense" {
         sense(p)?;
@@ -427,7 +453,7 @@ fn main() -> Result<()> {
         if request(p, b"SLOS?")? != hello {
             return Err("expired prefix retained".into());
         }
-        if (mode != "sense" && request(p, b"SLOSR")? != "DENY")
+        if (mode != "sense" && mode != "gate" && request(p, b"SLOSR")? != "DENY")
             || (mode != "usb" && request(p, b"SLOSQ")? != "DENY")
             || (mode != "clock" && request(p, b"SLOSC")? != "DENY")
             || (mode != "path" && request(p, b"SLOSP")? != "DENY")

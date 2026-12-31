@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.23 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.24 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -205,3 +205,9 @@ The synthetic example includes 82 cases. Cases 79–82 vary the segment lengths 
 ### 0.0.23
 
 The [synthetic example](../../vectors/README.md) adds cases 83–87 at ticks 510–514. Use the matching 87-case probe. The 45-word internal exchange carries eight-window weights. See [observations and limits](../../verification/v23/README.md).
+
+### 0.0.24
+
+For a deliberate overload control, load the **ordinary** RAM image and run `slos-probe PORT --usb-pressure`. This sends 265 HELLO requests and a HEALTH terminator in one write and waits 320 ms before reading. Require every line and a final standard handshake. Use a fresh boot after failure. This violates the usual one-request-at-a-time pacing only for this read-only experiment. The probe reports failures by phase and byte count where available.
+
+The [synthetic benchmark](../../vectors/README.md) now covers 92 cases including ticks 1022–1026. The two cores must share the same build because the 45-word exchange uses new coefficients.

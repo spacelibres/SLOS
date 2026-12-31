@@ -173,3 +173,61 @@ pub fn sense_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u3
     }
     rows.next().is_none().then_some(elapsed)
 }
+
+/// Accept only the experimentally observed reset/clock signature.
+/// Fixed nonzero is not input activity. Any new behaviour requires review.
+pub fn gate_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u32; 26]> {
+    let mut elapsed = [0; 26];
+    for (i, t) in elapsed.iter_mut().enumerate() {
+        let mut fields = rows
+            .next()?
+            .strip_prefix("C6G ")?
+            .strip_suffix(" rf=0")?
+            .split_ascii_whitespace();
+        let mut r = [0u32; 17];
+        for v in &mut r {
+            *v = fields.next()?.parse().ok()?;
+        }
+        *t = r[14];
+        let profile = i as u32 + 44;
+        let route = if (52..=67).contains(&profile) {
+            profile - 52
+        } else {
+            15
+        };
+        let done = route == 15;
+        let clock = matches!(profile, 46 | 47 | 52..=67);
+        let constant = matches!(profile, 46..=49 | 67);
+        let time_ok = if done {
+            r[4].abs_diff(66) <= 4
+        } else {
+            (2000..=2010).contains(&r[4])
+        };
+        if fields.next().is_some()
+            || !time_ok
+            || !(2000..=2010).contains(t)
+            || r != [
+                if done { 3 } else { 2 },
+                99328,
+                794688,
+                route << 15,
+                r[4],
+                1024 * u32::from(done),
+                0,
+                0,
+                0,
+                1024 * u32::from(constant),
+                0,
+                0,
+                profile,
+                if clock { 112 } else { 16 },
+                *t,
+                0,
+                0x7f7f,
+            ]
+        {
+            return None;
+        }
+    }
+    rows.next().is_none().then_some(elapsed)
+}

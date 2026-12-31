@@ -81,7 +81,7 @@ impl<D: Dma<BYTES>> Stage<D> {
     pub(crate) fn prepare(
         &mut self,
         bytes: &[u8; BYTES],
-    ) -> Result<Lease<'_, BYTES>, TransferError> {
+    ) -> Result<Lease<'static, BYTES>, TransferError> {
         super::require(Resource::Dma);
         let start = now();
         let done = transfer(self.pool, &mut self.engine, bytes)?;

@@ -69,11 +69,28 @@ pub fn clocks() -> [[u32; 17]; 36] {
         capture(n, div, true, 15, 3 + (i / 4) as u32)
     })
 }
+#[cfg(feature = "gate-lab")]
+mod receiver;
 #[cfg(feature = "sense-lab")]
 mod sense;
 #[cfg(feature = "sense-lab")]
+#[cfg(not(feature = "gate-lab"))]
 pub fn senses() -> [[u32; 17]; 8] {
     core::array::from_fn(|i| capture(1024, 3, true, 15, 12 + i as u32))
+}
+#[cfg(feature = "gate-lab")]
+pub fn gates() -> [[u32; 17]; 26] {
+    // Reset, clock on/off, reset. Then recheck all routes with RX clock
+    // on, and reset before leaving startup. No live host controls.
+    core::array::from_fn(|i| {
+        let profile = i as u32 + 44;
+        let source = if (52..=67).contains(&profile) {
+            profile - 52
+        } else {
+            15
+        };
+        capture(1024, 3, true, source, profile)
+    })
 }
 fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32; 17] {
     // SAFETY: startup in an exclusive RAM image. This board owns all
@@ -119,7 +136,7 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         _ => extra,
     };
     #[cfg(feature = "sense-lab")]
-    let extra = if (14..18).contains(&mode) {
+    let extra = if matches!(mode,14..=17|44..=69) {
         extra | 0xf8_0000
     } else {
         extra
@@ -161,6 +178,25 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
             core::hint::spin_loop()
         }
     }
+    #[cfg(feature = "gate-lab")]
+    if matches!(mode, 44 | 50 | 68) {
+        let rst = sys.modem_rst_conf();
+        let old = rst.read().bits();
+        assert!(!rst.read().rst_fe().bit());
+        assert_eq!(rf.read().bits() >> 28 & 3, 0);
+        rst.modify(|_, w| w.rst_fe().set_bit());
+        assert!(rst.read().rst_fe().bit());
+        let t = now();
+        while now() - t < 2 {
+            core::hint::spin_loop()
+        }
+        rst.modify(|_, w| w.rst_fe().clear_bit());
+        assert_eq!(rst.read().bits(), old);
+        let t = now();
+        while now() - t < 10 {
+            core::hint::spin_loop()
+        }
+    }
     let prev = read(CTRL);
     let lanes = read(LANES);
     let src = read(SOURCE);
@@ -184,8 +220,10 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         row[15] = clocks.read().bits();
         row[16] = adc::snapshot();
     }
-    #[cfg(feature = "sense-lab")]
+    #[cfg(all(feature = "sense-lab", not(feature = "gate-lab")))]
     row[12..].copy_from_slice(&sense::measure(mode));
+    #[cfg(feature = "gate-lab")]
+    let receiver = receiver::Receiver::start(mode, &mut row);
     let order = (lanes & !0x1ffffff) | (1 << 6) | (2 << 12) | (3 << 18);
     let route = (src & !0x78000) | (source << 15);
     if prev & (ENABLE | TRIGGER | DONE) != 0 {
@@ -234,6 +272,8 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     assert_eq!(read(SOURCE), src);
     assert_eq!(read(LANES), lanes);
     assert_eq!(read(CTRL) & !DONE, prev & !DONE);
+    #[cfg(feature = "gate-lab")]
+    receiver.restore();
     if matches!(mode, 2 | 16 | 17) {
         rf.modify(|_, w| w.xpd_rfrx_pbus().clear_bit());
     }

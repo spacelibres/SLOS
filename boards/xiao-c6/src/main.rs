@@ -104,6 +104,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
 } else if cfg!(feature = "usb-lab") {
     "usb"
+} else if cfg!(feature = "gate-lab") {
+    "gate"
 } else if cfg!(feature = "sense-lab") {
     "sense"
 } else if cfg!(feature = "clock-lab") {
@@ -198,7 +200,9 @@ fn main() -> ! {
     };
     #[cfg(feature = "clock-lab")]
     let clock_report = port::dump::clocks();
-    #[cfg(feature = "sense-lab")]
+    #[cfg(feature = "gate-lab")]
+    let sense_report = port::dump::gates();
+    #[cfg(all(feature = "sense-lab", not(feature = "gate-lab")))]
     let sense_report = port::dump::senses();
     let peer = port::Peer::start(p.LP_CORE);
     port::prepare_adc();
@@ -288,7 +292,15 @@ fn main() -> ! {
             #[cfg(feature = "clock-lab")]
             let (tag, row, last) = ("C6C", &clock_report[index][..], clock_report.len());
             #[cfg(feature = "sense-lab")]
-            let (tag, row, last) = ("C6R", &sense_report[index][..], sense_report.len());
+            let (tag, row, last) = (
+                if cfg!(feature = "gate-lab") {
+                    "C6G"
+                } else {
+                    "C6R"
+                },
+                &sense_report[index][..],
+                sense_report.len(),
+            );
             #[cfg(feature = "path-lab")]
             let (tag, row, last) = (
                 "C6P",

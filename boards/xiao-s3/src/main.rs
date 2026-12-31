@@ -69,7 +69,6 @@ const MODE: &str = if cfg!(feature = "rate-lab") {
 
 use core::{fmt::Write, num::NonZeroU32};
 use esp_hal::{
-    Blocking,
     clock::CpuClock,
     system::{Cpu, CpuControl},
     time::Duration,
@@ -106,9 +105,10 @@ fn now() -> u64 {
 }
 
 fn send_block(
-    usb: &mut UsbSerialJtag<'_, Blocking>,
+    usb: &mut slos_gp::console::Response,
     source: &mut Source<'_>,
     stage: &mut port::dma::Stage<impl slos_rt::hal::Dma<{ slos_ipc::stream::BYTES }>>,
+    held: &mut Option<slos_rt::pool::Lease<'static, { slos_ipc::stream::BYTES }>>,
 ) -> core::fmt::Result {
     let b = match source.pop() {
         Err(_) => return writeln!(usb, "ERR INVALID"),
@@ -134,15 +134,9 @@ fn send_block(
     };
     let bytes = lease.bytes();
     writeln!(usb, "BLOCK {}", bytes.len())?;
-    let mut tail = &bytes[..];
-    while !tail.is_empty() {
-        let n = usb.write(tail).map_err(|_| core::fmt::Error)?;
-        if n == 0 {
-            return Err(core::fmt::Error);
-        }
-        tail = &tail[n..];
-    }
-    usb.flush().map_err(|_| core::fmt::Error)
+    usb.append(bytes)?;
+    *held = Some(lease);
+    Ok(())
 }
 
 #[esp_hal::main]
@@ -226,6 +220,8 @@ fn main() -> ! {
     let mut previous = now();
     #[cfg(feature = "iq-lab")]
     let mut upload = iq_lab::Upload::new();
+    let mut reply = slos_gp::console::Response::default();
+    let mut lease = None;
     let mut empty = false;
     loop {
         let t = now();
@@ -243,11 +239,29 @@ fn main() -> ! {
         if gate.tripped() && FAULT.code() == 0 {
             FAULT.raise(Fatal::Progress)
         }
+        // Supervision stays live while the host is not reading. Never
+        // accept another command or free the DMA lease before USB drain.
+        if let Some(rest) = reply.pending() {
+            if rest.is_empty() {
+                if usb.try_flush() {
+                    reply.finish().unwrap();
+                    drop(lease.take());
+                }
+            } else if usb.write_ready() {
+                let n = usb.write(rest).unwrap();
+                reply.advance(n).unwrap();
+            }
+            continue;
+        }
         #[cfg(feature = "iq-lab")]
         upload.poll(
-            &mut usb,
+            &mut reply,
             service.live() && !gate.tripped() && FAULT.code() == 0,
         );
+        #[cfg(feature = "iq-lab")]
+        if reply.pending().is_some() {
+            continue;
+        }
         if pos == n {
             pos = 0;
             n = usb.read_buffered(&mut buf).unwrap_or(0);
@@ -270,9 +284,9 @@ fn main() -> ! {
         {
             r = Reply::Offline;
         }
-        let _ = match r {
+        match r {
             #[cfg(feature = "iq-lab")]
-            Reply::IqTest => upload.start(&mut usb),
+            Reply::IqTest => upload.start(&mut reply),
             #[cfg(feature = "phy-lab")]
             Reply::Phy => {
                 let [
@@ -288,7 +302,7 @@ fn main() -> ! {
                     hz,
                 ] = phy.phy;
                 writeln!(
-                    usb,
+                    reply,
                     "PHY {code} {rollback} {initial} {clocks} {active} {restored} {low} {mid} {high} {hz}"
                 )
             }
@@ -323,15 +337,15 @@ fn main() -> ! {
                     nonzero,
                 ] = phy.dump[index];
                 writeln!(
-                    usb,
+                    reply,
                     "{key} {state} {flags} {ctrl} {done} {elapsed} {written} {ci} {cq} {rails} {guard} {nonzero}"
                 )
             }
-            Reply::Fault => writeln!(usb, "FAULT {}", FAULT.code()),
+            Reply::Fault => writeln!(reply, "FAULT {}", FAULT.code()),
             Reply::Bench => {
                 let [calls, peak, samples, latency, over] = metrics::stats();
                 writeln!(
-                    usb,
+                    reply,
                     "BENCH {} {calls} {peak} {samples} {latency} {over}",
                     port::pms::probes()
                 )
@@ -339,23 +353,23 @@ fn main() -> ! {
             #[cfg(feature = "capture-lab")]
             Reply::Capture => match port::capture::stats() {
                 Some([n, a, b, dt, peak, min, max]) => {
-                    writeln!(usb, "CAPTURE {n} {a} {b} {dt} {peak} {min} {max}")
+                    writeln!(reply, "CAPTURE {n} {a} {b} {dt} {peak} {min} {max}")
                 }
-                None => writeln!(usb, "ERR BUSY"),
+                None => writeln!(reply, "ERR BUSY"),
             },
             #[cfg(not(feature = "capture-lab"))]
-            Reply::Capture => writeln!(usb, "ERR DENIED"),
+            Reply::Capture => writeln!(reply, "ERR DENIED"),
             #[cfg(feature = "timer-lab")]
             Reply::Timing => {
                 let [once, periodic, wakes, peak] = alarms::stats();
-                writeln!(usb, "TIMING {once} {periodic} {wakes} {peak}")
+                writeln!(reply, "TIMING {once} {periodic} {wakes} {peak}")
             }
             #[cfg(not(feature = "timer-lab"))]
-            Reply::Timing => writeln!(usb, "ERR DENIED"),
+            Reply::Timing => writeln!(reply, "ERR DENIED"),
             Reply::Profile => {
                 let [rt, p, a, sp, sa, si, latency] = metrics::profile();
                 writeln!(
-                    usb,
+                    reply,
                     "PROFILE {} {rt} {p} {a} {sp} {sa} {si} {latency} {}",
                     load.permille,
                     port::context::cycles()
@@ -365,48 +379,48 @@ fn main() -> ! {
                 let [changes, preempt, checks, faults, restarts] = port::context::stats();
                 let [audit, starts, resumed] = jobs::audit_stats();
                 writeln!(
-                    usb,
+                    reply,
                     "KERNEL {} {} {changes} {preempt} {checks} {faults} {restarts} {audit} {starts} {resumed}",
                     u8::from(port::pms::healthy()),
                     port::pms::denied()
                 )
             }
             Reply::Hello => writeln!(
-                usb,
+                reply,
                 "SLOS {} {} gp={} period={} rf=0 mode={MODE}",
                 slos_gp::ABI,
                 env!("CARGO_PKG_VERSION"),
                 gp as u8,
                 PERIOD
             ),
-            Reply::Frame => send_block(&mut usb, &mut source, stage),
+            Reply::Frame => send_block(&mut reply, &mut source, stage,&mut lease),
             Reply::Objects => {
                 let (n, peak) = stage.stats();
                 let [posted, received, rejected] = jobs::queue_stats();
                 let [boost, handoff] = port::context::inheritance();
                 writeln!(
-                    usb,
+                    reply,
                     "OBJECTS {n} {peak} {posted} {received} {rejected} {boost} {handoff}"
                 )
             }
             Reply::Status => {
                 let [irq, packed, retries, peak, jitter] = jobs::stats();
                 writeln!(
-                    usb,
+                    reply,
                     "STATUS {irq} {packed} {retries} {peak} {feeds} {jitter}"
                 )
             }
             Reply::Data(s) => writeln!(
-                usb,
+                reply,
                 "DATA {} {} {} {} {} {} {}",
                 s.core, s.number, s.start_us, s.adc, s.max_late_us, s.missed, s.dropped
             ),
-            Reply::Progress(n) => writeln!(usb, "PROGRESS {n}"),
-            Reply::Offline => writeln!(usb, "ERR OFFLINE"),
-            Reply::Empty => writeln!(usb, "ERR EMPTY"),
-            Reply::Denied => writeln!(usb, "ERR DENIED"),
-            Reply::Stale => writeln!(usb, "ERR STALE"),
-            Reply::Invalid => writeln!(usb, "ERR INVALID"),
-        };
+            Reply::Progress(n) => writeln!(reply, "PROGRESS {n}"),
+            Reply::Offline => writeln!(reply, "ERR OFFLINE"),
+            Reply::Empty => writeln!(reply, "ERR EMPTY"),
+            Reply::Denied => writeln!(reply, "ERR DENIED"),
+            Reply::Stale => writeln!(reply, "ERR STALE"),
+            Reply::Invalid => writeln!(reply, "ERR INVALID"),
+        }.unwrap();
     }
 }

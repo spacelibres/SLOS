@@ -13,7 +13,8 @@ pub const TONES: u32 = 64;
 /// Cases 74..78 target the 16th band. Cases 79..82 repeat tone 1
 /// with unequal cuts. All retain the same output endpoints.
 /// Cases 83..87 cover ticks 510..514 around the 32nd harmonic.
-pub const CASES: u32 = 87;
+/// Cases 88..92 cover ticks 1022..1026 around the 64th harmonic.
+pub const CASES: u32 = 92;
 
 pub fn segment(case: u32, index: usize) -> (usize, usize) {
     if case == 82 && index < 15 {
@@ -53,6 +54,7 @@ pub fn word(tick: u32, index: usize) -> u32 {
         74..=78 => tick + 180,
         79..=82 => 1,
         83..=87 => tick + 427,
+        88..=92 => tick + 934,
         other => other,
     };
     let phase = (index as u32).wrapping_mul(tick) & 65535;

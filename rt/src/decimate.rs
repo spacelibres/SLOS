@@ -1,11 +1,11 @@
 //! Streaming decimator for a detached, audited circular buffer.
-//! Average eight 512-sample boxcars offset by 64 positions, then four length-8 averages at the intermediate rate.
+//! Average sixteen 512-sample boxcars offset by 32 positions, then four length-8 averages at the intermediate rate.
 //! Preserve every fractional bit up to a single final Q5 rounding.
 use crate::ring::{WORDS, untouched};
 
 pub const BLOCK: u32 = 512;
 pub const MIDDLE: u32 = 11 * BLOCK;
-const SLICE: u32 = BLOCK / 8;
+const SLICE: u32 = BLOCK / 16;
 pub const SUMMARY: usize = 45;
 pub const STEP: u32 = 8 * BLOCK;
 pub const FIRST: u32 = 4 * STEP;
@@ -14,7 +14,7 @@ pub const FIRST: u32 = 4 * STEP;
 pub struct Filter {
     total: u32,
     sum: [u32; 2],
-    slices: [[u32; 2]; 8],
+    slices: [[u32; 2]; 16],
     previous: [u32; 2],
     past: [[[i32; 2]; 8]; 4],
     rolling: [[i32; 2]; 3],
@@ -63,22 +63,38 @@ impl Layout {
     }
 }
 
-/// Weights of eight displaced 512-position windows. A block contributes
-/// to its current endpoint and the next one, without cross-core history.
-fn contributions(q: [[u32; 2]; 8]) -> [[u32; 2]; 2] {
-    let [a, b, c, d, e, f, g, h] = q;
-    let mut now = [0; 2];
-    let mut next = [0; 2];
-    for k in 0..2 {
-        let cd = c[k] + d[k];
-        let efgh = e[k] + f[k] + g[k] + h[k];
-        next[k] = b[k] + d[k] + f[k] + h[k] + 2 * (cd + g[k] + h[k]) + 4 * efgh;
-        now[k] = 8 * (a[k] + b[k] + cd + efgh) - next[k];
+/// Each 32-word slice contributes to two consecutive endpoints.
+/// For slice j the weights are (16-j, j). The largest unsigned total
+/// before subtraction is 16*512*1023. The modular ops are exact here.
+#[derive(Default)]
+struct Weights {
+    whole: [u32; 2],
+    next: [u32; 2],
+}
+impl Weights {
+    #[inline(always)]
+    fn push(&mut self, j: u32, pair: [u32; 2]) {
+        for (k, x) in pair.into_iter().enumerate() {
+            self.whole[k] = self.whole[k].wrapping_add(x);
+            self.next[k] = self.next[k].wrapping_add(x.wrapping_mul(j));
+        }
     }
-    [now, next]
+    fn finish(self) -> [[u32; 2]; 2] {
+        [
+            core::array::from_fn(|i| 16 * self.whole[i] - self.next[i]),
+            self.next,
+        ]
+    }
 }
 
-/// Fixed-size blocks need no tail handling or cursor checks between slices.
+fn contributions(q: [[u32; 2]; 16]) -> [[u32; 2]; 2] {
+    let mut sums = Weights::default();
+    for (j, &s) in q.iter().enumerate() {
+        sums.push(j as u32, s);
+    }
+    sums.finish()
+}
+
 #[inline(never)]
 fn full(
     block: &mut [u32; 512],
@@ -86,11 +102,13 @@ fn full(
     reference: u32,
     delta: &mut u32,
 ) -> Option<[[u32; 2]; 2]> {
-    let mut q = [[0; 2]; 8];
-    for (s, w) in q.iter_mut().zip(block.as_chunks_mut::<64>().0) {
-        *delta |= paired(w.as_chunks_mut::<2>().0, mark, s, reference)?;
+    let mut sums = Weights::default();
+    for (j, w) in block.as_chunks_mut::<32>().0.iter_mut().enumerate() {
+        let mut s = [0; 2];
+        *delta |= paired(w.as_chunks_mut::<2>().0, mark, &mut s, reference)?;
+        sums.push(j as u32, s);
     }
-    Some(contributions(q))
+    Some(sums.finish())
 }
 /// CPU0 reduces eleven blocks to eleven pairs of current and deferred sums.
 pub fn middle(parts: Parts<'_>, mark: u32, reference: u32) -> Option<PartialSums> {
@@ -174,7 +192,7 @@ impl Filter {
         let sums = fetch()?;
         delta |= sums[44];
         for &[i, q, ni, nq] in sums[..44].as_chunks::<4>().0 {
-            if i.max(q) > 1023 * 64 * 36 || ni.max(nq) > 1023 * 64 * 28 {
+            if i.max(q) > 1023 * 32 * 136 || ni.max(nq) > 1023 * 32 * 120 {
                 return None;
             }
             self.total += BLOCK;
@@ -208,9 +226,9 @@ impl Filter {
                 *delta |= accumulate(chunk, mark, &mut self.sum, reference)?;
                 self.total += n as u32;
                 if self.total.is_multiple_of(SLICE) {
-                    let pos = ((self.total / SLICE - 1) % 8) as usize;
+                    let pos = ((self.total / SLICE - 1) % 16) as usize;
                     self.slices[pos] = core::mem::take(&mut self.sum);
-                    if pos == 7 {
+                    if pos == 15 {
                         self.output(contributions(self.slices), emit);
                     }
                 }
@@ -221,7 +239,7 @@ impl Filter {
     }
     fn output(&mut self, [now, next]: [[u32; 2]; 2], emit: &mut impl FnMut(u32, u32)) {
         let mut pair: [i32; 2] =
-            core::array::from_fn(|k| (self.previous[k] + now[k]) as i32 - 2097152);
+            core::array::from_fn(|k| (self.previous[k] + now[k]) as i32 - 4194304);
         self.previous = next;
         let slot = ((self.total / BLOCK) % 8) as usize;
         // Three rolling stages fit i32. Only final endpoints need i64.
@@ -237,7 +255,7 @@ impl Filter {
         if self.total >= FIRST && self.total.is_multiple_of(STEP) {
             let [i, q] = [0, 1].map(|k| {
                 let v: i64 = self.past[3].iter().map(|s| i64::from(s[k])).sum();
-                ((v + 262144) >> 19) as u16
+                ((v + 524288) >> 20) as u16
             });
             emit(self.total, u32::from(i) | (u32::from(q) << 16));
         }
@@ -266,7 +284,7 @@ fn paired(groups: &mut [[u32; 2]], mark: u32, sum: &mut [u32; 2], reference: u32
     let mut delta = 0;
     let [mut i, mut q] = *sum;
     q <<= 10;
-    // Bias signed ten-bit lanes before summing. At most 64 * 1023
+    // Bias signed ten-bit lanes before summing. At most 32 * 1023
     // per lane, so wrapping_add is exact even with overflow checks enabled.
     let mask = core::hint::black_box(0xffc00);
     let bias = core::hint::black_box(0x80200);

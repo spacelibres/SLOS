@@ -12,12 +12,32 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn ask(io: &mut (impl Read + Write), command: &[u8]) -> Result<String> {
-    io.write_all(command)?;
-    io.write_all(b"\n")?;
-    io.flush()?;
+    let start = Instant::now();
+    let context = |phase: &str, index: usize, e: std::io::Error| -> Box<dyn Error> {
+        let kind = match command {
+            b"FRAME" => "FRAME",
+            b"READ" => "READ",
+            b"HELLO" => "HELLO",
+            b"STATUS" => "STATUS",
+            b"HEALTH" => "HEALTH",
+            _ => "other",
+        };
+        format!(
+            "command={kind} phase={phase} bytes={index} elapsed_us={} kind={:?}",
+            start.elapsed().as_micros(),
+            e.kind()
+        )
+        .into()
+    };
+    io.write_all(command).map_err(|e| context("write", 0, e))?;
+    io.write_all(b"\n")
+        .map_err(|e| context("newline", command.len(), e))?;
+    io.flush()
+        .map_err(|e| context("flush", command.len() + 1, e))?;
     let mut buf = [0; 128];
     for i in 0..buf.len() {
-        io.read_exact(&mut buf[i..=i])?;
+        io.read_exact(&mut buf[i..=i])
+            .map_err(|e| context("reply", i, e))?;
         if buf[i] == b'\n' {
             return Ok(std::str::from_utf8(&buf[..i])?.to_owned());
         }
@@ -89,7 +109,13 @@ fn block(io: &mut (impl Read + Write)) -> Result<slos_ipc::stream::Block> {
             return Err(format!("bad frame response {header:?}").into());
         }
         let mut raw = [0; BYTES];
-        io.read_exact(&mut raw)?;
+        io.read_exact(&mut raw).map_err(|e| {
+            format!(
+                "FRAME payload elapsed_us={} kind={:?}",
+                start.elapsed().as_micros(),
+                e.kind()
+            )
+        })?;
         let b = Block::decode(&raw).ok_or("invalid frame or CRC")?;
         if b.format != Format::Adc12 || b.period_ns != 1_000_000 {
             return Err("source or nominal period".into());
@@ -302,6 +328,77 @@ fn timing(io: &mut (impl Read + Write)) -> Result<u32> {
     }
     Ok(wakes)
 }
+// Ordinary mode only. All requests are fixed read-only commands.
+fn pressure(mut link: Box<dyn serialport::SerialPort>, id: String) -> Result<()> {
+    const N: usize = 265;
+    let before = status(&mut link)?;
+
+    let mut bytes = b"HELLO\n".repeat(N);
+    bytes.extend_from_slice(b"HEALTH\n");
+    let start = Instant::now();
+    link.write_all(&bytes)
+        .map_err(|e| format!("burst write: {:?}", e.kind()))?;
+    sleep(Duration::from_millis(320));
+    let pause = start.elapsed().as_micros();
+    let mut received = 0usize;
+    let mut tail = Vec::new();
+    let mut buf = [0u8; 64];
+    let mut broken = 0;
+    let mut end = false;
+    while !end && start.elapsed() < Duration::from_secs(25) {
+        let n = match link.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) => {
+                return Err(format!(
+                    "burst complete={received} damaged={broken} partial={} read={:?}",
+                    tail.len(),
+                    e.kind()
+                )
+                .into());
+            }
+        };
+        for &b in &buf[..n] {
+            if end || tail.len() > 256 {
+                return Err(format!("burst overflow after {received} valid lines").into());
+            }
+            if b == b'\n' {
+                if tail == id.as_bytes() {
+                    received += 1;
+                } else if tail
+                    .strip_prefix(b"PROGRESS ")
+                    .is_some_and(|s| !s.is_empty() && s.iter().all(u8::is_ascii_digit))
+                {
+                    end = true;
+                } else {
+                    broken += 1;
+                }
+                tail.clear();
+            } else {
+                tail.push(b);
+            }
+        }
+    }
+
+    let after = status(&mut link)?;
+    let irq = after[0].checked_sub(before[0]).ok_or("IRQ regression")?;
+    let feeds = after[4].checked_sub(before[4]).ok_or("feed regression")?;
+    println!(
+        "BURST sent={N} complete={received} damaged={broken} end={} pause_us={pause} elapsed_us={} irq={irq} feeds={feeds} rf=0",
+        u8::from(end),
+        start.elapsed().as_micros()
+    );
+    if received != N
+        || broken != 0
+        || !end
+        || irq < 300
+        || feeds == 0
+        || ask(&mut link, b"HELLO")? != id
+    {
+        return Err("burst failed".into());
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let port = std::env::args().nth(1).ok_or("usage: slos-probe PORT")?;
     let mut link = serialport::new(port, 921600)
@@ -319,7 +416,7 @@ fn main() -> Result<()> {
         16u64
     };
     let experiment = match mode.as_deref() {
-        None | Some("--soak") => "normal",
+        None | Some("--soak" | "--usb-pressure") => "normal",
         Some("--transient") => "transient",
         Some("--isolation") => "isolation",
         Some("--stall") => "stall",
@@ -350,6 +447,9 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
+    if mode.as_deref() == Some("--usb-pressure") {
+        return pressure(link, id);
+    }
     let closed = matches!(
         mode.as_deref(),
         Some(
@@ -631,9 +731,9 @@ fn main() -> Result<()> {
     if prev.drops <= first.drops || prev.us <= first.us || prev.number <= first.number {
         return Err("producer failed to advance under load".into());
     }
-    for _ in 0..200 {
+    for record in 1..=200 {
         sleep(Duration::from_millis(2));
-        let next = fresh(&mut link)?;
+        let next = fresh(&mut link).map_err(|e| format!("record {record}/200: {e}"))?;
         if next.number <= prev.number
             || next.us <= prev.us
             || next.drops < prev.drops
@@ -644,11 +744,11 @@ fn main() -> Result<()> {
         }
         prev = next;
     }
-    let mut frame = block(&mut link)?;
+    let mut frame = block(&mut link).map_err(|e| format!("ADC frame 1: {e}"))?;
     let first_received = Instant::now();
     let begin = frame;
-    for _ in 1..blocks {
-        let next = block(&mut link)?;
+    for index in 1..blocks {
+        let next = block(&mut link).map_err(|e| format!("ADC frame {}: {e}", index + 1))?;
         if frame.first.checked_add(32) != Some(next.first)
             || next.start_us <= frame.start_us
             || next.gaps != begin.gaps
@@ -833,6 +933,11 @@ mod diagnostics {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+    #[test]
+    fn partial_reply_reports_offset() {
+        let e = ask(&mut Link(b"DA"), b"READ").unwrap_err().to_string();
+        assert!(e.contains("command=READ phase=reply bytes=2"));
     }
     #[test]
     fn bank_counts_and_cadence() {

@@ -1275,4 +1275,96 @@ theorem estimator_lengths : 4096*4 < 131072 ∧ 1024*4 < 131072 ∧
 #print axioms usb_progress
 #print axioms estimator_lengths
 
+-- v24. One slice is 32 biased unsigned ten-bit values.
+theorem sixteenth_lane (n s x : ℕ) (count : n < 32) (sum : s ≤ 1023*n) (lane : x ≤ 1023) :
+    s+x ≤ 1023*(n+1) ∧ s+x ≤ 32736 ∧ (s+x)*1024 ≤ 33521664 := by omega
+
+theorem sixteenth_parts (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 : ℕ)
+    (b0 : x0 ≤ 32736)
+    (b1 : x1 ≤ 32736)
+    (b2 : x2 ≤ 32736)
+    (b3 : x3 ≤ 32736)
+    (b4 : x4 ≤ 32736)
+    (b5 : x5 ≤ 32736)
+    (b6 : x6 ≤ 32736)
+    (b7 : x7 ≤ 32736)
+    (b8 : x8 ≤ 32736)
+    (b9 : x9 ≤ 32736)
+    (b10 : x10 ≤ 32736)
+    (b11 : x11 ≤ 32736)
+    (b12 : x12 ≤ 32736)
+    (b13 : x13 ≤ 32736)
+    (b14 : x14 ≤ 32736)
+    (b15 : x15 ≤ 32736) :
+    let tail := 0*x0+1*x1+2*x2+3*x3+4*x4+5*x5+6*x6+7*x7+8*x8+9*x9+10*x10+11*x11+12*x12+13*x13+14*x14+15*x15
+    let whole := 16*(x0+x1+x2+x3+x4+x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15)
+    tail ≤ whole ∧ whole ≤ 8380416 ∧ tail ≤ 3928320 ∧
+    whole-tail = 16*x0+15*x1+14*x2+13*x3+12*x4+11*x5+10*x6+9*x7+8*x8+7*x9+6*x10+5*x11+4*x12+3*x13+2*x14+1*x15 ∧ whole-tail ≤ 4452096 := by
+  dsimp
+  omega
+
+theorem sixteenth_windows (x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30 : ℤ) :
+    1*x0+2*x1+3*x2+4*x3+5*x4+6*x5+7*x6+8*x7+9*x8+10*x9+11*x10+12*x11+13*x12+14*x13+15*x14+16*x15+15*x16+14*x17+13*x18+12*x19+11*x20+10*x21+9*x22+8*x23+7*x24+6*x25+5*x26+4*x27+3*x28+2*x29+1*x30 =
+    (x0+x1+x2+x3+x4+x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15) +
+    (x1+x2+x3+x4+x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15+x16) +
+    (x2+x3+x4+x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15+x16+x17) +
+    (x3+x4+x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15+x16+x17+x18) +
+    (x4+x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15+x16+x17+x18+x19) +
+    (x5+x6+x7+x8+x9+x10+x11+x12+x13+x14+x15+x16+x17+x18+x19+x20) +
+    (x6+x7+x8+x9+x10+x11+x12+x13+x14+x15+x16+x17+x18+x19+x20+x21) +
+    (x7+x8+x9+x10+x11+x12+x13+x14+x15+x16+x17+x18+x19+x20+x21+x22) +
+    (x8+x9+x10+x11+x12+x13+x14+x15+x16+x17+x18+x19+x20+x21+x22+x23) +
+    (x9+x10+x11+x12+x13+x14+x15+x16+x17+x18+x19+x20+x21+x22+x23+x24) +
+    (x10+x11+x12+x13+x14+x15+x16+x17+x18+x19+x20+x21+x22+x23+x24+x25) +
+    (x11+x12+x13+x14+x15+x16+x17+x18+x19+x20+x21+x22+x23+x24+x25+x26) +
+    (x12+x13+x14+x15+x16+x17+x18+x19+x20+x21+x22+x23+x24+x25+x26+x27) +
+    (x13+x14+x15+x16+x17+x18+x19+x20+x21+x22+x23+x24+x25+x26+x27+x28) +
+    (x14+x15+x16+x17+x18+x19+x20+x21+x22+x23+x24+x25+x26+x27+x28+x29) +
+    (x15+x16+x17+x18+x19+x20+x21+x22+x23+x24+x25+x26+x27+x28+x29+x30) := by omega
+
+theorem sixteenth_bias (x y : ℤ) (a : 0 ≤ x ∧ x ≤ 3928320) (b : 0 ≤ y ∧ y ≤ 4452096) :
+    -4194304 ≤ x+y-4194304 ∧ x+y-4194304 ≤ 4186112 := by omega
+
+theorem sixteenth_rolling (r s : ℤ)
+    (h : 7*(-4194304*64) ≤ r ∧ r ≤ 7*(4186112*64))
+    (k : -4194304*64 ≤ s ∧ s ≤ 4186112*64) :
+    -2147483648 ≤ r ∧ r < 2147483648 ∧
+    -2147483648 ≤ r+s ∧ r+s ≤ 2143289344 := by omega
+
+theorem sixteenth_last (n : ℕ) (v : ℤ) (count : n ≤ 8)
+    (bounds : -2147483648*n ≤ v ∧ v ≤ 2143289344*n) :
+    -17179869184 ≤ v ∧ v ≤ 17146314752 ∧
+    -9223372036854775808 ≤ v+524288 ∧ v+524288 < 9223372036854775808 := by omega
+
+theorem sixteenth_round (v : ℤ) (bounds : -17179869184 ≤ v ∧ v ≤ 17146314752) :
+    let q := (v+524288)/1048576;
+    -16384 ≤ q ∧ q ≤ 16352 ∧ -524288 ≤ v-q*1048576 ∧ v-q*1048576 < 524288 := by
+  dsimp
+  omega
+
+theorem sixteenth_support : 29*512+15*32 = 15328 ∧ 15328 ≤ 16384 := by decide
+
+theorem console_remaining (n k m : ℕ) (a : k ≤ n) (b : n ≤ 192)
+    (c : 0 < m ∧ m ≤ n-k) : k+m ≤ n ∧ n-(k+m) < n-k ∧ k+m ≤ 192 := by omega
+
+theorem console_whole : 10+168 ≤ 192 := by decide
+
+theorem gate_partition (i : ℕ) (hi : i < 26) :
+    (i < 8 ∨ (8 ≤ i ∧ i < 24 ∧ i-8 < 16) ∨ 24 ≤ i) ∧ i+44 ≤ 69 := by omega
+
+theorem gate_accounting : 26 = 15+11 ∧ 11*1024 = 11264 ∧ 5*1024 = 5120 := by decide
+
+#print axioms sixteenth_lane
+#print axioms sixteenth_parts
+#print axioms sixteenth_windows
+#print axioms sixteenth_bias
+#print axioms sixteenth_rolling
+#print axioms sixteenth_last
+#print axioms sixteenth_round
+#print axioms sixteenth_support
+#print axioms console_remaining
+#print axioms console_whole
+#print axioms gate_partition
+#print axioms gate_accounting
+
 end SLOS

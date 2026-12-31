@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.23 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.24 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -84,3 +84,9 @@ Only the C6 clock image reads the three fixed BBPLL bytes via internal I2C. No a
 ### 0.0.23
 
 The C6 sense image tests inferred digital estimator controls before starting the ADC or LP core. A timeout is a negative observation. No library PHY, calibration, gain, tuning or TX is used. The USB image permits one fixed synthetic burst per boot. A connected host can block the console indefinitely by withholding reads. HP acquisition and LP auditing continue, but history can expire. Neither check demonstrates over-the-air reception.
+
+### 0.0.24
+
+The dedicated gate image resets the C6 digital front end during exclusive startup. It cannot preserve a prior radio session. The reset is intentional and limited to this image. No host-selected fields, PHY callbacks, TX or tuning are allowed. Nonzero but unchanging words are a negative result.
+
+S3 stages a single bounded reply, including a validated frame when requested. A stalled host can prevent later console requests and retain that one lease. The endpoint drains before reuse. Keep normal clients at one outstanding request. Driver queues on the host can time out when a writer withholds reads. Do not infer arbitrary backlog tolerance from a finite burst test.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.24 · 2027-01-01
+
+- 中文 · C6 新增独立接收时钟、前端复位和路径对照。S3 控制台在 USB 忙时保留发送位置和 DMA 租约，主机记录失败阶段。十六窗抽取与 MCP 增加第 64 倍频附近的测试。新增 12 项 Lean 证明。[实测与失败记录](verification/v24/README.md)
+- English · Added C6 RX clock and FE reset controls. Staged S3 replies across endpoint stalls and expanded the decimator to sixteen windows. RF remains unverified.
+- 日本語 · C6 の受信クロックとデジタルリセットを比較し、S3 の USB 送信を再開可能にしました。16 窓で第 64 高調波付近を検証しました。RF 受信は未確認です。
+
 ## 0.0.23 · 2027-01-01
 
 - 中文 · C6 增加有界接收估计器对照与 USB 停读试验。S3 八窗抽取覆盖第 32 倍附近。MCP 和 Skill 区分负结果、合成流量和射频证据。新增 11 条 Lean 证明。[实测](verification/v23/README.md)
