@@ -21,6 +21,7 @@ pub mod relay;
 pub mod ring;
 pub mod scheduler;
 pub mod timer;
+pub mod wifi;
 pub mod window;
 use core::num::NonZeroU32;
 use slos_ipc::{Publisher, Sample};

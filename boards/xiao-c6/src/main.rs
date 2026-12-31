@@ -3,12 +3,22 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_code)]
+#[cfg(feature = "mac-lab")]
+mod mac;
 #[cfg(feature = "usb-lab")]
 mod pause;
+#[cfg(feature = "mac-lab")]
+const TX_BYTES: usize = mac::CAP;
+#[cfg(not(feature = "mac-lab"))]
+const TX_BYTES: usize = 208;
 #[allow(unsafe_code)]
 mod port;
 #[cfg(any(
     all(feature = "usb-lab", any(feature = "dump-lab", feature = "stall-lab")),
+    all(
+        feature = "mac-lab",
+        any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
+    ),
     all(feature = "dump-lab", feature = "stall-lab"),
     all(feature = "cycle-lab", feature = "handoff-lab"),
     all(
@@ -107,6 +117,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "mac-lab") {
+    "mac"
 } else if cfg!(feature = "usb-lab") {
     "usb"
 } else if cfg!(feature = "handoff-lab") {
@@ -145,7 +157,7 @@ fn send(usb: &mut Usb, mut data: &[u8]) -> bool {
 // One bounded response at a time. A stalled USB reader must never keep
 // the foreground loop from draining and auditing the next ADC block.
 struct Tx {
-    bytes: [u8; 208],
+    bytes: [u8; TX_BYTES],
     at: usize,
     len: usize,
 }
@@ -299,11 +311,13 @@ fn main() -> ! {
         c.timer.start(Duration::from_micros(1000)).unwrap();
         c.timer.listen();
     });
+    #[cfg(feature = "mac-lab")]
+    let mut bridge = mac::Bridge::new();
     let mut cmd = [0; 5];
     let mut pos = 0;
     let mut last_byte = 0;
     let mut tx = Tx {
-        bytes: [0; 208],
+        bytes: [0; TX_BYTES],
         at: 0,
         len: 0,
     };
@@ -356,6 +370,10 @@ fn main() -> ! {
             sending = None;
         }
         if tx.busy(&mut usb) {
+            continue;
+        }
+        #[cfg(feature = "mac-lab")]
+        if bridge.poll(now(), &mut usb, &mut tx) {
             continue;
         }
         #[cfg(feature = "dump-lab")]
@@ -440,6 +458,8 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "mac-lab")]
+            b"SLOSM" => bridge.start(now()),
             #[cfg(feature = "usb-lab")]
             b"SLOSQ" if pause.start() => continue,
             #[cfg(feature = "clock-lab")]

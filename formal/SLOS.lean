@@ -1784,4 +1784,39 @@ theorem domain31_extend (x y a b e n : ℤ)
 #print axioms domain31_code_energy
 #print axioms domain31_extend
 
+/- v32. 802.11 non-QoS MPDU buffers and sequence space.
+   These propositions do not model the radio, CRC or a wireless association. -/
+theorem wifi32_raw (n : ℕ) : 24 + n ≤ 1500 ↔ n ≤ 1476 := by omega
+
+theorem wifi32_rx (n : ℕ) (lo : 28 ≤ n) (hi : n ≤ 1504) :
+    24 ≤ n - 4 ∧ n - 4 ≤ 1500 ∧ 24 + (n - 4 - 24) + 4 = n := by omega
+
+theorem wifi32_capacity (n : ℕ) (h : n ≤ 1476) :
+    2 + (24 + n) + 4 ≤ 1506 := by omega
+
+theorem wifi32_sequence (s : ℕ) (h : s < 4096) :
+    (s * 16) / 16 = s ∧ (s * 16) % 16 = 0 ∧ s * 16 < 65536 := by omega
+
+theorem wifi32_advance (s : ℕ) (h : s < 4096) :
+    (s + 1) % 4096 < 4096 ∧ ((s + 1) % 4096 = 0 ↔ s = 4095) := by omega
+
+theorem wifi32_rejected (s : ℕ) (ok : Bool) (h : ok = false) :
+    (if ok then (s + 1) % 4096 else s) = s := by simp [h]
+
+theorem wifi32_receive_limit (used n need : ℕ)
+    (a : used ≤ need) (b : n ≤ need - used) (c : need ≤ 1506) :
+    used + n ≤ need ∧ used + n ≤ 1506 := by omega
+
+theorem wifi32_fixture :
+    8 * (24 + 32 + 59 + 60 + 61 + 124 + 512 + 1500) = 18976 := by decide
+
+#print axioms wifi32_raw
+#print axioms wifi32_rx
+#print axioms wifi32_capacity
+#print axioms wifi32_sequence
+#print axioms wifi32_advance
+#print axioms wifi32_rejected
+#print axioms wifi32_receive_limit
+#print axioms wifi32_fixture
+
 end SLOS

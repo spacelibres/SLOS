@@ -59,6 +59,10 @@ Read `slos_c6_verify({}).handoff_v27` for both [RAM trials](../verification/v27/
 
 Read `slos_c6_verify({}).relay_v28` for both [RAM trials](../verification/v28/README.md). Each trial separates digital outputs from 624 synthetic pairs. The two gap arrays are local one-based [first lost, first resumed] in pressure profiles 79 and 80. The six first-block amplitudes are normalized against a 400-code complex input. Recompute blank and synthetic witnesses directly. For other inputs the tool can only compare HP and LP digests and aggregate counts. The separate D0 audit follows the relay.
 
+### 0.0.32
+
+`slos_c6_verify({}).mac_v32` checks the [C6 USB data frame summary](../verification/v32/README.md) and subsequent D0 timing. It reports host checks on 64 downlink and 64 uplink frames. The embedded log contains counts only. Both `over_air` and `he_verified` remain false.
+
 ### 0.0.31
 
 Read `slos_c6_verify({}).domain_v31` for the two [clock trials and two handoffs](../verification/v31/README.md). Each trial checks 192 ordered records of three rows each and the subsequent ADC audit. Each phase reports mean variance in squared codes for the estimator and a fixed anchor, averaged over 12 completed changing windows. Divide the Q12 error fields by 4,096. The live comparison searches raw banks on the board. This offline tool has only aggregates. The 40 timeout controls in each handoff are separate from the eight clocked triggers.

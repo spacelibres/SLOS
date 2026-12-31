@@ -1,4 +1,6 @@
 //! Host acceptance for the RAM-only XIAO C6 port. Never persist samples.
+#[path = "slos-c6/mac.rs"]
+mod mac;
 use slos_ipc::stream::{BYTES, Block, COUNT, Format};
 use std::{
     io::{self, Read, Write},
@@ -512,6 +514,7 @@ fn main() -> Result<()> {
     let mode = match opt.as_deref() {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
+        Some("--mac") => "mac",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -538,6 +541,11 @@ fn main() -> Result<()> {
     println!("{hello}");
     if mode != "stall" && request(p, b"SLOSF")? != "DENY" {
         return Err("early tail".into());
+    }
+    if mode == "mac" {
+        mac::run(p)?;
+    } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
+        return Err("unexpected MAC command".into());
     }
     if mode == "usb" {
         pause_trial(p)?;

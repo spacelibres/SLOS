@@ -64,6 +64,12 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let mac = &rx["mac_v32"];
+    assert_eq!(mac["link"], "usb");
+    assert_eq!(mac["reported_rx"], 64);
+    assert_eq!(mac["reported_tx"], 64);
+    assert_eq!(mac["rf_verified"], false);
+    assert_eq!(mac["he_verified"], false);
     let domain = &rx["domain_v31"];
     assert_eq!(domain["sample_identity_verified"], false);
     assert_eq!(domain["rf_verified"], false);

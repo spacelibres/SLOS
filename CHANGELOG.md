@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.32 · 2027-01-01
+
+- 中文 · 先实现 802.11 基础数据帧的纯 Rust 接收与发送接口。C6 通过 USB 完成双向逐字节核验，拒绝损坏、越界及不支持的帧。无线物理层和 802.11ax 连接仍未实现。[验证记录](verification/v32/README.md)
+- English · Add a bounded non-QoS station data path and a C6 USB fixture. Validate direction, addresses, FCS, retry handling and sequence wrap. The fixture does not activate the radio.
+- 日本語 · 純 Rust の非 QoS データフレーム処理を追加。C6 とホスト間で USB 経由の送受信、破損フレームの拒否、シーケンス番号の周回を確認しました。無線 PHY は未実装です。
+
 ## 0.0.31 · 2027-01-01
 
 - 中文 · C6 新增 FE 时钟四组合对照、双长度累加器与同次写入窗口的整数比较。交接实验期间观察到完成标志。增加 17 项 Lean 证明，更新只读 MCP 和 Skill。[实测与限制](verification/v31/README.md)

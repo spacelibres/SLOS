@@ -29,7 +29,8 @@ pub struct Block {
     pub words: [u32; COUNT],
 }
 
-pub(crate) fn crc32(bytes: &[u8]) -> u32 {
+/// Reflected IEEE CRC-32 with initial and final all-ones XOR.
+pub fn crc32(bytes: &[u8]) -> u32 {
     let mut v = u32::MAX;
     for b in bytes {
         v ^= u32::from(*b);

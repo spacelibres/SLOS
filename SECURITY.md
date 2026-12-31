@@ -124,3 +124,7 @@ The estimator experiment applies one fixed RX latch pulse on profiles that alrea
 Use domain-lab only on an isolated XIAO C6 with both antenna control pins free and no sensitive inputs. The external port is selected during two phases. Do not drive it with an unknown source. The added bit gates an FE clock. No vendor PHY routine, transmit command, RF calibration sequence or frequency selection is included. No RF emissions measurement was made.
 
 Reports expose aggregates, including signed sums and energies. Keep USB trusted. Raw banks are cleared on the normal return path. A reset or panic is outside the restoration guarantee. The rolling search runs only after hardware releases the bank. A publicly consistent report cannot authenticate the device, establish sample identity or authorize a radio operation.
+
+### 0.0.32
+
+Only the dedicated mac-lab image accepts SLOSM on trusted USB. Use synthetic payloads and one outstanding request. A framing error ends the request, callers must stop writing and resynchronize before trying again. The station filters data frames and detects CRC errors. CRC provides no authentication. The single previous sequence check only suppresses an immediate retry. No protected data, association, key handling, RF configuration or over-the-air transmission is provided.
