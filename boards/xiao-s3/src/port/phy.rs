@@ -152,7 +152,9 @@ pub(crate) struct Report {
     #[cfg(feature = "dump-lab")]
     pub(crate) dump: [[u32; 11]; super::dump::ROWS],
 }
-pub(crate) fn run(#[cfg(feature = "ring-lab")] progress: &mut dyn FnMut()) -> Report {
+pub(crate) fn run(
+    #[cfg(feature = "ring-lab")] progress: &mut dyn FnMut(crate::port::Progress),
+) -> Report {
     super::require(Resource::PhyBootstrap);
     // SAFETY: CPU0 only, before CPU1 jobs, no concurrent modem or calibration user.
     // TIMG0 watchdog remains armed and uses disjoint registers.

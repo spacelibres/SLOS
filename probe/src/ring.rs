@@ -3,7 +3,7 @@ use super::{Read, Result, Write, ask, fields};
 pub(super) const KEYS: [&str; 8] = [
     "RGPATH", "RGTIME", "RGFIRST", "RGSECOND", "RGRUN", "RGTHIRD", "RGFOURTH", "RGREPEAT",
 ];
-mod endurance;
+pub(crate) mod endurance;
 mod reuse;
 pub(super) const LONG: [&str; 14] = [
     "RGLONG",

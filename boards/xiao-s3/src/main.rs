@@ -4,6 +4,8 @@
 #![deny(unsafe_code)]
 #[cfg(feature = "timer-lab")]
 mod alarms;
+#[cfg(feature = "delivery-lab")]
+mod delivery;
 #[cfg(feature = "iq-lab")]
 mod iq_lab;
 mod jobs;
@@ -29,7 +31,9 @@ const _: () = assert!(
 );
 #[cfg(all(feature = "ring-lab", feature = "rx-lab"))]
 compile_error!("select one lab mode");
-const MODE: &str = if cfg!(feature = "ring-lab") {
+const MODE: &str = if cfg!(feature = "delivery-lab") {
+    "delivery"
+} else if cfg!(feature = "ring-lab") {
     "ring"
 } else if cfg!(feature = "rx-lab") {
     "rx"
@@ -163,13 +167,24 @@ fn main() -> ! {
         port::dump::worker();
         jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
     });
+    #[cfg(feature = "delivery-lab")]
+    let mut delivery = delivery::Session::default();
     #[cfg(feature = "phy-lab")]
     let phy = port::phy::run(
         #[cfg(feature = "ring-lab")]
-        &mut || {
-            port::require(Resource::Watchdog);
-            if FAULT.code() == 0 {
-                wdt.feed()
+        &mut |event| match event {
+            port::Progress::Feed => {
+                port::require(Resource::Watchdog);
+                if FAULT.code() == 0 {
+                    wdt.feed()
+                }
+            }
+            #[cfg(feature = "delivery-lab")]
+            other => {
+                port::require(Resource::Console);
+                if FAULT.code() == 0 {
+                    delivery.event(&mut usb, other)
+                }
             }
         },
     );
@@ -274,6 +289,16 @@ fn main() -> ! {
                     usb,
                     "PHY {code} {rollback} {initial} {clocks} {active} {restored} {low} {mid} {high} {hz}"
                 )
+            }
+            #[cfg(feature = "delivery-lab")]
+            Reply::Dump(i)
+                if i >= 5
+                    && !matches!(
+                        slos_gp::RING_KEYS[i - 5],
+                        "RGPATH" | "RGLONG" | "RGLONGTIME" | "RGLONGEDGE" | "RGCOUNTS" | "RGSTAMPS"
+                    ) =>
+            {
+                writeln!(usb, "ERR DENIED")
             }
             #[cfg(feature = "dump-lab")]
             Reply::Dump(index) => {

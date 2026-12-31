@@ -2,6 +2,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod delivery;
 pub mod iq;
 pub mod stream;
 

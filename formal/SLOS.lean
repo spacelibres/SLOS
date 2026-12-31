@@ -867,4 +867,55 @@ theorem interval_difference (n p t u : ℕ)
 #print axioms peak_step
 #print axioms interval_difference
 
+-- 0.0.17. Selection of the first eight samples in odd segments
+-- 1025..4095 and conservation for a bounded drop-new FIFO.
+theorem delivery_selection (segment : ℕ) (lo : 1025 ≤ segment)
+    (hi : segment < 4096) (odd : segment % 2 = 1) :
+    let seq := (segment-1023)/2
+    1 ≤ seq ∧ seq ≤ 1536 ∧ 1023 + 2*seq = segment := by
+  dsimp
+  omega
+
+theorem delivery_inverse (seq : ℕ) (bounds : 1 ≤ seq ∧ seq ≤ 1536) :
+    let seg := 1023 + 2*seq
+    1025 ≤ seg ∧ seg < 4096 ∧ seg%2 = 1 ∧ (seg-1023)/2 = seq := by
+  dsimp
+  omega
+
+theorem delivery_slice (start offset count : ℕ) (h : start < 16384)
+    (present : 9600 ≤ count) (k : offset < 8) :
+    offset < count ∧ (start+offset)%16384 < 16384 ∧ start+offset < 32768 := by omega
+
+theorem delivery_push (selected sent dropped len : ℕ)
+    (inv : selected = sent + dropped + len) (bound : len < 8) :
+    selected + 1 = sent + dropped + (len+1) ∧ len+1 ≤ 8 := by omega
+
+theorem delivery_full (selected sent dropped : ℕ)
+    (inv : selected = sent + dropped + 8) :
+    selected+1 = sent + (dropped+1) + 8 := by omega
+
+theorem delivery_pop (selected sent dropped len : ℕ)
+    (inv : selected = sent + dropped + len) (nonempty : 0 < len) :
+    selected = sent+1 + dropped + (len-1) := by omega
+
+theorem delivery_gap (prev seq received dropped : ℕ)
+    (order : prev < seq) (inv : prev = received + dropped) :
+    seq - (received+1) = dropped + (seq-prev-1) := by omega
+
+theorem delivery_credit (credit : ℕ) (grant : credit ≤ 16) :
+    credit+16 ≤ 32 ∧ 16 ≤ credit+16 := by omega
+
+theorem delivery_drain (sent dropped : ℕ) (inv : 1536 = sent + dropped) :
+    12288 = sent*8 + dropped*8 := by omega
+
+#print axioms delivery_selection
+#print axioms delivery_inverse
+#print axioms delivery_slice
+#print axioms delivery_push
+#print axioms delivery_full
+#print axioms delivery_pop
+#print axioms delivery_gap
+#print axioms delivery_credit
+#print axioms delivery_drain
+
 end SLOS

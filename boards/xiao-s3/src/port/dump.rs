@@ -34,7 +34,7 @@ unsafe extern "C" {
 
 pub(super) fn observe(
     full: bool,
-    #[cfg(feature = "ring-lab")] progress: &mut dyn FnMut(),
+    #[cfg(feature = "ring-lab")] progress: &mut dyn FnMut(crate::port::Progress),
 ) -> [[u32; 11]; ROWS] {
     super::require(Resource::PhyBootstrap);
     // SAFETY: dedicated startup. Only the Wi-Fi register clock and two analog

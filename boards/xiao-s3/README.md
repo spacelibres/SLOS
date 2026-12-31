@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.17 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -145,3 +145,36 @@ RGBENCH reports a 4,096-word timing sample. RGFAST and RGSEGA through RGSEGP cov
 Use the RAM-only ring-lab procedure above. Allow about four seconds for the fixed startup suite before connecting the matching probe with `--ring`. No USB command can initiate a run. Check ENDURANCE separately from the 16-segment REUSE control and the two RING controls. The long trial uses one RUN for 4,096 segments. A 64-segment near-deadline test follows. A delayed reader on segment 33 must block reuse, after which a distinct 128-segment recovery trial must pass.
 
 Run `cargo test --locked --release -p slos-probe --bin slos-probe reproduce_endurance -- --nocapture` for offline accounting. See the [field definitions, timing evidence and limitations](../../verification/v16/README.md).
+
+### Opt-in digital windows in 0.0.17
+
+Use only an isolated native USB connection with authorized inputs. This image can put raw IQ on the wire. The standard image cannot. Build the probe before loading the board. Set the verified port, then run the load and probe commands together. Example from the repository root with the default Cargo output paths in PowerShell 7:
+
+```powershell
+$port = 'COM5'
+cargo build --release --locked -p slos-probe
+if ($LASTEXITCODE) { throw 'probe build' }
+Push-Location boards/xiao-s3
+try {
+    cargo +esp build --release --locked --features delivery-lab
+    if ($LASTEXITCODE) { throw 'board build' }
+    espflash flash --ram --no-stub --port $port --chip esp32s3 target/xtensa-esp32s3-none-elf/release/slos-xiao-s3
+    if ($LASTEXITCODE) { throw 'RAM load' }
+    Start-Sleep -Milliseconds 120
+    ../../target/release/slos-probe.exe $port --delivery
+    if ($LASTEXITCODE) { throw 'delivery check' }
+} finally { Pop-Location }
+```
+
+Repeat from a fresh RAM load for each option. Use `--delivery` for normal receipt, `--pressure` to withhold replenishment for 65 ms after 256 frames, or `--closed` to check silence for 3.2 s after HELLO. Connect early. The first 1,024 segments last about 655 ms. The ordinary console cannot reopen a subscription.
+
+The startup parser accepts uppercase ASCII with LF only. HELLO returns the regular version line with mode=delivery. Send IQOPEN before segment 1,024 for 32 credits. Each IQMORE grants 16 only when the remaining allowance is at most 16. Data frames consume one credit each. The end record does not consume a credit. Invalid input stops delivery. USB commands do not start or reconfigure acquisition.
+
+Each binary record contains 15 little-endian u32 words, including a final [CRC32](../../ipc/src/stream.rs) over the first 56 bytes.
+
+| Magic | Words 1–13 in order |
+| --- | --- |
+| IQD1 | Candidate sequence, segment number, cumulative first pair index, segment end in µs, cumulative dropped frames at enqueue, eight sample words |
+| IQE1 | Processed pairs, elapsed µs, selected frames, dropped frames, queued frames, peak occupancy, first and last dropped sequences, first accepted sequence after last loss, submitted frames, segment callbacks with backlog and zero credit, queue capacity, pairs per frame |
+
+Sequences, segment numbers and pair indices start at one. I occupies bits 0–9 and Q bits 10–19, both signed. Bits 20–31 are zero. Only the first eight pairs of odd segments 1,025 through 4,095 are selected. Never concatenate these windows into a uniformly sampled waveform. The probe checks the end record against its own counters and the cached long run. The [measurement report](../../verification/v17/README.md) contains no sample payloads.

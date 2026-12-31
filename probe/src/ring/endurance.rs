@@ -114,13 +114,35 @@ fn verify(rows: &Records) -> Result<()> {
     check_trial(&rows[3..6], 10001, 64, 175, 0)?;
     check_trial(&rows[6..9], 20001, 34, 245, 0)?;
     check_trial(&rows[9..12], 30001, 128, 0, 0)?;
+    if rows[4][0] >= rows[1][0] {
+        return Err("delay contrast".into());
+    }
+    checkpoints(rows)
+}
+pub(crate) fn delivery(link: &mut (impl Read + Write), received: Option<[u32; 2]>) -> Result<()> {
+    if fields::<11>(link, "RGPATH")? != [2, 0, 1, 1, 16384, 10240, 16, 7, 1, 1, 1] {
+        return Err("delivery path failed".into());
+    }
+    let mut rows = Records::default();
+    for i in [0, 1, 2, 12, 13] {
+        rows[i] = fields(link, LONG[i])?;
+        if fields::<11>(link, LONG[i])? != rows[i] {
+            return Err("unstable delivery report".into());
+        }
+    }
+    if received.is_some_and(|v| v != rows[0][2..4]) {
+        return Err("delivery run mismatch".into());
+    }
+    check_trial(&rows[..3], 1001, 4096, 0, 7)?;
+    checkpoints(&rows)
+}
+fn checkpoints(rows: &Records) -> Result<()> {
     let totals = rows[12];
     let times = rows[13];
     if totals[8..] != [512, 4096, 16384]
         || times[8..] != [512, 4096, 7]
         || totals[7] != rows[0][2]
         || times[7] != rows[0][3]
-        || rows[4][0] >= rows[1][0]
     {
         return Err("inconsistent checkpoints or delay contrast".into());
     }

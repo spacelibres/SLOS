@@ -79,7 +79,7 @@ fn edge(ptr: *mut u32, hint: u32, start: bool) -> Option<u32> {
     None
 }
 
-fn inspect(n: usize, hints: u32) -> Option<[u32; 4]> {
+fn inspect(n: usize, hints: u32, _id: u32) -> Option<[u32; 4]> {
     let ptr = bank(n);
     let first = edge(ptr, hints & MASK, true)?;
     let end = edge(ptr, (hints >> 16) & MASK, false)?;
@@ -90,13 +90,15 @@ fn inspect(n: usize, hints: u32) -> Option<[u32; 4]> {
     // SAFETY: ordinary aligned SRAM initialized before RUN and detached
     // before READY. CPU1 holds exclusive access until DONE_CPU.
     let words = unsafe { core::slice::from_raw_parts_mut(ptr, SIZE) };
+    #[cfg(feature = "delivery-lab")]
+    crate::delivery::select(n, _id, words, first as usize);
     let activity = slos_rt::ring::consume_arc(words, first, end, MARK)?;
     Some([first, end, count, activity])
 }
 
 pub(super) fn consume(n: usize) -> Row {
     let id = SEQUENCE[n].load(Relaxed);
-    if id == 0 {
+    if id == 0 && !cfg!(feature = "delivery-lab") {
         if n == 1 && COST[0].load(Relaxed) == 0 {
             profile()
         }
@@ -109,7 +111,7 @@ pub(super) fn consume(n: usize) -> Row {
         20033 => delay(MISS_US),
         _ => {}
     }
-    let [a, b, count, flags] = inspect(n, HINT[n].load(Relaxed)).unwrap_or_default();
+    let [a, b, count, flags] = inspect(n, HINT[n].load(Relaxed), id).unwrap_or_default();
     fence(SeqCst);
     [
         id,
@@ -165,10 +167,23 @@ impl Plan {
     }
 }
 
-pub(super) fn test(s: &Saved, rows: &mut [Row], progress: &mut dyn FnMut()) -> bool {
+pub(super) fn test(
+    s: &Saved,
+    rows: &mut [Row],
+    progress: &mut dyn FnMut(crate::port::Progress),
+) -> bool {
     rows[0] = core::array::from_fn(|i| COST[i].load(Relaxed));
     let (short, extra) = rows.split_at_mut(21);
     let (reports, points) = extra.split_at_mut(12);
+    if cfg!(feature = "delivery-lab") {
+        return run(
+            s,
+            &mut reports[..3],
+            Plan::new(LONG_BASE, 4096, 0, 0),
+            points,
+            progress,
+        );
+    }
     if !run(
         s,
         &mut short[1..18],
@@ -197,12 +212,32 @@ pub(super) fn test(s: &Saved, rows: &mut [Row], progress: &mut dyn FnMut()) -> b
     true
 }
 
+// The penultimate segment is collected at stop, outside the switch loop.
+fn completed(
+    audit: &mut Audit,
+    pending: Row,
+    base: u32,
+    threshold: u32,
+    _progress: &mut dyn FnMut(crate::port::Progress),
+) {
+    audit.record(pending, base, Some(threshold));
+    #[cfg(feature = "delivery-lab")]
+    if base == LONG_BASE && audit.summary().first.is_none() {
+        _progress(crate::port::Progress::Segment {
+            seq: audit.summary().segments,
+            total: audit.summary().total,
+            count: pending[4],
+            cut: pending[9],
+        });
+    }
+}
+
 fn run(
     s: &Saved,
     rows: &mut [Row],
     plan: Plan,
     points: &mut [Row],
-    progress: &mut dyn FnMut(),
+    progress: &mut dyn FnMut(crate::port::Progress),
 ) -> bool {
     super::super::super::super::require(Resource::PhyBootstrap);
     let Plan {
@@ -322,12 +357,12 @@ fn run(
                     if short {
                         rows[steps as usize] = pending
                     }
-                    audit.record(pending, base, Some(threshold));
+                    completed(&mut audit, pending, base, threshold, progress);
                     if base == LONG_BASE && audit.checkpoint() {
                         let slot = (steps / 512 - 1) as usize;
                         points[0][slot] = audit.summary().total;
                         points[1][slot] = pending[9];
-                        progress();
+                        progress(crate::port::Progress::Feed);
                         feeds += 1;
                     }
                 }
@@ -364,7 +399,7 @@ fn run(
         if short {
             rows[steps as usize] = pending
         }
-        audit.record(pending, base, Some(threshold));
+        completed(&mut audit, pending, base, threshold, progress);
     }
     let mut final_row = [0; 11];
     final_row[9] = elapsed;
@@ -443,6 +478,14 @@ fn run(
             points[0][8..].copy_from_slice(&[512, limit, WORDS]);
             points[1][8..].copy_from_slice(&[512, limit, feeds]);
         }
+    }
+    #[cfg(feature = "delivery-lab")]
+    if base == LONG_BASE {
+        progress(crate::port::Progress::End {
+            total: audit.total,
+            elapsed,
+            valid: clean && audit.segments == limit && audit.first.is_none(),
+        });
     }
     let expected = if expected_busy == 0 {
         steps + 1 == limit && !denied && audit.first.is_none()

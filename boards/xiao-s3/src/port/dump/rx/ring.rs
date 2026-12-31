@@ -273,7 +273,12 @@ fn cycle(s: &Saved, out: &mut [Row]) -> bool {
         && active(s)
 }
 
-fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize, progress: &mut dyn FnMut()) -> bool {
+fn experiment(
+    s: &Saved,
+    rows: &mut Rows,
+    writes: &mut usize,
+    progress: &mut dyn FnMut(crate::port::Progress),
+) -> bool {
     if !prepare(s, &mut [0; 11]) || !s.clock(RX | FRONT) {
         return false;
     }
@@ -287,6 +292,9 @@ fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize, progress: &mut dyn
         return false;
     }
     delay(3000);
+    if cfg!(feature = "delivery-lab") {
+        return reuse::test(s, &mut rows[8..], progress);
+    }
     let mut last = 0;
     let mut first = 0;
     for n in 0..4 {
@@ -324,7 +332,7 @@ fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize, progress: &mut dyn
         && cycle(s, &mut rows[5..8])
         && reuse::test(s, &mut rows[8..], progress)
 }
-pub(in crate::port::dump) fn run(progress: &mut dyn FnMut()) -> Rows {
+pub(in crate::port::dump) fn run(progress: &mut dyn FnMut(crate::port::Progress)) -> Rows {
     let mut rows = [[0; 11]; slos_gp::RING_KEYS.len()];
     wait(&LIVE, 1);
     let Some(s) = Saved::capture() else {
@@ -334,10 +342,10 @@ pub(in crate::port::dump) fn run(progress: &mut dyn FnMut()) -> Rows {
     let ok = experiment(&s, &mut rows, &mut writes, progress);
     restore(&s, writes);
     rows[0] = [
-        1,
+        if cfg!(feature = "delivery-lab") { 2 } else { 1 },
         0,
         1,
-        2,
+        if cfg!(feature = "delivery-lab") { 1 } else { 2 },
         WORDS,
         10240,
         16,

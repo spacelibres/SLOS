@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.17 · 2027-01-01
+
+- 中文 · 新增显式订阅的数字 IQ 窗口、8 帧有界队列和 Rust 主机接收器。实测暂停补充额度、满队列丢新帧与恢复。增加 9 条形式证明。默认镜像无 IQ 输出。[验证记录](verification/v17/README.md)只确认片内数据交付。
+- English · Added opt-in digital IQ windows, an eight-frame queue and a Rust host receiver. Tested credit starvation, drop-new overflow and recovery. Added nine proofs. The default image exports no IQ. RF input remains unverified.
+- 日本語 · 明示的な購読によるデジタル IQ 出力、8 フレームのキュー、Rust 受信ツールを追加しました。送信枠の補充停止、満杯時の新規フレーム破棄、復帰を実機で確認し、証明を 9 件追加しました。通常版は IQ を出力しません。RF 入力は未確認です。
+
 ## 0.0.16 · 2027-01-01
 
 - 中文 · 双缓冲长测扩展至单次 4,096 段，新增固定空间统计、进度检查点及首次异常定位。第 33 段故意超时，拒绝覆盖后独立复测 128 段。新增 8 条形式证明。[实机记录](verification/v16/README.md)仅确认片内数字处理。

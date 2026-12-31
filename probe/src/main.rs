@@ -1,5 +1,6 @@
 //! Opt-in acceptance test for a connected SLOS board. No boot/reset commands.
 #![forbid(unsafe_code)]
+mod delivery;
 mod ring;
 mod rx;
 use std::{
@@ -332,6 +333,7 @@ fn main() -> Result<()> {
         Some("--dump") => "dump",
         Some("--rx") => "rx",
         Some("--ring") => "ring",
+        Some("--delivery" | "--pressure" | "--closed") => "delivery",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -344,7 +346,27 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
-    if matches!(experiment, "phy" | "dump" | "rx" | "ring") {
+    if mode.as_deref() == Some("--closed") {
+        sleep(Duration::from_millis(3200));
+        if link.bytes_to_read()? != 0 || ask(&mut link, b"HELLO")? != id {
+            return Err("unsolicited bytes or changed boot".into());
+        }
+        println!("CLOSED subscribed=0 unsolicited_bytes=0");
+    }
+    let delivered = if experiment == "delivery" && mode.as_deref() != Some("--closed") {
+        let counts = delivery::receive(&mut link, mode.as_deref() == Some("--pressure"))?;
+        sleep(Duration::from_millis(100));
+        if ask(&mut link, b"HELLO")? != id {
+            return Err("post-delivery boot mismatch".into());
+        }
+        Some(counts)
+    } else {
+        None
+    };
+    if matches!(experiment, "normal" | "ring" | "delivery") {
+        delivery::closed(&mut link)?;
+    }
+    if matches!(experiment, "phy" | "dump" | "rx" | "ring" | "delivery") {
         let data = fields::<10>(&mut link, "PHY")?;
         let [
             code,
@@ -383,7 +405,7 @@ fn main() -> Result<()> {
         .into_iter()
         .enumerate()
     {
-        if matches!(experiment, "dump" | "rx" | "ring") {
+        if matches!(experiment, "dump" | "rx" | "ring" | "delivery") {
             let d = fields::<11>(&mut link, key)?;
             let [
                 state,
@@ -421,13 +443,15 @@ fn main() -> Result<()> {
             return Err("unexpected dump interface".into());
         }
     }
-    if matches!(experiment, "dump" | "rx" | "ring") {
+    if matches!(experiment, "dump" | "rx" | "ring" | "delivery") {
         if !valid || durations[2] <= durations[3] || durations[3] <= durations[4] {
             return Err("dump transaction failed".into());
         }
         println!("Digital windows=5 changing_unclipped_iq={active} rf=0");
     }
-    if experiment == "ring" {
+    if experiment == "delivery" {
+        ring::endurance::delivery(&mut link, delivered)?;
+    } else if experiment == "ring" {
         ring::check(&mut link)?;
     } else if matches!(experiment, "normal" | "phy" | "dump" | "rx") {
         for key in ring::KEYS.into_iter().chain(ring::EXTRA).chain(ring::LONG) {
@@ -438,7 +462,7 @@ fn main() -> Result<()> {
     }
     if experiment == "rx" {
         rx::check(&mut link)?;
-    } else if matches!(experiment, "normal" | "phy" | "dump" | "ring") {
+    } else if matches!(experiment, "normal" | "phy" | "dump" | "ring" | "delivery") {
         for key in rx::KEYS
             .into_iter()
             .chain(rx::dc::KEYS)
@@ -499,7 +523,7 @@ fn main() -> Result<()> {
         None
         | Some(
             "--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy"
-            | "--dump" | "--rx" | "--ring",
+            | "--dump" | "--rx" | "--ring" | "--delivery" | "--pressure" | "--closed",
         ) => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),

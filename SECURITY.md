@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.16 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.17 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -28,7 +28,7 @@ SLOS 0.0.16 is a lab prototype. Run only trusted firmware on an isolated develop
 
 The `phy-lab` build and its `dump-lab` extension power and reset the modem wrapper on a dedicated board. Its initial state must indicate isolation and power-down. A reset destroys internal modem state. Only the trusted CPU 0 startup path can run the trial. The console reports cached results and accepts no addresses, calibration data, tuning or replay in this build. Failed restoration stops watchdog feeding. Serial reports are unauthenticated. The counter is independent of the RF path and cannot establish RF readiness.
 
-The S3 dump interface is empirical. Its register behavior and SRAM mapping may differ across chips or revisions. The lab uses a dedicated linker layout, with CPU 0 controlling the engine before regular CPU 1 jobs and DMA start. Only ring-lab starts a trusted consumer early on CPU 1. Snapshot size, source, rates and destinations are fixed at build time. Neither raw memory nor a trigger is exposed to the console. A 16-word guard detects local overruns. It cannot contain arbitrary hardware writes. Failed restoration or guard checks stop the board through the existing fault path. A clean halt or watchdog reset cannot guarantee erasure on every failure.
+The S3 dump interface is empirical. Its register behavior and SRAM mapping may differ across chips or revisions. The lab uses a dedicated linker layout, with CPU 0 controlling the engine before regular CPU 1 jobs and DMA start. Only ring-lab and its delivery-lab variant start a trusted consumer early on CPU 1. Snapshot size, source, rates and destinations are fixed at build time. Neither raw memory nor a trigger is exposed to the console. A 16-word guard detects local overruns. It cannot contain arbitrary hardware writes. Failed restoration or guard checks stop the board through the existing fault path. A clean halt or watchdog reset cannot guarantee erasure on every failure.
 
 ## Change review
 
@@ -38,9 +38,9 @@ Review each new command, endpoint, interrupt and DMA buffer for ownership, bound
 
 ## S3 RX experiment
 
-Only `rx-lab` and `ring-lab` issue fixed receive-side PBUS commands. Their empirical register assumptions are specific to the tested S3. Never run it alongside a modem stack. Keep the board isolated. Firmware checks selected TX controls and never requests transmission. These checks cannot establish RF silence or analog restoration. If interrupted, retained analog control bits may block a later trial. Disconnect power and recheck the intended board before retrying. No console override is available.
+Only `rx-lab`, `ring-lab` and the `delivery-lab` variant issue fixed receive-side PBUS commands. Their empirical register assumptions are specific to the tested S3. Never run it alongside a modem stack. Keep the board isolated. Firmware checks selected TX controls and never requests transmission. These checks cannot establish RF silence or analog restoration. If interrupted, retained analog control bits may block a later trial. Disconnect power and recheck the intended board before retrying. No console override is available.
 
-Cached counters, extrema and moments can reveal information about local activity. Use only in a controlled environment. The API exposes neither raw windows nor a reconfiguration path.
+Cached counters, extrema and moments can reveal information about local activity. Use only in a controlled environment. The cached statistics API exposes neither raw windows nor a reconfiguration path. The dedicated live delivery exception is described below.
 
 In 0.0.12 the RX startup path also probes four bounded offset controls. Only the predetermined sweep and two corrections inside the tested range are permitted. A second modem power/reset trial checks digital baseline recovery. No received message controls the sweep, resets the modem or persists calibration values. Offset observations are unauthenticated and cannot qualify a station as RF ready.
 
@@ -48,6 +48,14 @@ The 0.0.13 experiment permits two fixed receive gain words in addition to the bo
 
 The ring-lab image reserves two fixed 64 KiB banks during trusted startup. Only CPU 0 selects a hardware bank. CPU 1 consumes only a detached bank. The controls clear each bank before reporting. The bounded reuse trials overwrite consumed words with the sentinel and CPU 0 checks and clears both banks after draining. A failed scan may leave partially changed data and must prevent reuse. The 4,096-word profiling copy uses the idle snapshot window and is cleared and checked separately. A busy bank cannot be reserved again. The intentional delay is fixed in firmware. Neither timing nor the number of segments can be set by USB. No console request can start a trial, choose an address or read bank contents. CPU synchronization does not prove device quiescence. The readback and 3 µs settling interval are experimental. A fatal reset can interrupt clearing, so do not assume erasure on faults or use sensitive inputs.
 
-During ring-lab startup only, the CPU 0 supervisor may service the existing one-second watchdog at up to seven progress checkpoints in a single 4,096-segment trial. A checkpoint requires a validated multiple of 512 segments with corresponding handoffs and no recorded failure. The supervisor checks its authority and the system fault latch before feeding. The steady-state task watchdog policy is unchanged. USB can neither enable these checkpoints nor set the injected delay.
+During ring-lab or delivery-lab startup only, the CPU 0 supervisor may service the existing one-second watchdog at up to seven progress checkpoints in a single 4,096-segment trial. A checkpoint requires a validated multiple of 512 segments with corresponding handoffs and no recorded failure. The supervisor checks its authority and the system fault latch before feeding. The steady-state task watchdog policy is unchanged. USB can neither enable these checkpoints nor set the injected delay.
 
 The experiment's first-failure record is local to one run. An expected busy-reader refusal must stop acquisition and pass cleanup before a fresh recovery run is allowed. It never clears a fatal system latch. Incomplete runs, a corrupted report or a mismatch in the delayed segment cannot qualify as a successful experiment. Aggregate timing and index checks do not authenticate physical data.
+
+## Live digital samples on USB
+
+Only the dedicated delivery-lab RAM image can send raw IQ windows. Anyone with access to that USB port during startup can subscribe. Use an isolated, trusted host and authorized inputs. The HELLO exchange checks compatibility only. Credits limit traffic and CRC detects errors. Neither authenticates a peer. Do not forward this port or collect USB traces containing samples.
+
+The trial starts independently of USB. A single early IQOPEN enables a fixed selection. IQMORE can replenish a bounded allowance. Invalid commands during the trial stop further sample transmission for that boot. An already submitted packet may still arrive. There is no remote address, tuning, restart or arbitrary read operation. After the trial, the ordinary console rejects both commands. The default image and ring-lab do not compile the delivery session.
+
+The probe only logs counters. Raw values may remain in CPU registers, stacks, USB buffers or host memory. Clearing the staging slots and queue on normal completion does not guarantee erasure, especially on faults. Missing or invalid end records invalidate the entire trial.

@@ -39,3 +39,21 @@ pub(crate) fn require_adc() {
         stop(Fatal::Authority)
     }
 }
+
+#[cfg(feature = "ring-lab")]
+pub(crate) enum Progress {
+    Feed,
+    #[cfg(feature = "delivery-lab")]
+    Segment {
+        seq: u32,
+        total: u32,
+        count: u32,
+        cut: u32,
+    },
+    #[cfg(feature = "delivery-lab")]
+    End {
+        total: u32,
+        elapsed: u32,
+        valid: bool,
+    },
+}
