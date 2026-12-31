@@ -1,0 +1,1 @@
+PASS 256 frames, 131072 pairs, CPU1 peak_us=852, corrupt frame rejected, replay closed, FAULT 0

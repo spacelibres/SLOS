@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.17 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.18 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -178,3 +178,11 @@ Each binary record contains 15 little-endian u32 words, including a final [CRC32
 | IQE1 | Processed pairs, elapsed µs, selected frames, dropped frames, queued frames, peak occupancy, first and last dropped sequences, first accepted sequence after last loss, submitted frames, segment callbacks with backlog and zero credit, queue capacity, pairs per frame |
 
 Sequences, segment numbers and pair indices start at one. I occupies bits 0–9 and Q bits 10–19, both signed. Bits 20–31 are zero. Only the first eight pairs of odd segments 1,025 through 4,095 are selected. Never concatenate these windows into a uniformly sampled waveform. The probe checks the end record against its own counters and the cached long run. The [measurement report](../../verification/v17/README.md) contains no sample payloads.
+
+### Fixed-stride filtered IQ in 0.0.18
+
+Use the same isolated RAM-only procedure as delivery-lab, replacing the Cargo feature with `rate-lab` and the probe flag with `--rate`, `--rate-pressure` or `--rate-closed`. Keep the same early handshake. HELLO reports mode=rate. The normal and original ring images provide no subscription.
+
+Each IQR1 packet carries eight filtered pairs. The first pair's index is the **one-based end** of its input support. Frame n begins at `10993664 + (n − 1) × 32768`. Each later pair advances by 4,096 positions. The segment number and cut time identify the segment completing that frame. I and Q are the low and high signed 16-bit halves with five fractional bits. IQF1 carries the same terminal counters as IQE1, in filtered frames. The two wire formats reject each other's magic. See [the filter contract](../../ARCHITECTURE.md) and [measured limits](../../verification/v18/README.md).
+
+The probe checks 864 selected frames and reports input pairs, generated filtered pairs inferred from the audited input count, selected pairs, delivered pairs and losses separately. It cannot verify antenna reception or physical sample timing. Stop using observations if the terminal record or the final audit fails.

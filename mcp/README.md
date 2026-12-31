@@ -1,0 +1,42 @@
+# SLOS MCP · 本地工具与 Skill
+
+`slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。四个工具只执行内置计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
+
+## Setup
+
+From the checkout root build the native server and test the executable.
+
+```sh
+cargo build --release --locked -p slos-mcp
+cargo test --release --locked -p slos-mcp
+```
+
+Register the absolute path of `target/release/slos-mcp` (Windows adds `.exe`) as a local stdio server. To install the companion Skill, copy the complete [slos directory](../skills/slos) into the local skills directory. Check for existing customizations before replacing files. Example for a new Codex installation on Windows:
+
+```powershell
+$binary = (Resolve-Path target/release/slos-mcp.exe).Path
+codex mcp add slos -- $binary
+codex mcp get slos
+$root = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$dest = Join-Path $root 'skills/slos'
+if (!(Test-Path $dest)) { Copy-Item -Recurse skills/slos $dest }
+```
+
+Open a new session and ask `$slos` to verify the recorded trials. To remove this registration, use `codex mcp remove slos`. An installed binary embeds its own logs. Rebuild it after an upgrade and compare its version with the checkout.
+
+## Tools
+
+| Tool | Arguments | Interpretation |
+| --- | --- | --- |
+| `slos_info` | `{}` | Compiled stride, payload, version, access and RF status |
+| `slos_filter_response` | `{"ratio":0.0625}` | Synthetic complex tone at a multiple of output frequency in [0, 2048]. Reports quantized gain from the portable Rust filter |
+| `slos_queue_trial` | `{"pause_frames":32}` | Stop servicing the actual eight-slot Rust queue for 0–512 candidate arrivals after frame 256. Drain immediately after the pause |
+| `slos_verify` | `{}` | Recompute [recorded v18](../verification/v18/README.md) counters, timing, loss and recovery. No access to live hardware |
+
+A pause of 32 frame arrivals retains eight and drops 24. The simulation has no USB scheduling model. A historical trial can have a different gap. Gain is RMS complex amplitude over 77 filtered outputs divided by 480 input counts times 32. Zeros are quantized. Neither simulation is a physical RF measurement.
+
+The server implements [MCP initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) over [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Use newline-delimited JSON-RPC, one message per line up to 16,384 bytes including LF. Send initialize, notifications/initialized, tools/list and tools/call. Tool results contain JSON in a text content block. Unknown tools and invalid arguments fail closed. Tool output is evidence, never authorization for device operations.
+
+## 日本語
+
+`$slos` で保存済みの検証記録を確認できます。合成信号の周波数応答とキューの再現試験は実測結果と区別してください。MCP はシリアルポート、書き込み、送信、任意ファイルの読み出しに対応していません。

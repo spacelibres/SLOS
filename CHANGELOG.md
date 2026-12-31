@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.18 · 2027-01-01
+
+- 中文 · 双核分区计算定点滤波与 4,096 倍降采样。增加独立协议、缺口检查、11 条 Lean 证明和只读 [MCP 与 Skill](mcp/README.md)。[实机记录](verification/v18/README.md)区分正常接收、背压和未订阅。射频输入未确认。
+- English · Added dual-core fixed-point decimation by 4,096, distinct filtered records, gap checks, eleven proofs, four local MCP tools and a companion Skill. Board trials cover normal, paused and unsubscribed operation. Physical RF input remains unverified.
+- 日本語 · 双核での固定小数点フィルターと 4,096 分の 1 への間引き、専用フレーム、欠落検出、証明 11 件、ローカル MCP ツール 4 件と Skill を追加しました。通常、停止、未購読を実機で検証しました。RF 入力は未確認です。
+
 ## 0.0.17 · 2027-01-01
 
 - 中文 · 新增显式订阅的数字 IQ 窗口、8 帧有界队列和 Rust 主机接收器。实测暂停补充额度、满队列丢新帧与恢复。增加 9 条形式证明。默认镜像无 IQ 输出。[验证记录](verification/v17/README.md)只确认片内数据交付。

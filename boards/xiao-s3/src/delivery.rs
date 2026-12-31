@@ -4,13 +4,47 @@ use core::sync::atomic::{
     AtomicBool, AtomicU32,
     Ordering::{Acquire, Relaxed, Release},
 };
-use slos_ipc::delivery::{CAPACITY, Frame, PAIRS, Packet, Queue, candidate};
+use slos_ipc::delivery::{CAPACITY, Fifo, Frame, PAIRS, Packet, candidate, endpoint, ready};
+
+const RATE: bool = cfg!(feature = "rate-lab");
+#[cfg(feature = "rate-lab")]
+#[derive(Default)]
+pub(crate) struct Stream {
+    filter: slos_rt::decimate::Filter,
+    frame: [u32; PAIRS],
+}
+#[cfg(feature = "rate-lab")]
+impl Stream {
+    pub(crate) fn consume(
+        &mut self,
+        n: usize,
+        layout: slos_rt::decimate::Layout,
+        parts: [[&mut [u32]; 2]; 3],
+        fetch: impl FnOnce() -> Option<slos_rt::decimate::PartialSums>,
+        mark: u32,
+    ) -> Option<u32> {
+        use slos_ipc::delivery::{START, STRIDE};
+        self.filter.join(layout, parts, mark, fetch, |at, pair| {
+            if at >= START && OPEN.load(Acquire) {
+                let pos = ((at - START) / STRIDE) as usize % PAIRS;
+                self.frame[pos] = pair;
+                if pos == PAIRS - 1 {
+                    for (slot, v) in TAP[n].iter().zip(self.frame) {
+                        slot.store(v, Relaxed);
+                    }
+                    self.frame = [0; PAIRS];
+                }
+            }
+        })
+    }
+}
 
 type Usb<'a> = UsbSerialJtag<'a, Blocking>;
 static OPEN: AtomicBool = AtomicBool::new(false);
 static TAP: [[AtomicU32; PAIRS]; 2] = [const { [const { AtomicU32::new(0) }; PAIRS] }; 2];
 
 /// CPU1 only, protected by the existing READY / DONE_CPU bank handshake.
+#[cfg(not(feature = "rate-lab"))]
 pub(crate) fn select(n: usize, id: u32, words: &[u32], first: usize) {
     if OPEN.load(Acquire) && id >= 1001 && candidate(id - 1000).is_some() {
         for (i, slot) in TAP[n].iter().enumerate() {
@@ -32,7 +66,7 @@ pub(crate) struct Session {
     credit: u32,
     sent: u32,
     blocked: u32,
-    queue: Queue,
+    queue: Fifo<RATE>,
 }
 
 impl Session {
@@ -53,11 +87,19 @@ impl Session {
             self.len = 0;
             match key {
                 b"HELLO" if !self.greeted && segment < 1024 => {
-                    let id = concat!(
-                        "SLOS 2 ",
-                        env!("CARGO_PKG_VERSION"),
-                        " gp=0 period=1000 rf=0 mode=delivery\n"
-                    )
+                    let id = if RATE {
+                        concat!(
+                            "SLOS 2 ",
+                            env!("CARGO_PKG_VERSION"),
+                            " gp=0 period=1000 rf=0 mode=rate\n"
+                        )
+                    } else {
+                        concat!(
+                            "SLOS 2 ",
+                            env!("CARGO_PKG_VERSION"),
+                            " gp=0 period=1000 rf=0 mode=delivery\n"
+                        )
+                    }
                     .as_bytes();
                     if !usb.write_ready() || usb.write(id) != Ok(id.len()) {
                         self.failed = true;
@@ -84,7 +126,7 @@ impl Session {
             return;
         }
         if let Some(f) = self.queue.pop() {
-            let bytes = Packet::Data(f).encode();
+            let bytes = Packet::Data(f).encode_mode(RATE);
             if usb.write(&bytes) != Ok(bytes.len()) {
                 self.failed = true;
                 return;
@@ -110,11 +152,19 @@ impl Session {
                 if !self.enabled || self.failed {
                     return;
                 }
-                if let Some(sequence) = candidate(seq) {
+                if let Some(sequence) = if RATE {
+                    ready(total, count)
+                } else {
+                    candidate(seq)
+                } {
                     let f = Frame {
                         sequence,
                         segment: seq,
-                        first: total - count + 1,
+                        first: if RATE {
+                            endpoint(sequence).unwrap()
+                        } else {
+                            total - count + 1
+                        },
                         cut_us: cut,
                         dropped: 0,
                         words: take(((seq - 1) % 2) as usize),
@@ -162,12 +212,12 @@ impl Session {
                         CAPACITY as u32,
                         PAIRS as u32,
                     ])
-                    .encode();
+                    .encode_mode(RATE);
                     if !self.failed && usb.flush().is_ok() && usb.write(&end) == Ok(end.len()) {
                         let _ = usb.flush();
                     }
                 }
-                self.queue = Queue::default();
+                self.queue = Fifo::default();
                 core::hint::black_box(&self.queue);
                 self.enabled = false;
             }

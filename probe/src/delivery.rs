@@ -1,9 +1,13 @@
 //! One live subscription per RAM boot. Never print or persist sample words.
 use super::{Duration, Instant, Read, Result, Write, ask, sleep};
-use slos_ipc::delivery::{BYTES, CAPACITY, FRAMES, Frame, PAIRS, Packet};
+use slos_ipc::delivery::{
+    BYTES, CAPACITY, FRAMES, Frame, PAIRS, Packet, RATE_FRAMES, STRIDE, WIDTH,
+};
 
 #[derive(Default)]
 struct Consumer {
+    rate: bool,
+    previous_segment: u32,
     frames: u32,
     last_seq: u32,
     previous_cut: u32,
@@ -15,16 +19,27 @@ struct Consumer {
     changes: [u32; 2],
 }
 impl Consumer {
+    fn limit(&self) -> u32 {
+        if self.rate { RATE_FRAMES } else { FRAMES }
+    }
     fn push(&mut self, f: Frame) -> Result<()> {
-        if !f.valid()
+        let valid = if self.rate {
+            f.rate_valid() && f.segment > self.previous_segment && {
+                let end = f.first + WIDTH - STRIDE;
+                (end - 128..=end + 11128).contains(&(16 * f.cut_us))
+            }
+        } else {
+            f.valid() && (16 * f.cut_us).abs_diff(f.first + 10240) <= 256
+        };
+        if !valid
             || f.sequence <= self.last_seq
             || f.dropped != f.sequence - self.frames - 1
             || f.first <= self.previous_first
-            || (self.frames != 0
+            || (!self.rate
+                && self.frames != 0
                 && !((f.sequence - self.last_seq) * 19200..=(f.sequence - self.last_seq) * 22000)
                     .contains(&(f.first - self.previous_first)))
             || f.cut_us <= self.previous_cut
-            || (16 * f.cut_us).abs_diff(f.first + 10240) > 256
         {
             return Err("invalid IQ sequence, offset or time".into());
         }
@@ -38,10 +53,14 @@ impl Consumer {
         }
         let mut previous: Option<[i16; 2]> = None;
         for word in f.words {
-            let pair = [
-                slos_rt::window::signed10(word),
-                slos_rt::window::signed10(word >> 10),
-            ];
+            let pair = if self.rate {
+                [word as i16, (word >> 16) as i16]
+            } else {
+                [
+                    slos_rt::window::signed10(word),
+                    slos_rt::window::signed10(word >> 10),
+                ]
+            };
             for (k, &value) in pair.iter().enumerate() {
                 self.energy[k] += i64::from(value).pow(2) as u64;
                 if let Some(old) = previous {
@@ -53,6 +72,7 @@ impl Consumer {
         self.frames += 1;
         self.last_seq = f.sequence;
         self.previous_cut = f.cut_us;
+        self.previous_segment = f.segment;
         self.previous_first = f.first;
         Ok(())
     }
@@ -75,10 +95,16 @@ impl Consumer {
         if !(4096 * 9600..=4096 * 11000).contains(&pairs)
             || !(4096 * 580..=4096 * 812).contains(&elapsed)
             || pairs.abs_diff(elapsed * 16) > 128
-            || pairs < self.previous_first + PAIRS as u32
+            || pairs
+                < self.previous_first
+                    + if self.rate {
+                        WIDTH - STRIDE
+                    } else {
+                        PAIRS as u32
+                    }
             || elapsed <= self.previous_cut
-            || selected != FRAMES
-            || self.last_seq != FRAMES
+            || selected != self.limit()
+            || self.last_seq != self.limit()
             || drops != self.gaps
             || left != 0
             || blocked > 4096
@@ -104,7 +130,7 @@ impl Consumer {
                 || resumed != self.resumed
                 || first != 257 + capacity
                 || last != resumed - 1
-                || resumed >= FRAMES - 128
+                || resumed >= self.limit() - 128
                 || last - first + 1 != drops
             {
                 return Err(format!("unexpected stall {end:?}").into());
@@ -115,11 +141,18 @@ impl Consumer {
         Ok(())
     }
 }
-pub(super) fn receive(link: &mut (impl Read + Write), pressure: bool) -> Result<[u32; 2]> {
+pub(super) fn receive(
+    link: &mut (impl Read + Write),
+    pressure: bool,
+    filtered: bool,
+) -> Result<[u32; 2]> {
     link.write_all(b"IQOPEN\n")?;
     link.flush()?;
     let mut granted = 32;
-    let mut consumer = Consumer::default();
+    let mut consumer = Consumer {
+        rate: filtered,
+        ..Consumer::default()
+    };
     let mut started = None;
     let mut span = Duration::ZERO;
     let mut first_cut = 0;
@@ -128,7 +161,7 @@ pub(super) fn receive(link: &mut (impl Read + Write), pressure: bool) -> Result<
     loop {
         link.read_exact(&mut buf)?;
         let t = Instant::now();
-        match Packet::decode(&buf).ok_or("IQ CRC or format failure")? {
+        match Packet::decode_mode(&buf, filtered).ok_or("IQ CRC or format failure")? {
             Packet::Data(f) => {
                 if consumer.frames >= granted {
                     return Err("credit exceeded".into());
@@ -146,7 +179,7 @@ pub(super) fn receive(link: &mut (impl Read + Write), pressure: bool) -> Result<
                     paused = true;
                 }
                 let remaining = granted - consumer.frames;
-                if remaining <= 16 && f.sequence + remaining < FRAMES {
+                if remaining <= 16 && f.sequence + remaining < consumer.limit() {
                     link.write_all(b"IQMORE\n")?;
                     link.flush()?;
                     granted += 16;
@@ -170,8 +203,22 @@ pub(super) fn receive(link: &mut (impl Read + Write), pressure: bool) -> Result<
                 ] = end;
                 let host_us = u64::try_from(span.as_micros())?;
                 let board_us = consumer.previous_cut - first_cut;
-                if host_us.abs_diff(u64::from(board_us)) > 100_000 || board_us < 1_800_000 {
+                if host_us.abs_diff(u64::from(board_us)) > 100_000
+                    || if filtered {
+                        board_us.abs_diff((RATE_FRAMES - 1) * 2048) > 750
+                    } else {
+                        board_us < 1_800_000
+                    }
+                {
                     return Err("host span mismatch".into());
+                }
+                if filtered {
+                    println!(
+                        "FILTER stride={STRIDE} first={} last={} generated={} q=5 rf=0",
+                        slos_ipc::delivery::START,
+                        consumer.previous_first + WIDTH - STRIDE,
+                        pairs / STRIDE - 3
+                    );
                 }
                 let rate = u64::from(sent - 1) * PAIRS as u64 * 1_000_000 / host_us;
                 println!(
@@ -370,5 +417,57 @@ mod tests {
         assert!(closed.lines().any(|s| s.starts_with("PASS ")));
         assert!(!closed.contains("DELIVERY "));
         println!("selected/delivered/dropped {totals:?}");
+    }
+
+    #[test]
+    fn reject_filtered_position_cut_and_false_gap() {
+        use slos_ipc::delivery::endpoint;
+        let mut c = Consumer {
+            rate: true,
+            ..Consumer::default()
+        };
+        for k in 1..=RATE_FRAMES {
+            let first = endpoint(k).unwrap();
+            let segment = (first + WIDTH - STRIDE).div_ceil(10240);
+            let f = Frame {
+                sequence: k,
+                first,
+                segment,
+                cut_us: segment * 640,
+                dropped: 0,
+                words: core::array::from_fn(|j| j as u32 * 65537),
+            };
+            for bad in [
+                Frame {
+                    cut_us: f.cut_us + 2000,
+                    ..f
+                },
+                Frame {
+                    first: first + 1,
+                    ..f
+                },
+                Frame { dropped: 1, ..f },
+            ] {
+                assert!(c.push(bad).is_err());
+            }
+            c.push(f).unwrap();
+        }
+        let end = [
+            41943040,
+            2621440,
+            RATE_FRAMES,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            RATE_FRAMES,
+            0,
+            8,
+            8,
+        ];
+        c.finish(end, false).unwrap();
+        assert!(c.finish(end, true).is_err());
     }
 }

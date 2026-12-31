@@ -80,7 +80,7 @@ pub fn consume_arc(bank: &mut [u32], first: u32, end: u32, mark: u32) -> Option<
     Some(u32::from(changed & 1023 != 0) | (u32::from((changed >> 10) & 1023 != 0) << 1))
 }
 
-fn untouched(words: &[u32], mark: u32) -> bool {
+pub(crate) fn untouched(words: &[u32], mark: u32) -> bool {
     let (groups, tail) = words.as_chunks::<4>();
     for &[a, b, c, d] in groups {
         if (a ^ mark) | (b ^ mark) | (c ^ mark) | (d ^ mark) != 0 {

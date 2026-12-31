@@ -135,3 +135,57 @@ fn bounded_accounting_matches_reference_fifo() {
         assert_eq!(q.pop(), None);
     }
 }
+
+#[test]
+fn rate_schedule_stride_and_wire_separation() {
+    use slos_ipc::delivery::{RATE_FRAMES, START, STRIDE, WIDTH, endpoint, ready};
+    assert_eq!(slos_ipc::delivery::endpoint(0), None);
+    assert_eq!(endpoint(RATE_FRAMES + 1), None);
+    for count in [9600, 10240, 10247, 11000] {
+        let mut seq = 0;
+        for n in 1..=4096 {
+            let total = n * count;
+            if let Some(k) = ready(total, count) {
+                seq += 1;
+                assert_eq!(k, seq);
+                let first = endpoint(k).unwrap();
+                assert_eq!(first, START + (seq - 1) * WIDTH);
+                let end = first + 7 * STRIDE;
+                assert!((total - count + 1..=total).contains(&end));
+                if count == 10240 {
+                    let f = Frame {
+                        sequence: k,
+                        segment: n,
+                        first,
+                        cut_us: n * 640,
+                        dropped: 0,
+                        words: [0xc0003fe0; 8],
+                    };
+                    let p = Packet::Data(f);
+                    let wire = p.encode_mode(true);
+                    assert_eq!(Packet::decode_mode(&wire, true), Some(p));
+                    assert_eq!(Packet::decode(&wire), None);
+                    for wrong in [
+                        Frame {
+                            first: first + 1,
+                            ..f
+                        },
+                        Frame { segment: 0, ..f },
+                        Frame {
+                            words: [16353; 8],
+                            ..f
+                        },
+                    ] {
+                        assert_eq!(
+                            Packet::decode_mode(&Packet::Data(wrong).encode_mode(true), true),
+                            None
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(seq, RATE_FRAMES);
+    }
+    assert!(Packet::decode_mode(&Packet::Data(frame(1)).encode(), true).is_none());
+    assert!(Packet::decode_mode(&Packet::End([0; 13]).encode(), true).is_none());
+}

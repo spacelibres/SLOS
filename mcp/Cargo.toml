@@ -1,0 +1,15 @@
+[package]
+name = "slos-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+slos-rt = { path = "../rt" }
+slos-ipc = { path = "../ipc" }
+serde_json = "=1.0.157"

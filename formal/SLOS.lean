@@ -918,4 +918,71 @@ theorem delivery_drain (sent dropped : ℕ) (inv : 1536 = sent + dropped) :
 #print axioms delivery_credit
 #print axioms delivery_drain
 
+-- 0.0.18. Chronological ownership split and exact fixed-point bounds.
+theorem rate_partition (a n : ℕ) (size : 9600 ≤ n ∧ n ≤ 11000) :
+    let p := 5120 - a%1024
+    4097 ≤ p ∧ p ≤ 5120 ∧ (a+p)%1024 = 0 ∧
+    p+4096 < n ∧ p+4096+(n-p-4096)+(16384-n) = 16384 := by
+  dsimp
+  omega
+
+theorem rate_split_exclusive (p k : ℕ) :
+    (p ≤ k ∧ k < p+4096) ↔ ¬(k < p ∨ p+4096 ≤ k) := by omega
+
+theorem rate_wrap (a n : ℕ) (start : a < 16384) (len : n ≤ 16384) :
+    let head := min n (16384-a)
+    a+head ≤ 16384 ∧ n-head ≤ a ∧ head+(n-head) = n := by
+  dsimp
+  omega
+
+theorem rate_wrap_unique (a i j : ℕ) (h : i < j) (bound : j < 16384) :
+    (a+i)%16384 ≠ (a+j)%16384 := by omega
+
+theorem rate_lane (k s x : ℕ) (count : k < 1024) (sum : s ≤ 1023*k) (lane : x ≤ 1023) :
+    s+x ≤ 1023*(k+1) ∧ s+x < 1048576 := by omega
+
+theorem rate_bias (s : ℤ) (h : 0 ≤ s ∧ s ≤ 1047552) :
+    -524288 ≤ s-524288 ∧ s-524288 ≤ 523264 := by omega
+
+theorem rate_stage (a b c d lo hi : ℤ)
+    (ha : lo ≤ a ∧ a ≤ hi) (hb : lo ≤ b ∧ b ≤ hi)
+    (hc : lo ≤ c ∧ c ≤ hi) (hd : lo ≤ d ∧ d ≤ hi) :
+    4*lo ≤ a+b+c+d ∧ a+b+c+d ≤ 4*hi := by omega
+
+theorem rate_q5 (v : ℤ) (bound : -524288*256 ≤ v ∧ v ≤ 523264*256) :
+    let q := (v+4096)/8192;
+    -2147483648 ≤ v+4096 ∧ v+4096 < 2147483648 ∧
+    -16384 ≤ q ∧ q ≤ 16352 ∧ -4096 ≤ v-q*8192 ∧ v-q*8192 < 4096 := by
+  dsimp
+  omega
+
+theorem rate_interval (n : ℕ) (bound : 1 ≤ n ∧ n ≤ 864) :
+    let first := 10993664 + (n-1)*32768
+    first%4096 = 0 ∧ first+7*4096 < 4095*9600 ∧
+    first+7*4096+4096 = 10993664 + n*32768 := by
+  dsimp
+  omega
+
+theorem rate_join_gap (prev next : ℕ) (order : prev < next) :
+    (10993664+next*32768) - (10993664+prev*32768+7*4096)
+      = 4096+(next-prev-1)*32768 := by omega
+
+theorem rate_emissions (n : ℕ) (warm : 16384 ≤ n) :
+    let k := n/4096-3
+    1 ≤ k ∧ (k+3)*4096 ≤ n ∧ n < (k+4)*4096 := by
+  dsimp
+  omega
+
+#print axioms rate_partition
+#print axioms rate_split_exclusive
+#print axioms rate_wrap
+#print axioms rate_wrap_unique
+#print axioms rate_lane
+#print axioms rate_bias
+#print axioms rate_stage
+#print axioms rate_q5
+#print axioms rate_interval
+#print axioms rate_join_gap
+#print axioms rate_emissions
+
 end SLOS

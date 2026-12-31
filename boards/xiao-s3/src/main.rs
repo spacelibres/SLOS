@@ -31,7 +31,9 @@ const _: () = assert!(
 );
 #[cfg(all(feature = "ring-lab", feature = "rx-lab"))]
 compile_error!("select one lab mode");
-const MODE: &str = if cfg!(feature = "delivery-lab") {
+const MODE: &str = if cfg!(feature = "rate-lab") {
+    "rate"
+} else if cfg!(feature = "delivery-lab") {
     "delivery"
 } else if cfg!(feature = "ring-lab") {
     "ring"

@@ -1,0 +1,132 @@
+use serde_json::{Value, json};
+use slos_ipc::delivery::{CAPACITY, Fifo, Frame, PAIRS, RATE_FRAMES, STRIDE, WIDTH, endpoint};
+use slos_rt::decimate::{Filter, STEP};
+pub(crate) type Result<T> = std::result::Result<T, &'static str>;
+
+pub fn list() -> Vec<Value> {
+    let mut tools = Vec::new();
+    for (name, description, properties, required) in [
+        (
+            "slos_info",
+            "SLOS build, sample format and evidence limits.",
+            json!({}),
+            json!([]),
+        ),
+        (
+            "slos_filter_response",
+            "Run the Rust decimator on a synthetic complex tone. ratio is frequency divided by the output rate.",
+            json!({"ratio":{"type":"number","minimum":0,"maximum":2048}}),
+            json!(["ratio"]),
+        ),
+        (
+            "slos_queue_trial",
+            "Simulate withholding service for a number of frames after frame 256. No wall-clock model.",
+            json!({"pause_frames":{"type":"integer","minimum":0,"maximum":512}}),
+            json!(["pause_frames"]),
+        ),
+        (
+            "slos_verify",
+            "Recalculate counters from the embedded 0.0.18 hardware logs. No live device access.",
+            json!({}),
+            json!([]),
+        ),
+    ] {
+        tools.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
+        "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}));
+    }
+    tools
+}
+
+pub fn call(name: &str, args: &Value) -> Result<Value> {
+    let len = args.as_object().ok_or("expected object")?.len();
+    match name {
+        "slos_info" if len == 0 => Ok(
+            json!({"version":env!("CARGO_PKG_VERSION"),"stride":STEP,"frames":RATE_FRAMES,
+            "pairs_per_frame":PAIRS,"capacity_frames":CAPACITY,"format":"signed i16 I,Q with 5 fractional bits",
+            "rf_verified":false,"device_access":false,"source":"compiled configuration"}),
+        ),
+        "slos_filter_response" if len == 1 => {
+            let ratio = args["ratio"]
+                .as_f64()
+                .filter(|r| (0.0..=2048.0).contains(r))
+                .ok_or("ratio outside 0..2048")?;
+            tone(ratio)
+        }
+        "slos_queue_trial" if len == 1 => {
+            let pause = args["pause_frames"]
+                .as_u64()
+                .filter(|v| *v <= 512)
+                .ok_or("pause_frames must be an integer from 0 to 512")?;
+            queue(pause as u32)
+        }
+        "slos_verify" if len == 0 => crate::evidence::verify(),
+        "slos_info" | "slos_filter_response" | "slos_queue_trial" | "slos_verify" => {
+            Err("unexpected parameters")
+        }
+        _ => Err("unknown tool"),
+    }
+}
+
+fn tone(ratio: f64) -> Result<Value> {
+    const MARK: u32 = 0xd96a99c3;
+    let mut filter = Filter::default();
+    let mut bank = vec![MARK; 16384];
+    let mut energy = 0u64;
+    let mut outputs = 0u32;
+    for j in 0..32 {
+        let start = j * 10240;
+        for k in start..start + 10240 {
+            let (q, i) = (std::f64::consts::TAU * ratio * k as f64 / f64::from(STEP)).sin_cos();
+            let encode = |x: f64| (x * 480.).round() as i32 as u32 & 1023;
+            bank[k % 16384] = encode(i) | (encode(q) << 10);
+        }
+        filter
+            .consume(
+                &mut bank,
+                (start % 16384) as u32,
+                ((start + 10240) % 16384) as u32,
+                MARK,
+                |_, w| {
+                    for x in [w as i16, (w >> 16) as i16] {
+                        energy += i64::from(x).pow(2) as u64;
+                    }
+                    outputs += 1;
+                },
+            )
+            .ok_or("filter rejected input")?;
+    }
+    let rms = (energy as f64 / f64::from(outputs)).sqrt() / 15360.;
+    Ok(
+        json!({"source":"synthetic","ratio":ratio,"input_pairs":filter.consumed(),"output_pairs":outputs,
+        "gain":rms,"stride":STEP,"rf_verified":false}),
+    )
+}
+
+fn queue(pause: u32) -> Result<Value> {
+    let mut fifo = Fifo::<true>::default();
+    let mut sent = 0u32;
+    for seq in 1..=RATE_FRAMES {
+        let first = endpoint(seq).ok_or("sequence")?;
+        let segment = (first + WIDTH - STRIDE).div_ceil(10240);
+        fifo.offer(Frame {
+            sequence: seq,
+            first,
+            segment,
+            cut_us: segment * 640,
+            ..Frame::default()
+        })
+        .ok_or("frame rejected")?;
+        if seq <= 256 || seq >= 256 + pause {
+            while fifo.pop().is_some() {
+                sent += 1;
+            }
+        }
+    }
+    let [selected, lost, left, peak, first, last, resumed] = fifo.counters();
+    if left != 0 || selected != sent + lost {
+        return Err("accounting");
+    }
+    Ok(
+        json!({"source":"simulation","selected_frames":selected,"sent_frames":sent,"dropped_frames":lost,"high":peak,"first_drop":first,"last_drop":last,"resumed":resumed}),
+    )
+}

@@ -79,6 +79,79 @@ fn edge(ptr: *mut u32, hint: u32, start: bool) -> Option<u32> {
     None
 }
 
+#[cfg(feature = "rate-lab")]
+mod split {
+    use super::*;
+    use slos_rt::decimate::{Layout, middle};
+    static JOIN: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+    static SUMS: [[AtomicU32; 9]; 2] = [const { [const { AtomicU32::new(0) }; 9] }; 2];
+
+    // SAFETY: caller owns the indicated subrange of this detached bank.
+    // Each range comes from a single immutable partition. Empty slices
+    // contain no words and cannot be used to access another CPU's range.
+    unsafe fn view<'a>(n: usize, r: core::ops::Range<usize>) -> &'a mut [u32] {
+        assert!(r.start <= r.end && r.end <= SIZE);
+        unsafe { core::slice::from_raw_parts_mut(bank(n).add(r.start), r.len()) }
+    }
+
+    pub(super) fn publish(n: usize, id: u32, start: u32, end: u32) {
+        let a = edge(bank(n), start, true).unwrap_or(WORDS);
+        let b = edge(bank(n), end, false).unwrap_or(WORDS);
+        let layout = Layout::new(a, b);
+        // SAFETY: before READY only CPU0 can read the detached block.
+        let reference = layout.map(|_| unsafe { read_volatile(bank(n).add(a as usize)) });
+        HINT[n].store(a | (b << 16), Relaxed);
+        SEQUENCE[n].store(id, Relaxed);
+        JOIN[n].store(0, Relaxed);
+        STATE[n].store(READY, Release);
+        if let (Some(layout), Some(reference)) = (layout, reference) {
+            let [_, _, c, d, _, _, _, _] = layout.ranges();
+            // SAFETY: CPU0 owns ranges 2 and 3 only, up to JOIN.
+            let parts = unsafe { [view(n, c), view(n, d)] };
+            let sums = middle(parts, MARK, reference).unwrap_or([u32::MAX; 9]);
+            for (slot, value) in SUMS[n].iter().zip(sums) {
+                slot.store(value, Relaxed);
+            }
+        }
+        JOIN[n].store(id, Release);
+    }
+
+    pub(super) fn inspect(
+        n: usize,
+        hints: u32,
+        id: u32,
+        stream: &mut crate::delivery::Stream,
+    ) -> Option<[u32; 4]> {
+        let first = hints & 65535;
+        let end = hints >> 16;
+        let layout = Layout::new(first, end)?;
+        let [a, b, _, _, e, f, g, h] = layout.ranges();
+        // SAFETY: CPU1 has acquired READY. Its six ranges exclude the
+        // middle and expire before DONE_CPU. CPU0 waits for both owners.
+        let parts = unsafe {
+            [
+                [view(n, a), view(n, b)],
+                [view(n, e), view(n, f)],
+                [view(n, g), view(n, h)],
+            ]
+        };
+        let flags = stream.consume(
+            n,
+            layout,
+            parts,
+            || {
+                wait(&JOIN[n], id);
+                Some(SUMS[n].each_ref().map(|s| s.swap(0, Relaxed)))
+            },
+            MARK,
+        )?;
+        Some([first, end, end.wrapping_sub(first) & MASK, flags])
+    }
+}
+#[cfg(feature = "rate-lab")]
+use split::{inspect, publish};
+
+#[cfg(not(feature = "rate-lab"))]
 fn inspect(n: usize, hints: u32, _id: u32) -> Option<[u32; 4]> {
     let ptr = bank(n);
     let first = edge(ptr, hints & MASK, true)?;
@@ -90,13 +163,16 @@ fn inspect(n: usize, hints: u32, _id: u32) -> Option<[u32; 4]> {
     // SAFETY: ordinary aligned SRAM initialized before RUN and detached
     // before READY. CPU1 holds exclusive access until DONE_CPU.
     let words = unsafe { core::slice::from_raw_parts_mut(ptr, SIZE) };
-    #[cfg(feature = "delivery-lab")]
+    #[cfg(all(feature = "delivery-lab", not(feature = "rate-lab")))]
     crate::delivery::select(n, _id, words, first as usize);
     let activity = slos_rt::ring::consume_arc(words, first, end, MARK)?;
     Some([first, end, count, activity])
 }
 
-pub(super) fn consume(n: usize) -> Row {
+pub(super) fn consume(
+    n: usize,
+    #[cfg(feature = "rate-lab")] stream: &mut crate::delivery::Stream,
+) -> Row {
     let id = SEQUENCE[n].load(Relaxed);
     if id == 0 && !cfg!(feature = "delivery-lab") {
         if n == 1 && COST[0].load(Relaxed) == 0 {
@@ -111,7 +187,14 @@ pub(super) fn consume(n: usize) -> Row {
         20033 => delay(MISS_US),
         _ => {}
     }
-    let [a, b, count, flags] = inspect(n, HINT[n].load(Relaxed), id).unwrap_or_default();
+    let [a, b, count, flags] = inspect(
+        n,
+        HINT[n].load(Relaxed),
+        id,
+        #[cfg(feature = "rate-lab")]
+        stream,
+    )
+    .unwrap_or_default();
     fence(SeqCst);
     [
         id,
@@ -127,6 +210,7 @@ pub(super) fn consume(n: usize) -> Row {
         0,
     ]
 }
+#[cfg(not(feature = "rate-lab"))]
 fn publish(n: usize, id: u32, start: u32, end: u32) {
     HINT[n].store(start | (end << 16), Relaxed);
     SEQUENCE[n].store(id, Relaxed);

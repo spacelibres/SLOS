@@ -1,10 +1,30 @@
-//! Bounded delivery of short, explicitly discontinuous IQ windows.
+//! Bounded delivery of isolated raw windows or fixed-stride filtered IQ.
 //! One 60-byte little-endian record per USB transfer. CRC is not authentication.
 use crate::stream::crc32;
 pub const PAIRS: usize = 8;
 pub const CAPACITY: usize = 8;
 pub const BYTES: usize = 60;
 pub const FRAMES: u32 = 1536;
+pub const RATE_FRAMES: u32 = 864;
+pub const STRIDE: u32 = 4096;
+pub const START: u32 = 2684 * STRIDE;
+pub const WIDTH: u32 = PAIRS as u32 * STRIDE;
+const RATE_DATA: u32 = u32::from_le_bytes(*b"IQR1");
+const RATE_END: u32 = u32::from_le_bytes(*b"IQF1");
+
+/// Last input index for the first filtered pair in this frame (one-based).
+pub fn endpoint(seq: u32) -> Option<u32> {
+    (1..=RATE_FRAMES)
+        .contains(&seq)
+        .then(|| START + (seq - 1) * WIDTH)
+}
+pub fn ready(total: u32, count: u32) -> Option<u32> {
+    let last = START + WIDTH - STRIDE;
+    let seq = total.checked_sub(last)? / WIDTH + 1;
+    let end = endpoint(seq)? + WIDTH - STRIDE;
+    (end > total.checked_sub(count)?).then_some(seq)
+}
+
 const DATA: u32 = u32::from_le_bytes(*b"IQD1");
 const END: u32 = u32::from_le_bytes(*b"IQE1");
 
@@ -27,6 +47,19 @@ pub struct Frame {
     pub words: [u32; PAIRS],
 }
 impl Frame {
+    pub fn rate_valid(&self) -> bool {
+        endpoint(self.sequence) == Some(self.first)
+            && self.dropped < self.sequence
+            && (1025..4096).contains(&self.segment)
+            && (self.segment * 580..=self.segment * 812).contains(&self.cut_us)
+            && ((self.segment - 1) * 9600 + 1..=self.segment * 11000)
+                .contains(&(self.first + WIDTH - STRIDE))
+            && self.words.iter().all(|&w| {
+                [w as i16, (w >> 16) as i16]
+                    .into_iter()
+                    .all(|v| (-16384..=16352).contains(&v))
+            })
+    }
     pub fn valid(&self) -> bool {
         candidate(self.segment) == Some(self.sequence)
             && self.dropped < self.sequence
@@ -44,15 +77,24 @@ pub enum Packet {
 }
 impl Packet {
     pub fn encode(&self) -> [u8; BYTES] {
+        self.encode_mode(false)
+    }
+    pub fn encode_mode(&self, rate: bool) -> [u8; BYTES] {
         let mut raw = [0u32; 14];
         match self {
             Self::Data(f) => {
-                raw[..6]
-                    .copy_from_slice(&[DATA, f.sequence, f.segment, f.first, f.cut_us, f.dropped]);
+                raw[..6].copy_from_slice(&[
+                    if rate { RATE_DATA } else { DATA },
+                    f.sequence,
+                    f.segment,
+                    f.first,
+                    f.cut_us,
+                    f.dropped,
+                ]);
                 raw[6..].copy_from_slice(&f.words);
             }
             Self::End(summary) => {
-                raw[0] = END;
+                raw[0] = if rate { RATE_END } else { END };
                 raw[1..].copy_from_slice(summary)
             }
         }
@@ -65,13 +107,16 @@ impl Packet {
         wire
     }
     pub fn decode(wire: &[u8; BYTES]) -> Option<Self> {
+        Self::decode_mode(wire, false)
+    }
+    pub fn decode_mode(wire: &[u8; BYTES], rate: bool) -> Option<Self> {
         let raw = wire.as_chunks::<4>().0;
         let field = |i: usize| u32::from_le_bytes(raw[i]);
         if field(14) != crc32(&wire[..56]) {
             return None;
         }
         match field(0) {
-            DATA => {
+            m if m == if rate { RATE_DATA } else { DATA } => {
                 let f = Frame {
                     sequence: field(1),
                     segment: field(2),
@@ -80,9 +125,11 @@ impl Packet {
                     dropped: field(5),
                     words: core::array::from_fn(|i| field(i + 6)),
                 };
-                f.valid().then_some(Self::Data(f))
+                (if rate { f.rate_valid() } else { f.valid() }).then_some(Self::Data(f))
             }
-            END => Some(Self::End(core::array::from_fn(|i| field(i + 1)))),
+            m if m == if rate { RATE_END } else { END } => {
+                Some(Self::End(core::array::from_fn(|i| field(i + 1))))
+            }
             _ => None,
         }
     }
@@ -90,7 +137,7 @@ impl Packet {
 
 /// CPU0 owns the FIFO. Drop newest on full, never evict an older window.
 #[derive(Default)]
-pub struct Queue {
+pub struct Fifo<const RATE: bool> {
     slots: [Frame; CAPACITY],
     head: usize,
     len: usize,
@@ -101,9 +148,10 @@ pub struct Queue {
     last_drop: u32,
     recovered: u32,
 }
-impl Queue {
+pub type Queue = Fifo<false>;
+impl<const RATE: bool> Fifo<RATE> {
     pub fn offer(&mut self, mut f: Frame) -> Option<bool> {
-        if f.sequence != self.selected + 1 || !f.valid() {
+        if f.sequence != self.selected + 1 || !(if RATE { f.rate_valid() } else { f.valid() }) {
             return None;
         }
         self.selected += 1;

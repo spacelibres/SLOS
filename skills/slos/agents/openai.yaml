@@ -1,0 +1,4 @@
+interface:
+  display_name: "SLOS"
+  short_description: "Verify SLOS IQ evidence and test Rust DSP"
+  default_prompt: "Use $slos to verify the recorded IQ trials and compare filter and queue behavior."

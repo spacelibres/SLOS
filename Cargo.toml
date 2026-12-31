@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["ipc", "rt", "gp", "probe"]
+members = ["ipc", "rt", "gp", "probe", "mcp"]
 exclude = ["boards/xiao-s3"]
 default-members = ["ipc", "rt", "gp"]
 
 [workspace.package]
-version = "0.0.17"
+version = "0.0.18"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/spacelibres/SLOS"

@@ -92,12 +92,18 @@ fn process(n: usize) -> Row {
 }
 pub(crate) fn worker() {
     check(Cpu::current() == Cpu::AppCpu);
+    #[cfg(feature = "rate-lab")]
+    let mut filter = crate::delivery::Stream::default();
     LIVE.store(1, Release);
     while LIVE.load(Acquire) == 1 {
         for (n, token) in STATE.iter().enumerate() {
             if token.load(Acquire) == READY {
                 token.store(READER, Release);
-                let row = reuse::consume(n);
+                let row = reuse::consume(
+                    n,
+                    #[cfg(feature = "rate-lab")]
+                    &mut filter,
+                );
                 for (cell, value) in REPORT[n].iter().zip(row) {
                     cell.store(value, Relaxed)
                 }

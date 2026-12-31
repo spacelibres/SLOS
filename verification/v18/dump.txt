@@ -1,0 +1,27 @@
+SLOS 2 0.0.18 gp=0 period=1000 rf=0 mode=dump
+PHY 0 1 11 7864320 4 11 293126 293131 293138 139733
+PHY 0 1 11 7864320 4 11 293126 293131 293138 139733
+DUMP 2 3 65536 1 66 1024 0 0 0 1 0
+DUMP 2 3 65536 1 66 1024 0 0 0 1 0
+DUMPBUS 2 15 65536 1 65 1024 0 0 0 1 0
+DUMPBUS 2 15 65536 1 65 1024 0 0 0 1 0
+DUMPMEM 2 463 65536 1 65 1024 0 0 0 1 0
+DUMPMEM 2 463 65536 1 65 1024 0 0 0 1 0
+DUMPMID 2 463 32768 1 27 1024 0 0 0 1 0
+DUMPMID 2 463 32768 1 27 1024 0 0 0 1 0
+DUMPFAST 2 463 0 1 15 1024 0 0 0 1 0
+DUMPFAST 2 463 0 1 15 1024 0 0 0 1 0
+Digital windows=5 changing_unclipped_iq=0 rf=0
+PROFILE 0 59 11156 1321 800 608 2128 54 0
+OBJECTS 0 0 111 111 0 0 0
+KERNEL 1 0 1898 0 1898 0 0 112 1 0
+RT core 1: Reading { number: 897, us: 1391777, max_late: 0, missed: 0, drops: 895 }
+acquisitions during host stall: 151
+PROFILE 46 60 28447 3355 800 608 2128 54 0
+OBJECTS 16 30 284 284 0 0 0
+BENCH 0 4839 11 2277 59 0
+KERNEL 1 0 4841 0 4841 0 0 285 1 0
+host_receive_us=476387 board_span_us=480000
+16 ADC frames OK first=1761 span_us=480000 dropped_blocks=47 gaps=0 IRQ=2276 packed=2276 retries=0 peak_us=40 feeds=113
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 1772, us: 2266777, max_late: 0, missed: 0, drops: 1568 }

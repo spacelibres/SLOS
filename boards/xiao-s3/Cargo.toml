@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-s3"
-version = "0.0.17"
+version = "0.0.18"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -8,6 +8,7 @@ publish = false
 [workspace]
 
 [features]
+rate-lab = ["delivery-lab"]
 delivery-lab = ["ring-lab"]
 ring-lab = ["dump-lab", "slos-gp/ring-lab"]
 rx-lab = ["dump-lab", "slos-gp/rx-lab"]

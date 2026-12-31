@@ -1,0 +1,82 @@
+use serde_json::{Value, json};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+fn exchange(requests: &[Value]) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_slos-mcp"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "bad json").unwrap();
+    writeln!(input, "{}", "X".repeat(17000)).unwrap();
+    for request in requests {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let rows: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows[0]["error"]["code"], -32700);
+    assert_eq!(rows[1]["error"]["code"], -32600);
+    rows.into_iter().skip(2).collect()
+}
+fn start() -> Vec<Value> {
+    vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    ]
+}
+fn call(n: &str, args: Value) -> Value {
+    json!({"jsonrpc":"2.0","id":n,"method":"tools/call","params":{"name":n,"arguments":args}})
+}
+fn result(r: &Value) -> Value {
+    assert_eq!(r["result"]["isError"], false);
+    serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+#[test]
+fn real_stdio_all_tools() {
+    let mut inputs = start();
+    inputs.extend([
+        json!({"jsonrpc":"2.0","method":"tools/list","id":2}),
+        call("slos_info", json!({})),
+        call("slos_filter_response", json!({"ratio":0.0625})),
+        call("slos_filter_response", json!({"ratio":1.125})),
+        call("slos_queue_trial", json!({"pause_frames":32})),
+        call("slos_verify", json!({})),
+    ]);
+    let r = exchange(&inputs);
+    assert_eq!(r.len(), 7);
+    assert_eq!(r[0]["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(result(&r[2])["device_access"], false);
+    assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.9757876).abs() < 1e-5);
+    assert!(result(&r[4])["gain"].as_f64().unwrap() < 0.001);
+    assert_eq!(result(&r[5])["dropped_frames"], 24);
+    assert_eq!(result(&r[5])["resumed"], 289);
+    assert_eq!(result(&r[6])["trials"][0]["received"], 6912);
+}
+#[test]
+fn reject_invalid_inputs_and_recover() {
+    let mut inputs = start();
+    inputs.insert(1, call("slos_info", json!({})));
+    inputs.extend([
+        call("write", json!({})),
+        call("slos_verify", json!({"path":"private"})),
+        call("slos_filter_response", json!({"ratio":2049})),
+        call("slos_queue_trial", json!({"pause_frames":-1})),
+        call("slos_queue_trial", json!({"pause_frames":0})),
+    ]);
+    let r = exchange(&inputs);
+    assert_eq!(r[1]["error"]["code"], -32002);
+    assert_eq!(r[2]["error"]["code"], -32602);
+    for entry in &r[3..6] {
+        assert_eq!(entry["result"]["isError"], true);
+    }
+    assert_eq!(result(&r[6])["dropped_frames"], 0);
+}

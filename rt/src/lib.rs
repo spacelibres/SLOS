@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod dc;
+pub mod decimate;
 pub mod device;
 pub mod hal;
 pub mod iq;

@@ -1,0 +1,172 @@
+use slos_rt::decimate::{FIRST, Filter, STEP};
+use slos_rt::window::signed10;
+const MARK: u32 = 0xd96a99c3;
+fn pack(i: i32, q: i32) -> u32 {
+    (i as u32 & 1023) | ((q as u32 & 1023) << 10)
+}
+fn stream(lengths: &[usize], source: impl Fn(usize) -> u32) -> Vec<[i16; 2]> {
+    let mut bank = vec![MARK; 16384];
+    let mut input = Vec::new();
+    let mut out = Vec::new();
+    let mut filter = Filter::default();
+    for &n in lengths {
+        let start = input.len();
+        for k in start..start + n {
+            let w = source(k);
+            bank[k % 16384] = w;
+            input.push(w);
+        }
+        let mut check = bank.clone();
+        let end = (input.len() % 16384) as u32;
+        let expected =
+            slos_rt::ring::consume_arc(&mut check, (start % 16384) as u32, end, MARK).unwrap();
+        let flags = filter.consume(&mut bank, (start % 16384) as u32, end, MARK, |at, w| {
+            assert_eq!(at, FIRST + out.len() as u32 * STEP);
+            let actual = [w as i16, (w >> 16) as i16];
+            // Independent direct convolution in i64, no intermediate state.
+            let mut reference = [0i64; 2];
+            for (k, c) in [1, 4, 10, 20, 31, 40, 44, 40, 31, 20, 10, 4, 1]
+                .into_iter()
+                .enumerate()
+            {
+                let stop = at as usize - 1024 * k;
+                for &v in &input[stop - 1024..stop] {
+                    reference[0] += i64::from(signed10(v)) * c;
+                    reference[1] += i64::from(signed10(v >> 10)) * c;
+                }
+            }
+            assert_eq!(
+                actual,
+                reference.map(|v| (v + 4096).div_euclid(8192) as i16)
+            );
+            out.push(actual);
+        });
+        assert_eq!(flags, Some(expected));
+        assert_eq!(bank, check);
+        assert_eq!(filter.consumed() as usize, input.len());
+    }
+    assert_eq!(out.len(), (input.len() / 4096).saturating_sub(3));
+    out
+}
+#[test]
+fn reference_wrap_and_repartition() {
+    let source = |k: usize| (k as u32).wrapping_mul(0x79bb55d1).rotate_left(15);
+    let mut sizes = [10240; 64];
+    for (i, p) in sizes.chunks_mut(2).enumerate() {
+        p[0] -= i * 17;
+        p[1] += i * 17;
+    }
+    assert_eq!(stream(&sizes, source), stream(&[10240; 64], source));
+}
+#[test]
+fn rails_and_ties() {
+    for (i, q) in [(-512, 511), (511, -512), (0, 0)] {
+        assert!(
+            stream(&[9600, 11000, 10789], |_| pack(i, q))
+                .iter()
+                .all(|v| *v == [(32 * i) as i16, (32 * q) as i16])
+        );
+    }
+    let ties = stream(&[10240; 4], |k| {
+        if (9216..10240).contains(&k) {
+            pack(1, -1)
+        } else {
+            0
+        }
+    });
+    assert_eq!(ties[0], [6, -5]);
+}
+#[test]
+fn poison_on_hole_wrong_cursor_or_late_write() {
+    for (bad, start) in [(0, 0), (10000, 0), (10700, 0), (11000, 1)] {
+        let mut f = Filter::default();
+        let mut bank = vec![MARK; 16384];
+        bank[..10240].fill(0);
+        bank[bad] ^= MARK;
+        assert!(
+            f.consume(&mut bank, start, 10240, MARK, |_, _| panic!())
+                .is_none()
+        );
+        bank.fill(MARK);
+        bank[..10240].fill(0);
+        assert!(
+            f.consume(&mut bank, 0, 10240, MARK, |_, _| panic!())
+                .is_none()
+        );
+    }
+}
+#[test]
+fn synthetic_complex_tones() {
+    for ratio in [0.0625, 0.9375, 1.0, 1.125, 2.0, 4.0, 8.0] {
+        let samples = stream(&[10240; 32], |k| {
+            let (q, i) = (std::f64::consts::TAU * ratio * k as f64 / 4096.).sin_cos();
+            pack((i * 480.).round() as i32, (q * 480.).round() as i32)
+        });
+        let gain = (samples
+            .iter()
+            .map(|[i, q]| f64::from(*i).powi(2) + f64::from(*q).powi(2))
+            .sum::<f64>()
+            / samples.len() as f64)
+            .sqrt()
+            / 15360.;
+        println!("f/fout={ratio} amplitude={gain:.8}");
+        assert!(if ratio < 0.1 {
+            (0.97..1.).contains(&gain)
+        } else {
+            gain < 0.001
+        });
+    }
+}
+
+#[test]
+fn every_rotation_disjoint_and_complete() {
+    use slos_rt::decimate::Layout;
+    for a in 0..16384u32 {
+        for n in [9600, 10240, 11000] {
+            let ranges = Layout::new(a, (a + n) % 16384).unwrap().ranges();
+            let mut cursor = a as usize;
+            let mut count = 0;
+            for (j, r) in ranges.iter().enumerate() {
+                assert_eq!(r.start, cursor);
+                assert!(r.end <= 16384);
+                if j == 2 || j == 3 {
+                    assert_eq!(r.len() % 1024, 0);
+                }
+                cursor = r.end % 16384;
+                count += r.len();
+                if j == 5 {
+                    assert_eq!(count, n as usize);
+                }
+            }
+            assert_eq!(count, 16384);
+            assert_eq!(cursor, a as usize);
+        }
+    }
+}
+#[test]
+fn invalid_or_absent_peer_latches_failure() {
+    for result in [None, Some([u32::MAX; 9])] {
+        let mut filter = Filter::default();
+        let mut a = vec![0; 5120];
+        let mut b = vec![0; 1024];
+        let mut guard = vec![MARK; 6144];
+        let parts = [
+            [&mut a[..], &mut [][..]],
+            [&mut b[..], &mut [][..]],
+            [&mut guard[..], &mut [][..]],
+        ];
+        let layout = slos_rt::decimate::Layout::new(0, 10240).unwrap();
+        assert!(
+            filter
+                .join(layout, parts, MARK, || result, |_, _| panic!())
+                .is_none()
+        );
+        let mut bank = vec![MARK; 16384];
+        bank[..10240].fill(0);
+        assert!(
+            filter
+                .consume(&mut bank, 0, 10240, MARK, |_, _| panic!())
+                .is_none()
+        );
+    }
+}
