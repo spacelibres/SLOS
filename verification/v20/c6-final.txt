@@ -1,0 +1,2 @@
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=307073 span_us=992000 host_us=992035 audited=308096 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0

@@ -31,6 +31,12 @@ pub fn list() -> Vec<Value> {
             json!([]),
         ),
         (
+            "slos_c6_verify",
+            "Verify C6 HP and LP telemetry, digital windows and watchdog evidence. No live device access.",
+            json!({}),
+            json!([]),
+        ),
+        (
             "slos_verify",
             "Recalculate counters from the embedded 0.0.19 hardware logs. No live device access.",
             json!({}),
@@ -65,12 +71,14 @@ pub fn call(name: &str, args: &Value) -> Result<Value> {
                 .ok_or("pause_frames must be an integer from 0 to 512")?;
             queue(pause as u32)
         }
+        "slos_c6_verify" if len == 0 => crate::c6::verify(),
         "slos_sweep" if len == 0 => Ok(sweep()),
         "slos_verify" if len == 0 => crate::evidence::verify(),
         "slos_info"
         | "slos_filter_response"
         | "slos_queue_trial"
         | "slos_verify"
+        | "slos_c6_verify"
         | "slos_sweep" => Err("unexpected parameters"),
         _ => Err("unknown tool"),
     }

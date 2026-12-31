@@ -1,0 +1,331 @@
+//! Host acceptance for the RAM-only XIAO C6 port. Never persist samples.
+use slos_ipc::stream::{BYTES, Block, COUNT, Format};
+use std::{
+    io::{self, Read, Write},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn line(p: &mut impl Read) -> Result<String> {
+    let mut result = Vec::new();
+    for _ in 0..160 {
+        let mut byte = [0];
+        p.read_exact(&mut byte)?;
+        if byte[0] == b'\n' {
+            return Ok(String::from_utf8(result)?.trim_end().into());
+        }
+        result.push(byte[0]);
+    }
+    Err("oversized result".into())
+}
+fn request(p: &mut (impl Read + Write), cmd: &[u8; 5]) -> Result<String> {
+    p.write_all(cmd)?;
+    line(p)
+}
+fn stats(p: &mut (impl Read + Write)) -> Result<[u32; 6]> {
+    let reply = request(p, b"SLOS!")?;
+    let body = reply
+        .strip_prefix("STAT ")
+        .and_then(|s| s.strip_suffix(" rf=0"))
+        .ok_or("unexpected status")?;
+    let mut fields = body.split_whitespace();
+    let mut out = [0; 6];
+    for v in &mut out {
+        *v = fields.next().ok_or("short status")?.parse()?;
+    }
+    let [seq, _, peak, jitter, blocks, fed] = out;
+    if fields.next().is_some()
+        || peak == 0
+        || peak >= 1000
+        || jitter >= 500
+        || blocks > seq / 32
+        || fed > seq
+        || seq - fed > 34
+    {
+        return Err("invalid audit".into());
+    }
+    Ok(out)
+}
+
+fn check_frame(buf: &[u8; BYTES], prev: Option<&Block>) -> Result<Block> {
+    let b = Block::decode(buf).ok_or("bad CRC or frame")?;
+    if b.format != Format::Adc12
+        || b.period_ns != 1_000_000
+        || b.first == 0
+        || b.start_us == 0
+        || b.dropped_blocks != 0
+        || b.gaps != 0
+        || b.words.iter().any(|&v| v > 4095)
+    {
+        return Err("invalid D0 block".into());
+    }
+    if let Some(p) = prev
+        && (p.first.checked_add(COUNT as u64) != Some(b.first)
+            || p.start_us
+                .checked_add(32_000)
+                .is_none_or(|t| t.abs_diff(b.start_us) > 500))
+    {
+        return Err("index or timer discontinuity".into());
+    }
+    Ok(b)
+}
+fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
+    for cmd in [b"SLOS-", b"SLOST", b"SLOSW"] {
+        if request(p, cmd)? != "DENY" {
+            return Err("unexpected command acceptance".into());
+        }
+    }
+    let before = stats(p)?;
+    sleep(Duration::from_millis(150));
+    let start = stats(p)?;
+    if start[0]
+        .checked_sub(before[0])
+        .is_none_or(|d| !(140..=350).contains(&d))
+        || start[1] == before[1]
+        || start[5] <= before[5]
+    {
+        return Err("no independent progress during pause".into());
+    }
+    let mut old = None;
+    let mut witness: Option<u32> = None;
+    let mut board = 0;
+    let mut host = Instant::now();
+    let mut first = 0;
+    let mut last_time = 0;
+    for i in 0..n {
+        p.write_all(b"SLOS+")?;
+        let mut buf = [0; BYTES];
+        p.read_exact(&mut buf)?;
+        let mut reply = [0; 4];
+        p.read_exact(&mut reply)?;
+        let digest = u32::from_le_bytes(reply);
+        let arrival = Instant::now();
+        let b = check_frame(&buf, old.as_ref())?;
+        if let Some(mut state) = witness {
+            for (k, adc) in b.words.iter().enumerate() {
+                let seq = (b.first as u32).wrapping_add(k as u32);
+                state = state.rotate_left(7).wrapping_add(seq) ^ (*adc | (*adc << 16));
+            }
+            if state != digest {
+                return Err("LP audit diverged".into());
+            }
+        }
+        witness = Some(digest);
+        if i == 0 {
+            host = arrival;
+            board = b.start_us;
+            first = b.first;
+        }
+        last_time = b.start_us;
+        old = Some(b);
+    }
+    let elapsed = u64::try_from(host.elapsed().as_micros())?;
+    let span = last_time.checked_sub(board).ok_or("time order")?;
+    let end = stats(p)?;
+    if span.abs_diff(u64::from(n - 1) * 32_000) > 500
+        || elapsed.abs_diff(span) > 100_000
+        || u64::from(end[0]) < first + u64::from(n) * 32 - 1
+        || end[4].checked_sub(start[4]) != Some(n)
+        || end[5] <= start[5]
+        || end[1] == start[1]
+        || first + 31 <= u64::from(start[0])
+    {
+        return Err("audit mismatch".into());
+    }
+    println!(
+        "PASS C6 adc_frames={n} samples={} lp_recomputed={} first={first} span_us={span} host_us={elapsed} audited={} peak_us={} jitter_us={} pause_progress={} denied=3 gaps=0 rf=0",
+        n * 32,
+        (n - 1) * 32,
+        end[0],
+        end[2],
+        end[3],
+        start[0] - before[0]
+    );
+    Ok(())
+}
+
+fn inspect(row: &str, index: usize) -> Result<bool> {
+    let fields = row
+        .strip_prefix("C6D ")
+        .and_then(|s| s.strip_suffix(" rf=0"))
+        .ok_or("wrong C6D record")?;
+    let mut words = fields.split_whitespace();
+    let mut values = [0u32; 11];
+    for value in &mut values {
+        *value = words.next().ok_or("short dump")?.parse()?;
+    }
+    let (n, div, time) = [
+        (1024, 3, 60..=72),
+        (1024, 3, 60..=72),
+        (1024, 1, 23..=34),
+        (1024, 0, 11..=21),
+        (4096, 3, 252..=266),
+    ]
+    .get(index)
+    .ok_or("extra trial")?
+    .clone();
+    let [
+        stage,
+        ready,
+        lanes,
+        src,
+        us,
+        written,
+        di,
+        dq,
+        rails,
+        nonzero,
+        outside,
+    ] = values;
+    if words.next().is_some()
+        || stage != 3
+        || ready & 0x7ffff != n | (div << 15)
+        || lanes & 0x1ffffff != 794688
+        || src & 0x78000 != 15 << 15
+        || !time.contains(&us)
+        || written != n
+        || outside != 0
+        || di >= n
+        || dq >= n
+        || rails > 2 * nonzero.min(n)
+        || nonzero > n
+        || di.max(dq) > 2 * nonzero
+    {
+        return Err("bad dump or bank guard".into());
+    }
+    Ok(di > 0 && dq > 0 && rails == 0)
+}
+
+fn dump(p: &mut (impl Read + Write)) -> Result<()> {
+    let mut reference = Vec::new();
+    let mut changing = 0;
+    for pass in 0..2 {
+        p.write_all(b"SLOSD")?;
+        for i in 0..5 {
+            let row = line(p)?;
+            let active = inspect(&row, i)?;
+            if pass == 0 {
+                changing += u32::from(active);
+                println!("{row}");
+                reference.push(row);
+            } else if row != reference[i] {
+                return Err("unstable dump summary".into());
+            }
+        }
+    }
+    println!("DIGITAL windows=5 written=8192 changing_unclipped={changing} outside=0 rf=0");
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let path = args.next().ok_or("expected port")?;
+    let opt = args.next();
+    let mode = match opt.as_deref() {
+        None | Some("--soak") => "normal",
+        Some("--dump") => "dump",
+        Some("--stall") => "stall",
+        _ => return Err("unknown option".into()),
+    };
+    if args.next().is_some() {
+        return Err("unexpected argument".into());
+    }
+    let mut dev = serialport::new(path, 921600)
+        .timeout(Duration::from_millis(1200))
+        .open()?;
+    let p = &mut dev;
+    let hello = request(p, b"SLOS?")?;
+    if hello != format!("SLOS C6 {} {mode} 1000 rf=0", env!("CARGO_PKG_VERSION")) {
+        return Err("wrong image".into());
+    }
+    println!("{hello}");
+    if mode == "dump" {
+        dump(p)?;
+    }
+    if mode == "stall" {
+        p.set_timeout(Duration::from_secs(6))?;
+        if line(p)? != "OFFLINE stalled rf=0" {
+            return Err("missing offline".into());
+        }
+        let time = Instant::now();
+        while time.elapsed() < Duration::from_secs(2) {
+            let row = line(p)?;
+            if row.contains("WDT")
+                && row.contains("rst:")
+                && (800..=1300).contains(&time.elapsed().as_millis())
+            {
+                println!(
+                    "PASS ROM watchdog reset after {} ms",
+                    time.elapsed().as_millis()
+                );
+                return Ok(());
+            }
+        }
+        return Err(io::Error::other("watchdog not confirmed").into());
+    }
+    run(p, if opt.is_some() { 2048 } else { 32 })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reject_bad_digital_evidence() {
+        let good = "C6D 3 99328 794688 491520 65 1024 0 0 0 0 0 rf=0";
+        assert!(!inspect(good, 0).unwrap());
+        assert!(inspect(good, 2).is_err());
+        for (src, bad) in [
+            ("C6D 3", "C6D 2"),
+            ("65 ", "2 "),
+            ("1024", "1023"),
+            ("0 rf=0", "1 rf=0"),
+            ("rf=0", "rf=1"),
+            ("99328", "99329"),
+            ("794688", "0"),
+            ("491520", "1"),
+            ("0 0 0 0 0", "1 1 0 0 0"),
+        ] {
+            assert!(inspect(&good.replace(src, bad), 0).is_err());
+        }
+    }
+    #[test]
+    fn invalid_blocks_are_never_counted() {
+        let b = Block {
+            format: Format::Adc12,
+            first: 1,
+            start_us: 10,
+            period_ns: 1_000_000,
+            dropped_blocks: 0,
+            gaps: 0,
+            words: [0; COUNT],
+        };
+        let valid = Block {
+            first: 33,
+            start_us: 32010,
+            ..b
+        };
+        check_frame(&valid.encode(), Some(&b)).unwrap();
+        let mut bad = valid.encode();
+        bad[39] ^= 1;
+        assert!(check_frame(&bad, Some(&b)).is_err());
+        for v in [
+            b,
+            Block {
+                format: Format::Iq16,
+                ..valid
+            },
+            Block { first: 34, ..valid },
+            Block {
+                start_us: 33000,
+                ..valid
+            },
+            Block { gaps: 1, ..valid },
+            Block {
+                dropped_blocks: 1,
+                ..valid
+            },
+        ] {
+            assert!(check_frame(&v.encode(), Some(&b)).is_err());
+        }
+    }
+}

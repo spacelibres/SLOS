@@ -1,0 +1,24 @@
+# XIAO ESP32-C6 · 移植边界
+
+## 入口与权限
+
+- [Seeed 引脚表](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/)将 D0 映射至 GPIO0。USB Serial/JTAG 使用 GPIO13 和 GPIO12。只在可信开发板启动。HP 与 LP 是异构 RISC-V 核。这个移植没有 S3 的独立任务栈切换、硬件沙箱或同构双核调度能力。
+- [RAM 链接脚本](board-ram.x)将 HP 代码、只读数据、LP 加载副本及 HP 栈限制在 [0x40800000, 0x40820000)。HP 栈最少 16 KiB。再保留四个独立的 64 KiB 区间，结束于 0x40860000。没有 Flash 映射。脚本依赖 esp-bootloader-esp-idf 的启动定义及 esp-hal 的中断片段。更改脚本后要重新链接并检查程序头。
+- [LP 启动布局](https://github.com/espressif/esp-idf/blob/v5.5.1/components/ulp/ld/lp_core_riscv.ld)将复位入口设在偏移 0x80。HP 调用 esp-hal 停止 LP 并清空 16 KiB LP RAM，复制 LP 段至 0x50000080 并逐字节核对，再启动 LP。LP 入口由 Rust 内嵌的两条 RISC-V 汇编伪指令设置 SP 并跳转至 Rust worker。SP 起于 0x50003000 向下增长，代码结束早于 0x50001000。0x50003000 起的 20 字节邮箱只供此程序使用。LP 工作循环不能调用外部函数或依赖 HP 全局指针。
+- [板级端口](src/port.rs)限制裸指针和启动汇编。两个核都运行可信代码，使用原子发布和获取操作，没有独立的密钥或权限域。硬件寄存器和邮箱的可达性没有通过形式证明。
+
+## 实时路径
+
+[HP 定时中断](src/main.rs)独占 SYSTIMER alarm0、ADC1 和 D0，LP 独占应答、校验值及启动标志。每次启动先在 PCR 中清除 SARADC_REG_RST_EN，再构造 HAL 驱动。该顺序来自 ROM RAM 实测，不假定不同修订版的复位状态一致。只报告原始 12 位码，无电压或输入源标定。
+
+HP 写入样本再发布请求序号，LP 只接受上次序号加一（模 2³²）且数值不超过 4,095 的请求。LP 计算 `rotl32(previous,7) + seq` 的模 2³² 结果，再与 `adc × 65537` 异或，初始值为 0x534c4f53。LP 先写入结果再发布同序号应答。HP 同时检查结果、启动标志和应答序号。一个在途请求，超时后不复用同一序号。禁止通过 USB 修改邮箱。
+
+从进入处理函数计时，ADC 必须在 400 µs 内完成，LP 核验须在 700 µs 内结束，处理与组帧检查点须早于 1,000 µs。峰值不含中断入口、退出及最终状态存储。共享的 Executive 和 Packetizer 在 IRQ 内完成单槽交接。GP 从八块队列取数据。只有连续的 32 个样本形成无缺口、无丢弃的块才能喂 TIMG0 看门狗。停顿、漏采或丢块导致停止喂狗。USB 延迟可能使当前请求失败。运行时未承诺最坏耗时或抗恶意主机能力。
+
+## 数字窗口实验
+
+[ESP-IDF 的时钟控制](https://github.com/espressif/esp-idf/blob/v5.5.1/components/esp_hw_support/modem_clock.c#L143-L147)与 [HP SRAM 分配](https://github.com/espressif/esp-idf/blob/v5.5.1/components/soc/esp32c6/register/soc/hp_system_reg.h#L43-L68)提供公开配置依据。数据窗口、通道路由、计数及触发位参照 Florian Euchner 和 ESPARGOS 贡献者的 [ESP-SDR C6 定义](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/targets/esp32c6/chip.h)。这些经验位义只用于固定的 C6 实验。未引入外部 C 工程、厂商 PHY、调谐或发射逻辑。
+
+[独立 Rust 实现](src/port/dump.rs)在启动 ADC 和 LP 前检查所有权与偏移，写入四块存储区共 65,536 个哨兵字。只配置预定义数字时钟、通道路由和一次性窗口。只借用 2 号存储区，从 0x40840000 开始。先停止写入、读回状态、恢复 CPU 所有权和配置，再检查全部区域、清零并复查。任何异常均不能作为成功试验。没有对其他芯片试探寄存器。
+
+C6D 字段依次为阶段、启动前控制值、通道、来源、耗时、被替换字数、I 变化、Q 变化、触轨分量、非零对数及越界变化。低两路各按有符号十位解释。全零结果不能证明有效数据编码、天线来源或物理连续性。不同分频仅与片内时钟进行一致性检查。

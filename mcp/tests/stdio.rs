@@ -50,11 +50,15 @@ fn real_stdio_all_tools() {
         call("slos_queue_trial", json!({"pause_frames":32})),
         call("slos_verify", json!({})),
         call("slos_sweep", json!({})),
+        call("slos_c6_verify", json!({})),
     ]);
     let r = exchange(&inputs);
-    assert_eq!(r.len(), 8);
+    assert_eq!(r.len(), 9);
+    assert_eq!(result(&r[8])["written"], 8192);
+    assert_eq!(result(&r[8])["rf_verified"], false);
+    assert_eq!(result(&r[8])["normal"]["samples"], 65536);
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-11-25");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 6);
     assert_eq!(result(&r[2])["device_access"], false);
     assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.97488688).abs() < 1e-5);
     assert!(result(&r[4])["gain"].as_f64().unwrap() < 0.001);

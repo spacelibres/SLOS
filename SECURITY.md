@@ -1,8 +1,12 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.19 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.20 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
-## 威胁模型
+## XIAO ESP32-C6
+
+[独立板级约定](boards/xiao-c6/PORT.md)使用五字节命令，无换行。默认只允许身份、汇总与下一帧 D0 查询。dump-lab 额外允许读启动时的五行数字摘要。任何 USB 命令都不能改变硬件参数、启动新的采样窗口或喂狗。LP 逐笔计算结果由 HP 复核，无法认证设备或抵御掌握固件控制权的攻击者。HP、LP 和两者共享的 RAM 均处于信任边界内。未移植 S3 的硬件栈保护和受限任务切换。失败后拒绝继续交付，已开始的响应可能完成。看门狗复位后按启动环境决定运行内容。开发板需专用并允许 RAM 试验及复位。
+
+## XIAO ESP32-S3 威胁模型
 
 默认将 USB 输入视为不可信数据。可信基础包括板级启动、两个执行域、依赖及编译工具、硬件和 ROM。用户能访问本机串口即可读出采样。没有身份认证、保密传输、安全启动策略或物理防拆。ROM 下载模式和 USB JTAG 处于应用协议之外。
 

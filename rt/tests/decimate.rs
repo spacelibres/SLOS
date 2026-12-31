@@ -173,3 +173,37 @@ fn invalid_or_absent_peer_latches_failure() {
         );
     }
 }
+
+#[test]
+fn higher_folding_neighborhoods() {
+    // Test both sides. At multiples of 8 the rolling sums have unity
+    // response, so a single boxcar zero limits suppression nearby.
+    for harmonic in [5, 6, 7, 8, 9, 12, 16, 24, 32, 64] {
+        let mut peak = 0.0f64;
+        for offset in -2..=2 {
+            let ratio = f64::from(harmonic) + f64::from(offset) / 16.;
+            let samples = stream(&[10240; 16], |k| {
+                let (q, i) = (std::f64::consts::TAU * ratio * k as f64 / 4096.).sin_cos();
+                pack((i * 480.).round() as i32, (q * 480.).round() as i32)
+            });
+            let energy: f64 = samples
+                .iter()
+                .map(|[i, q]| f64::from(*i).powi(2) + f64::from(*q).powi(2))
+                .sum();
+            let gain = (energy / samples.len() as f64).sqrt() / 15360.;
+            let x = std::f64::consts::PI * ratio;
+            let comb = if harmonic % 8 == 0 && offset == 0 {
+                1.
+            } else {
+                (x.sin() / (8. * (x / 8.).sin())).powi(4)
+            };
+            let ideal = ((x / 8.).sin() / (512. * (x / 4096.).sin()) * comb).abs();
+            assert!((gain - ideal).abs() < 0.001);
+            peak = peak.max(gain);
+        }
+        println!("FOLD harmonic={harmonic} peak={peak:.8}");
+        if harmonic == 8 {
+            assert!((0.01..0.02).contains(&peak));
+        }
+    }
+}

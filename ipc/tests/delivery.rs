@@ -189,3 +189,68 @@ fn rate_schedule_stride_and_wire_separation() {
     assert!(Packet::decode_mode(&Packet::Data(frame(1)).encode(), true).is_none());
     assert!(Packet::decode_mode(&Packet::End([0; 13]).encode(), true).is_none());
 }
+
+#[test]
+fn repeated_random_credit_starvation_matches_reference() {
+    use slos_ipc::delivery::{Fifo, RATE_FRAMES, STRIDE, WIDTH, endpoint};
+    use std::collections::VecDeque;
+    for seed in 1..=32u32 {
+        let mut rng = seed;
+        let mut oracle = VecDeque::new();
+        let mut fifo = Fifo::<true>::default();
+        let (mut drops, mut high, mut first, mut last, mut recovery) = (0, 0, 0, 0, 0);
+        for sequence in 1..=RATE_FRAMES {
+            let position = endpoint(sequence).unwrap();
+            let segment = (position + WIDTH - STRIDE).div_ceil(10240);
+            let f = Frame {
+                sequence,
+                segment,
+                first: position,
+                cut_us: segment * 640,
+                ..Frame::default()
+            };
+            let accepted = oracle.len() < CAPACITY;
+            assert_eq!(fifo.offer(f), Some(accepted));
+            if accepted {
+                oracle.push_back(Frame {
+                    dropped: drops,
+                    ..f
+                });
+                high = high.max(oracle.len() as u32);
+                if last != 0 && recovery == 0 {
+                    recovery = sequence;
+                }
+            } else {
+                if first == 0 {
+                    first = sequence;
+                }
+                last = sequence;
+                recovery = 0;
+                drops += 1;
+            }
+            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            if rng >> 28 == 0 {
+                for _ in 0..((rng >> 20) & 15) {
+                    assert_eq!(fifo.pop(), oracle.pop_front());
+                }
+            }
+            assert_eq!(
+                fifo.counters(),
+                [
+                    sequence,
+                    drops,
+                    oracle.len() as u32,
+                    high,
+                    first,
+                    last,
+                    recovery
+                ]
+            );
+        }
+        while !oracle.is_empty() {
+            assert_eq!(fifo.pop(), oracle.pop_front())
+        }
+        assert_eq!(fifo.pop(), None);
+        assert!(drops > 0 && high == 8);
+    }
+}

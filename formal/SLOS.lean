@@ -1056,4 +1056,46 @@ theorem three_losses (n a b c : ℕ) (balance : 4416 = n+a+b+c) :
 #print axioms repeated_gap
 #print axioms three_losses
 
+-- C6 HP/LP parallel execution. Arithmetic contracts only.
+theorem c6_reserved_banks (bank i : ℕ) (b : bank < 4) (word : i < 16384) :
+    let addr := 0x40820000 + bank * 65536 + 4 * i
+    0x40820000 ≤ addr ∧ addr + 4 ≤ 0x40860000 ∧
+    (0x40840000 ≤ addr ∧ addr < 0x40850000 ↔ bank = 2) := by
+  dsimp
+  omega
+
+theorem c6_tail (n i : ℕ) (size : n = 1024 ∨ n = 4096) (inside : i < n) :
+    0x40840000 + 4*i + 4 ≤ 0x40844000 ∧
+    4*16384-n ≥ 61440 := by omega
+
+theorem c6_lp_bounds (len sp : ℕ) (code : len < 0xf80)
+    (stack : 0x50001000 ≤ sp ∧ sp ≤ 0x50003000) :
+    0x50000080 + len < sp ∧ sp + 20 ≤ 0x50004000 := by omega
+
+theorem c6_adc_replication (a : ℕ) (bound : a < 4096) :
+    a*65537 < 2^32 ∧ a*65537%65536 = a ∧ a*65537/65536 = a := by omega
+
+theorem c6_ack_fresh (n : ℕ) (valid : n < 2^32) :
+    (n+1)%(2^32) ≠ n ∧ ((n+1)%(2^32) = 0 ↔ n = 2^32-1) := by omega
+
+theorem c6_block_ack (previous last : ℕ)
+    (p : previous < 2^32) (l : last < 2^32)
+    (next : (last + 2^32 - previous) % (2^32) = 32) :
+    last = (previous+32)%(2^32) ∧ (last < previous → last < 32) := by omega
+
+theorem c6_audit_budget (adc reply : ℕ) (a : adc < 400) (r : reply < 700) (order : adc ≤ reply) :
+    300 < 1000-reply ∧ reply-adc < 700-adc := by omega
+
+theorem c6_host_chain (n : ℕ) (pos : 1 ≤ n) :
+    (n-1)*32 + 32 = n*32 ∧ (n-1)*32000 + 32000 = n*32000 := by omega
+
+#print axioms c6_reserved_banks
+#print axioms c6_tail
+#print axioms c6_lp_bounds
+#print axioms c6_adc_replication
+#print axioms c6_ack_fresh
+#print axioms c6_block_ack
+#print axioms c6_audit_budget
+#print axioms c6_host_chain
+
 end SLOS

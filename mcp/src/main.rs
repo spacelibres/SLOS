@@ -1,4 +1,5 @@
 //! Local, bounded stdio MCP server. No file names, devices or subprocesses.
+mod c6;
 mod evidence;
 mod tools;
 use serde_json::{Value, json};

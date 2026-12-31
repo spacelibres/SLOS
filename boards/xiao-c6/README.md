@@ -1,0 +1,58 @@
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.20
+
+[实测与边界](../../verification/v20/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+
+高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个实验窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
+
+## RAM-only procedure
+
+Use a dedicated XIAO C6 with D0 free of sensitive signals. Use native USB. Check the device identity, board label and port before every reset. Never infer the model from VID/PID. A ROM reset stops the running application. Keep both `--ram` and `--no-stub` on every firmware load. No Flash erase, write, vendor PHY initialization, tuning or transmit command is part of this procedure.
+
+Build the host binary at the repository root. Set the port to the one actually confirmed on this machine. The commands use a nightly Rust toolchain with rust-src, the RISC-V target and espflash 4.7.0. A preinstalled riscv32imac-unknown-none-elf standard library also permits building without -Zbuild-std=core. The LP section uses a physical load address in HP RAM. Use a loader that honors the ELF physical addresses.
+
+```powershell
+$port = 'COM6'
+cargo build --release --locked -p slos-probe --bin slos-c6
+espflash board-info --no-stub --after no-reset --port $port
+```
+
+Require ESP32-C6, a matching USB identity and an unlocked development board. Review the [memory map](PORT.md) before loading. In the board directory, choose exactly one configuration. Use the ordinary image last. The stall image intentionally resets the chip, so an existing Flash application may boot depending on the reset environment.
+
+```powershell
+Push-Location boards/xiao-c6
+try {
+    cargo +nightly build -Zbuild-std=core --release --locked
+    if ($LASTEXITCODE) { throw 'C6 build failed' }
+    $elf = 'target/riscv32imac-unknown-none-elf/release/slos-xiao-c6'
+    espflash flash --chip esp32c6 --port $port --ram --no-stub $elf
+    if ($LASTEXITCODE) { throw 'C6 load failed' }
+    Start-Sleep -Milliseconds 350
+    ../../target/release/slos-c6.exe $port
+    if ($LASTEXITCODE) { throw 'probe failed' }
+} finally { Pop-Location }
+```
+
+| Board build option | Probe argument | Acceptance |
+| --- | --- | --- |
+| default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features dump-lab` | `--dump` | Five boot-only digital windows, stable double read and 2,048 ADC frames |
+| `--features stall-lab` | `--stall` | Invoke immediately after RAM load. LP withholds acknowledgement 4,000. Require OFFLINE and ROM watchdog reset |
+
+Use a fresh boot after a failed trial. Never count a timeout, partial transfer or absent terminal check as a pass. Regular and dump long runs need about 66 seconds each. The [host program](../../probe/src/bin/slos-c6.rs) keeps sample words in memory for verification and emits aggregate metrics.
+
+## Wire format
+
+USB commands are five ASCII bytes without LF. A partial command expires after 50 ms. Send one command and wait for its complete response. Unknown five-byte commands receive DENY. Idle operation sends no sample stream.
+
+| Request | Response |
+| --- | --- |
+| `SLOS?` | Board, version, mode, period in µs and RF status |
+| `SLOS!` | STAT with LP sequence, digest, interrupt peak µs, maximum observed interval error µs, drained blocks and last watchdog-qualified sample index |
+| `SLOS+` | Next complete [SLB2](../../ipc/src/stream.rs) ADC block including CRC, followed by a little-endian u32 LP digest for its last sample. 172 bytes in total |
+| `SLOSD` | Only in dump-lab. Five read-only summaries. Never retriggers acquisition |
+
+The next frame can begin before the request. The host uses the first frame's trailing digest as a seed and recomputes subsequent digests from received ADC values. CRC and the running digest detect errors without authenticating the source. The digest does not prove independent analogue conversion.
+
+## 日本語
+
+XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。通常モードは無線信号を取得しません。試験用イメージで取得したデジタル値はすべてゼロでした。

@@ -1,0 +1,16 @@
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=67425 span_us=992000 host_us=991985 audited=68448 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=68609 span_us=992000 host_us=991911 audited=69632 peak_us=85 jitter_us=0 pause_progress=152 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=69793 span_us=992000 host_us=992094 audited=70816 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=70977 span_us=992000 host_us=992393 audited=72000 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=72161 span_us=992000 host_us=992091 audited=73184 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=73345 span_us=992000 host_us=991979 audited=74368 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=74529 span_us=992000 host_us=992140 audited=75552 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0
+SLOS C6 0.0.20 normal 1000 rf=0
+PASS C6 adc_frames=32 samples=1024 lp_recomputed=992 first=75713 span_us=992000 host_us=991878 audited=76736 peak_us=85 jitter_us=0 pause_progress=151 denied=3 gaps=0 rf=0

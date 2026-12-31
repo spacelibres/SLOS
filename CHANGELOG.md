@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.20 · 2027-01-01
+
+- 中文 · 新增 XIAO ESP32-C6 双核 RAM 移植、定时 ADC、LP 回执、看门狗、数字采样实验和 MCP 复核。修正 RAM 启动时的 ADC 复位状态与 USB 诊断造成的采样缺口。[实测](verification/v20/README.md)含高阶折叠频带与 S3 回归，尚无射频归因。
+- English · Added XIAO C6 HP/LP ADC acquisition, a Rust host probe, watchdog injection, guarded digital capture and MCP checks. Corrected ADC initialization and moved packetization out of the USB path. Higher alias tests and S3 regression included. RF unverified.
+- 日本語 · XIAO C6 の HP/LP による ADC 取得、監視、デジタル取得試験と MCP 検証を追加。起動時の ADC 設定と USB 処理中の欠落を修正し、高次折り返しと S3 の回帰を検証しました。RF 受信は未確認です。
+
 ## 0.0.19 · 2027-01-01
 
 - 中文 · 过滤后的交付扩展至单次 16,384 段和三次背压恢复。改用 512 点累加与四级八点滑动和，增加双核合成对照、WASM 固定向量、MCP 扫频及 13 条证明。[实测与局限](verification/v19/README.md)。
