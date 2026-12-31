@@ -12,6 +12,7 @@ use esp_hal::{
 };
 use esp_sync::NonReentrantMutex;
 use slos_ipc::{Channel, Publisher, stream::Sink};
+use slos_rt::protection::Resource;
 use slos_rt::{Event, Executive, packet::Packetizer};
 use static_cell::StaticCell;
 
@@ -68,9 +69,7 @@ fn sample() {
     ISR.with(|slot| {
         let Some(task) = slot.as_mut() else { halt() };
         task.timer.clear_interrupt();
-        if Cpu::current() != Cpu::AppCpu {
-            halt()
-        }
+        crate::port::require_adc();
         if let Some(last) = task.previous.replace(start) {
             let error = start.wrapping_sub(last).abs_diff(PERIOD.get().into());
             JITTER_US.store(
@@ -154,7 +153,10 @@ pub fn run(
         core::hint::spin_loop()
     }
     #[cfg(feature = "isolation-lab")]
-    crate::port::pms::test_write(true);
+    {
+        crate::port::pms::test_write(true);
+        crate::port::pms::probe_banks();
+    }
     assert!(crate::port::pms::healthy());
     BOOT.store(3, core::sync::atomic::Ordering::Release);
     let exec = Executive::new(tx, cpu as u8, now(), PERIOD).with_background(tap, 2);
@@ -176,11 +178,14 @@ pub fn run(
     }
 }
 pub(crate) extern "C" fn pack() -> ! {
+    crate::port::require(Resource::Stream);
     let mut job = JOB.with(|s| s.take().unwrap());
     let mut processed = 0u32;
     loop {
+        crate::port::require(Resource::PacketBank);
         match job.step() {
             Ok(true) => {
+                crate::metrics::packed(job.last_start_us().unwrap());
                 processed = processed.wrapping_add(1);
                 PACKETS.store(processed, Relaxed);
             }
@@ -197,7 +202,16 @@ pub(crate) extern "C" fn audit() -> ! {
     STARTS.store(generation, Relaxed);
     let mut count = 0u32;
     loop {
+        crate::port::require(Resource::AuditBank);
         count = count.wrapping_add(1);
+        #[cfg(feature = "breach-lab")]
+        if count == 626 {
+            crate::port::pms::trigger()
+        }
+        #[cfg(feature = "panic-lab")]
+        if count == 626 {
+            panic!("audit exception experiment")
+        }
         let pattern = core::hint::black_box([count ^ generation; 32]);
         let before = PACKETS.load(Relaxed);
         #[cfg(feature = "isolation-lab")]

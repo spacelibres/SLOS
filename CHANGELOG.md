@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.4 · 2026-12-31
+
+- 中文 · 增加资源所有权表、任务栈硬件访问控制、首个致命故障锁定和切换计时。USB v2 增加 FAULT 和 BENCH。实测跨区读写拒绝、运行中越权、panic 和超时复位。两核共享权限配置及公共 RAM。
+- English · Add fixed resource ownership, banked task stacks, first-fault reporting and timing measurements. USB v2 adds FAULT and BENCH. Verify denied reads and writes, live protection faults, panic and timeout resets. Both CPUs share the configuration and common RAM.
+- 日本語 · 資源の所有権、タスク別スタック保護、最初の致命的な異常の記録、実行時間計測を追加。USB v2 に FAULT と BENCH を追加。領域外アクセス拒否、実行中の保護違反、panic、停止時のリセットを実機で確認。権限設定と共通 RAM は両 CPU で共有します。
+
 ## 0.0.3 · 2026-12-31
 
 - 中文 · 将全系列硬件共用的 Rust 实时系统目标写入[项目约定](MISSION.md)。引入静态优先级调度、独立栈和现场切换。XIAO S3 实测两核 SRAM 代码写保护、抢占恢复及自检任务限次重启。USB v2 新增只读 KERNEL。仍共享可写内存，尚未接入射频。

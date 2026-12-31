@@ -36,7 +36,12 @@ SECTIONS {
   .alias_reserve (NOLOAD) :
   {
     . = MAX(., ADDR(.text) + SIZEOF(.text) - 0x6f0000);
-    . = ALIGN(16);
+    . = ALIGN(256);
+    _slos_pack = .;
+    . += 0x4100;
+    _slos_audit = .;
+    . += 0x4100;
+    _slos_common = .;
   } > RWDATA
   INCLUDE "rwdata.x"
 }
@@ -50,5 +55,6 @@ INCLUDE "metadata.x"
 INCLUDE "eh_frame.x"
 INCLUDE "hal-defaults.x"
 ASSERT(_slos_split >= 0x40378100 && _slos_split < 0x403e0000, "bad SRAM split")
-ASSERT(ADDR(.data) >= _slos_split - 0x6f0000, "data overlaps protected code")
+ASSERT(_slos_pack == _slos_split - 0x6f0000, "gap before task RAM")
+ASSERT(ADDR(.data) >= _slos_common, "shared RAM overlaps task RAM")
 ASSERT(_stack_start - _stack_end >= 16384, "not enough stack")

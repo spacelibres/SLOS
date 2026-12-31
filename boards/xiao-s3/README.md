@@ -28,11 +28,13 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.3 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.4 gp=0 period=1000 rf=0 mode=normal |
 | HEALTH | PROGRESS followed by the low 32 bits of the acquisition counter |
 | READ | DATA followed by seven unsigned decimal fields |
 | STATUS | STATUS, IRQ count, samples consumed by the background task, retries, peak ISR body µs, watchdog feeds after startup, maximum absolute inter-IRQ interval error µs |
 | KERNEL | KERNEL followed by ten decimal fields described below |
+| BENCH | BENCH, stack test mask, switch callbacks, peak callback µs, samples processed, peak acquisition-to-packetizer µs, count at or above 1000 µs |
+| FAULT | FAULT followed by a single unsigned code, available even offline if GP is responsive |
 | FRAME | BLOCK 168 and LF, then exactly 168 binary bytes |
 | Other | ERR DENIED |
 
@@ -41,6 +43,10 @@ KERNEL is an additive read-only command in 0.0.3. It returns ten u32 values in o
 An idle console typically receives ERR STALE on the first READ. This removes the expired sample. Retry after the next period. ERR EMPTY means no pending sample. ERR INVALID rejects inconsistent metadata. ERR OFFLINE means the supervisor latched a fault. HELLO alone does not certify that the second core is running. Check HEALTH and advancing records with the probe.
 
 The 400 µs ADC polling budget relies on a live clock and returning HAL calls. The sample timestamp is taken before conversion. No input voltage calibration or RF demodulation is performed.
+
+BENCH and FAULT were added in 0.0.4. BENCH is unavailable offline. Its mask is normally zero. In isolation-lab the low four bits record denied read and write to the packet bank, then denied read and write to the audit bank. Expect 15. Timings are cumulative maxima at microsecond resolution. The callback measurement excludes some entry and exit work. The packetizer measurement starts at the sample's ISR timestamp and ends after its step, even when the FIFO is full. It excludes USB transport.
+
+FAULT returns 0 while healthy, 1 for SRAM protection, 2 for stack or context integrity, 3 for scheduler failure, 4 for panic, 5 for resource authority, 6 for failed supervision and 7 for other execution failure. The first terminal reason wins until reset. Recoverable self-test faults remain in KERNEL. USB cannot clear the latch.
 
 ### Block format
 
@@ -65,5 +71,6 @@ Only load lab images on a dedicated, bare development board. These are compile-t
 - Normal firmware uses the build commands above. Append `--soak` after the probe's port to check 2048 frames in one run.
 - From boards/xiao-s3 run `cargo +esp build --release --locked --features isolation-lab`. Repeat the RAM load above. From the repository root run `cargo run --release --locked -p slos-probe -- COM5 --isolation`. Expect both boot permission probes, two preemptions with successful resumes, one fault and one fresh audit entry after quarantine. Lab features are mutually exclusive.
 - Build with `--features transient-lab` to skip acquisition on IRQ 256. Load into RAM, then run the already compiled host probe with `COM5 --transient`. Expect one retry and one gap.
-- Build with `--features stall-lab` to disable the interrupt on IRQ 5000. Immediately after RAM load, run the compiled probe with `COM5 --stall`. It checks OFFLINE and listens for the ROM reset reason. No more commands are sent after OFFLINE.
+- Build with `--features stall-lab` to disable the interrupt on IRQ 5000. Immediately after RAM load, run the compiled probe with `COM5 --stall`. Expect FAULT 6. The verifier checks offline rejection, reads the fault twice and listens for the ROM reset reason.
+- Use the same procedure with `--features breach-lab` and `COM5 --breach` for a denied write by the self-test into reserved packet padding. Expect FAULT 1. Use `--features panic-lab` and `COM5 --panic` for an explicit self-test panic. Expect FAULT 4. Both experiments start on self-test iteration 626. Prebuild the host probe to avoid missing the reset window.
 - Rebuild without features and reload the normal RAM firmware after the experiments. Do not copy binaries between modes.

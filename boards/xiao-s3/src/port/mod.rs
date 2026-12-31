@@ -1,2 +1,25 @@
 pub(crate) mod context;
 pub(crate) mod pms;
+
+use crate::stop;
+use esp_hal::system::Cpu;
+use slos_rt::protection::{Fatal, Resource, Role};
+
+/// CPU 0 never executes an RT job. On CPU 1 the hardware permission
+/// readback identifies the active thread. Capture is only entered by the ISR.
+pub(crate) fn require(r: Resource) {
+    let role = if Cpu::current() == Cpu::ProCpu {
+        Role::Supervisor
+    } else {
+        pms::active()
+    };
+    if !role.permits(r) {
+        stop(Fatal::Authority)
+    }
+}
+
+pub(crate) fn require_adc() {
+    if Cpu::current() != Cpu::AppCpu || !Role::Capture.permits(Resource::Adc) {
+        stop(Fatal::Authority)
+    }
+}

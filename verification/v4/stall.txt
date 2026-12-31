@@ -1,0 +1,5 @@
+SLOS 2 0.0.4 gp=0 period=1000 rf=0 mode=stall
+KERNEL 1 0 1873 0 1873 0 0 111 1 0
+OFFLINE after 4221 ms
+FAULT 6 latched, five requests offline
+PASS ROM reports TG0WDT_SYS_RST 901 ms after OFFLINE

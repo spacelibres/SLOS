@@ -46,7 +46,10 @@ fn discard_partial_frame_and_account_for_overload() {
     for i in 1..=340 {
         let event = rt.on_interrupt(i * 1000, || (i != 20).then_some(i as u16));
         assert_eq!(task.step().unwrap(), event != Retry);
+        let accepted = if event == Retry { i - 1 } else { i };
+        assert_eq!(task.last_start_us(), Some(accepted * 1000));
         assert!(!task.step().unwrap());
+        assert_eq!(task.last_start_us(), Some(accepted * 1000));
     }
     for i in 0..8 {
         let b = src.pop().unwrap().unwrap();

@@ -1,6 +1,9 @@
 //! Xtensa windowed ABI. This is the only SLOS task-register restore path.
 //! See PORT.md for ownership, the esp-hal 1.3 contract and failure modes.
-use crate::halt;
+use super::pms;
+use crate::stop;
+use slos_rt::protection::{Fatal, Role};
+const ROLES: [Role; 3] = [Role::Packet, Role::Audit, Role::Idle];
 use core::{
     mem::MaybeUninit,
     ptr,
@@ -24,7 +27,7 @@ const IDLE: usize = 2;
 const CANARY: u32 = 0x534c4f53;
 const GUARD: usize = 128;
 const _: () = assert!(size_of::<TrapFrame>() <= 256);
-static STACKS: [StaticCell<Stack<SIZE>>; 2] = [const { StaticCell::new() }; 2];
+
 static SWITCH: StaticCell<Stack<8192>> = StaticCell::new();
 static STATE: NonReentrantMutex<Option<Port>> = NonReentrantMutex::new(None);
 static TICK: AtomicU32 = AtomicU32::new(0);
@@ -75,7 +78,7 @@ impl Thread {
             || !sp.is_multiple_of(16)
             || unsafe { guard(self.low).read_volatile() } != self.marker
         {
-            halt()
+            stop(Fatal::Stack)
         }
     }
     fn fresh(&mut self, entry: Entry) {
@@ -129,7 +132,7 @@ unsafe fn install(idle: usize) {
         if i == IDLE {
             Thread::new(idle, idle_marker)
         } else {
-            let low = STACKS[i].init_with(Stack::new).bottom().expose_provenance();
+            let low = pms::stack(i);
             Thread::new(low, CANARY)
         }
     });
@@ -180,9 +183,16 @@ unsafe fn install(idle: usize) {
 }
 
 extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFrame {
-    STATE.with(|s| {
+    let start = crate::now();
+    let ptr = STATE.with(|s| {
         let port = s.as_mut().unwrap();
+        if crate::FAULT.code() != 0 || !pms::healthy() {
+            stop(Fatal::Protection)
+        }
         let old = port.active;
+        if pms::active() != ROLES[old] {
+            stop(Fatal::Protection)
+        }
         let current = &port.threads[old];
         let addr = saved.addr();
         if Cpu::current() != Cpu::AppCpu
@@ -191,14 +201,14 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
             || addr > current.low + SIZE - size_of::<TrapFrame>()
             || next.addr() != port.switch_base + 8192 - 256
         {
-            halt()
+            stop(Fatal::Stack)
         }
         // SAFETY: HAL invokes this private handler with all level 1-3
         // interrupts masked on the switch stack. Only A1 is inspected. Other
         // fields may contain uninitialized bytes and are copied as raw bytes.
         unsafe {
             if guard(port.switch_base).read_volatile() != CANARY {
-                halt()
+                stop(Fatal::Stack)
             }
             current.check((&raw const (*saved).A1).read() as usize);
         }
@@ -215,9 +225,12 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
                 increment(&FAULTS);
                 Action::Fault
             }
-            _ => halt(),
+            _ => stop(Fatal::Stack),
         };
-        let chosen = port.policy.select(port.epoch, reason).unwrap();
+        let chosen = port
+            .policy
+            .select(port.epoch, reason)
+            .unwrap_or_else(|_| stop(Fatal::Schedule));
         let dest = chosen.task.unwrap_or(IDLE);
         if dest == old {
             return saved;
@@ -230,16 +243,22 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
         // disjoint. No code on either CPU accesses this store during switch.
         unsafe { ptr::copy_nonoverlapping(saved, from.frame.as_mut_ptr(), 1) }
         from.valid = reason != Action::Fault;
+        // Still on the common switch stack. The previous stack may no
+        // longer be accessed after committing the next permission mask.
+        pms::select(ROLES[dest]);
         let to = &mut port.threads[dest];
         if chosen.restart {
             if dest != 1 || to.valid {
-                halt()
+                stop(Fatal::Stack)
             }
+            // SAFETY: only the retired, resource-free audit stack, mapped
+            // above. Its previous task can never be resumed.
+            unsafe { ptr::write_bytes(ptr::with_exposed_provenance_mut::<u8>(to.low), 0, SIZE) }
             to.fresh(port.entries[dest]);
             increment(&RESTARTS);
         }
         if !to.valid {
-            halt()
+            stop(Fatal::Stack)
         }
         // SAFETY: the saved A1 was initialized by hardware or fresh(), and
         // next is the 256-byte restore area of the separate switch stack.
@@ -252,7 +271,9 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
         port.active = dest;
         increment(&CHANGES);
         next
-    })
+    });
+    crate::metrics::switched(start);
+    ptr
 }
 
 pub(crate) fn tick(n: u32) {
@@ -271,7 +292,7 @@ pub(crate) fn retire_audit() -> ! {
     // a stack containing live peripheral owners, guards or borrowed buffers.
     ACTION.store(2, Release);
     hal::request_context_switch(Cpu::AppCpu);
-    halt()
+    stop(Fatal::Stack)
 }
 pub(crate) fn stats() -> [u32; 5] {
     [

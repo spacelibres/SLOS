@@ -1,0 +1,5 @@
+SLOS 2 0.0.4 gp=0 period=1000 rf=0 mode=panic
+KERNEL 1 0 1906 0 1906 0 0 113 1 0
+OFFLINE after 4105 ms
+FAULT 4 latched, five requests offline
+PASS ROM reports TG0WDT_SYS_RST 980 ms after OFFLINE

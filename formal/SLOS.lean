@@ -25,7 +25,7 @@ theorem checked_deadline (d n p : ℕ) (hp : 0 < p) (fits : n+p < 2^64) :
   omega
 
 inductive Command where
-  | hello | health | read | frame | status | kernel | invalid
+  | hello | health | read | frame | status | kernel | bench | fault | invalid
 
 -- READ consumes only the diagnostic slot. FRAME consumes a separate FIFO.
 def consumes (live : Bool) (cmd : Command) : Bool :=
@@ -176,5 +176,65 @@ theorem no_writable_code (offset split : ℕ) :
 #print axioms disjoint_stacks
 #print axioms restore_bound
 #print axioms no_writable_code
+
+-- World-0 low byte. Each area has a two-bit R/W field.
+inductive Owner where
+  | supervisor | capture | packet | audit | idle
+  deriving DecidableEq
+inductive Resource where
+  | console | watchdog | adc | stream | packetBank | auditBank
+  deriving DecidableEq
+def owner : Resource → Owner
+  | .console | .watchdog => .supervisor
+  | .adc => .capture
+  | .stream | .packetBank => .packet
+  | .auditBank => .audit
+def grant (o : Owner) (r : Resource) := o = owner r
+theorem unique_owner (a b : Owner) (r : Resource)
+    (ha : grant a r) (hb : grant b r) : a = b := ha.trans hb.symm
+
+def mask : Owner → ℕ
+  | .packet => 0xcd
+  | .audit => 0xf1
+  | _ => 0xc1
+def field (o : Owner) (i : ℕ) := (mask o / (4^i)) % 4
+
+theorem packet_bank_exact (o : Owner) :
+    field o 1 = if o = owner .packetBank then 3 else 0 := by
+  cases o <;> decide
+theorem audit_bank_exact (o : Owner) :
+    field o 2 = if o = owner .auditBank then 3 else 0 := by
+  cases o <;> decide
+theorem banks_exclusive (o : Owner) :
+    field o 1 = 0 ∨ field o 2 = 0 := by cases o <;> decide
+theorem shared_and_code (o : Owner) :
+    field o 0 = 1 ∧ field o 3 = 3 := by cases o <;> decide
+theorem private_stack_in_bank (base sp : ℕ)
+    (low : base + 256 + 132 ≤ sp) (high : sp ≤ base + 256 + 16384) :
+    base + 256 < sp ∧ sp - 1 < base + 0x4100 := by omega
+theorem disjoint_banks (base x : ℕ)
+    (inside : base ≤ x ∧ x < base + 0x4100) :
+    ¬ (base + 0x4100 ≤ x ∧ x < base + 2 * 0x4100) := by omega
+
+def latch (old next : ℕ) := if old = 0 then next else old
+theorem first_fault (old next : ℕ) (h : old ≠ 0) : latch old next = old := by
+  simp [latch, h]
+theorem fatal_denies_feed (code : ℕ) (live : Bool) (obs last now x y a b : ℕ)
+    (h : code ≠ 0) :
+    ¬ feed true (live && decide (code = 0)) obs last now x y a b := by
+  simp [feed,h]
+theorem latency_budget (start finish : ℕ) (ordered : start ≤ finish)
+    (budget : finish - start < 1000) : start ≤ finish ∧ finish < start + 1000 := by omega
+
+#print axioms unique_owner
+#print axioms packet_bank_exact
+#print axioms audit_bank_exact
+#print axioms banks_exclusive
+#print axioms shared_and_code
+#print axioms private_stack_in_bank
+#print axioms disjoint_banks
+#print axioms first_fault
+#print axioms fatal_denies_feed
+#print axioms latency_budget
 
 end SLOS

@@ -3,22 +3,30 @@
 #![no_main]
 #![deny(unsafe_code)]
 mod jobs;
+mod metrics;
 #[allow(unsafe_code)]
 mod port;
-#[cfg(any(
-    all(feature = "transient-lab", feature = "stall-lab"),
-    all(
-        feature = "isolation-lab",
-        any(feature = "stall-lab", feature = "transient-lab")
-    )
-))]
-compile_error!("Choose exactly one fault experiment");
+use slos_rt::protection::{Fatal, FaultLatch, Resource};
+static FAULT: FaultLatch = FaultLatch::new();
+const _: () = assert!(
+    cfg!(feature = "isolation-lab") as u8
+        + cfg!(feature = "transient-lab") as u8
+        + cfg!(feature = "stall-lab") as u8
+        + cfg!(feature = "panic-lab") as u8
+        + cfg!(feature = "breach-lab") as u8
+        <= 1,
+    "select one lab mode"
+);
 const MODE: &str = if cfg!(feature = "isolation-lab") {
     "isolation"
 } else if cfg!(feature = "transient-lab") {
     "transient"
 } else if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "breach-lab") {
+    "breach"
+} else if cfg!(feature = "panic-lab") {
+    "panic"
 } else {
     "normal"
 };
@@ -46,9 +54,13 @@ const PERIOD: NonZeroU32 = NonZeroU32::new(1000).unwrap();
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
-    halt()
+    stop(Fatal::Panic)
 }
 fn halt() -> ! {
+    stop(Fatal::Execution)
+}
+fn stop(cause: Fatal) -> ! {
+    FAULT.raise(cause);
     loop {
         core::hint::spin_loop()
     }
@@ -89,12 +101,14 @@ fn main() -> ! {
     if gp != Cpu::ProCpu {
         halt()
     }
+    port::require(Resource::Console);
     let config =
         Config::default().with_tx(TxConfig::default().with_timeout(Duration::from_millis(5)));
     let mut usb = UsbSerialJtag::new(p.USB_DEVICE, p.GPIO20, p.GPIO19, config).unwrap();
     let mut manager = CpuControl::new(p.CPU_CTRL);
     let (tx, rx) = IPC.init_with(Channel::default).split();
     let (sink, mut source) = STREAM.init_with(Pipe::default).split();
+    port::require(Resource::Watchdog);
     let mut wdt = TimerGroup::new(p.TIMG0).wdt;
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
@@ -111,9 +125,15 @@ fn main() -> ! {
     loop {
         let t = now();
         service.supervise(t);
-        if gate.allow(t, service.live() && port::pms::healthy(), jobs::progress()) {
+        if !port::pms::healthy() {
+            FAULT.raise(Fatal::Protection)
+        }
+        if gate.allow(t, service.live() && FAULT.code() == 0, jobs::progress()) {
             wdt.feed();
             feeds = feeds.wrapping_add(1);
+        }
+        if gate.tripped() && FAULT.code() == 0 {
+            FAULT.raise(Fatal::Progress)
         }
         if pos == n {
             pos = 0;
@@ -127,10 +147,21 @@ fn main() -> ! {
         let Some(mut r) = service.dispatch(b, now) else {
             continue;
         };
-        if gate.tripped() && !matches!(r, Reply::Hello | Reply::Denied) {
+        if (gate.tripped() || FAULT.code() != 0)
+            && !matches!(r, Reply::Hello | Reply::Denied | Reply::Fault)
+        {
             r = Reply::Offline;
         }
         let _ = match r {
+            Reply::Fault => writeln!(usb, "FAULT {}", FAULT.code()),
+            Reply::Bench => {
+                let [calls, peak, samples, latency, over] = metrics::stats();
+                writeln!(
+                    usb,
+                    "BENCH {} {calls} {peak} {samples} {latency} {over}",
+                    port::pms::probes()
+                )
+            }
             Reply::Kernel => {
                 let [changes, preempt, checks, faults, restarts] = port::context::stats();
                 let [audit, starts, resumed] = jobs::audit_stats();

@@ -1,0 +1,5 @@
+SLOS 2 0.0.4 gp=0 period=1000 rf=0 mode=breach
+KERNEL 1 0 2100 0 2100 0 0 124 1 0
+OFFLINE after 4016 ms
+FAULT 1 latched, five requests offline
+PASS ROM reports TG0WDT_SYS_RST 994 ms after OFFLINE

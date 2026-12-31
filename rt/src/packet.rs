@@ -30,6 +30,11 @@ impl<'a> Packetizer<'a> {
             previous: None,
         }
     }
+    /// Acquisition timestamp of the most recently accepted sample.
+    pub fn last_start_us(&self) -> Option<u64> {
+        self.previous.map(|(_, t, _)| t)
+    }
+
     /// Consume at most one input. Restart partial blocks after any gap.
     pub fn step(&mut self) -> Result<bool, Error> {
         let Some(s) = self.input.try_take() else {

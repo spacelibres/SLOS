@@ -97,7 +97,7 @@ fn block(io: &mut (impl Read + Write)) -> Result<slos_ipc::stream::Block> {
 }
 
 // The lab firmware stops its own acquisition timer. No injection command exists.
-fn observe_reset(io: &mut (impl Read + Write)) -> Result<()> {
+fn observe_reset(io: &mut (impl Read + Write), expected: u32) -> Result<()> {
     let start = Instant::now();
     loop {
         if start.elapsed() > Duration::from_secs(7) {
@@ -114,6 +114,26 @@ fn observe_reset(io: &mut (impl Read + Write)) -> Result<()> {
     }
     println!("OFFLINE after {} ms", start.elapsed().as_millis());
     let offline = Instant::now();
+    for command in [
+        b"FAULT".as_slice(),
+        b"BENCH",
+        b"FRAME",
+        b"READ",
+        b"KERNEL",
+        b"STATUS",
+        b"FAULT",
+    ] {
+        let response = ask(io, command)?;
+        let want = if command == b"FAULT" {
+            format!("FAULT {expected}")
+        } else {
+            "ERR OFFLINE".into()
+        };
+        if response != want {
+            return Err(format!("unexpected offline response {response:?}").into());
+        }
+    }
+    println!("FAULT {expected} latched, five requests offline");
     let mut data = [0; 2048];
     let mut pos = 0;
     while pos < data.len() && offline.elapsed() < Duration::from_secs(3) {
@@ -170,6 +190,27 @@ fn kernel(line: &str, lab: bool) -> Result<[u32; 10]> {
     Ok(k)
 }
 
+fn bench(line: &str, lab: bool) -> Result<[u32; 6]> {
+    let fields = line
+        .strip_prefix("BENCH ")
+        .ok_or("no benchmark")?
+        .split(' ')
+        .map(str::parse::<u32>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let b: [u32; 6] = fields.try_into().map_err(|_| "benchmark width")?;
+    let [denials, calls, peak, samples, latency, over] = b;
+    if denials != (if lab { 15 } else { 0 })
+        || calls == 0
+        || !(1..1000).contains(&peak)
+        || samples == 0
+        || !(1..1000).contains(&latency)
+        || over != 0
+    {
+        return Err(format!("protection or timing violation {b:?}").into());
+    }
+    Ok(b)
+}
+
 fn main() -> Result<()> {
     let port = std::env::args().nth(1).ok_or("usage: slos-probe PORT")?;
     let mut link = serialport::new(port, 921600)
@@ -189,6 +230,8 @@ fn main() -> Result<()> {
         Some("--transient") => "transient",
         Some("--isolation") => "isolation",
         Some("--stall") => "stall",
+        Some("--breach") => "breach",
+        Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
     if id
@@ -200,18 +243,28 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
-    if mode.as_deref() == Some("--stall") {
+    if ask(&mut link, b"FAULT")? != "FAULT 0" {
+        return Err("initial fault".into());
+    }
+    let lab = experiment == "isolation";
+    let b0 = bench(&ask(&mut link, b"BENCH")?, lab)?;
+    if let Some(code) = match experiment {
+        "stall" => Some(6),
+        "panic" => Some(4),
+        "breach" => Some(1),
+        _ => None,
+    } {
         let k = ask(&mut link, b"KERNEL")?;
         println!("{k}");
         kernel(&k, false)?;
-        return observe_reset(&mut link);
+        return observe_reset(&mut link, code);
     }
     let retries = match mode.as_deref() {
         None | Some("--soak" | "--isolation") => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };
-    let lab = experiment == "isolation";
+
     let initial_kernel = ask(&mut link, b"KERNEL")?;
     println!("{initial_kernel}");
     let k0 = kernel(&initial_kernel, lab)?;
@@ -271,6 +324,7 @@ fn main() -> Result<()> {
         prev = next;
     }
     let mut frame = block(&mut link)?;
+    let first_received = Instant::now();
     let begin = frame;
     for _ in 1..blocks {
         let next = block(&mut link)?;
@@ -283,7 +337,18 @@ fn main() -> Result<()> {
         }
         frame = next;
     }
+    let host_us = first_received.elapsed().as_micros();
     let end = status(&mut link)?;
+    let line = ask(&mut link, b"BENCH")?;
+    println!("{line}");
+    let b1 = bench(&line, lab)?;
+    if ask(&mut link, b"FAULT")? != "FAULT 0"
+        || [1, 3]
+            .iter()
+            .any(|&i| !(1..=i32::MAX as u32).contains(&b1[i].wrapping_sub(b0[i])))
+    {
+        return Err("stale benchmark or fatal fault".into());
+    }
     let final_kernel = ask(&mut link, b"KERNEL")?;
     println!("{final_kernel}");
     let k1 = kernel(&final_kernel, lab)?;
@@ -302,6 +367,11 @@ fn main() -> Result<()> {
         return Err("retry or ISR timing fault".into());
     }
     let span = frame.start_us - begin.start_us;
+    println!("host_receive_us={host_us} board_span_us={span}");
+    // Delivery time includes USB and FIFO backlog. Only compare long runs.
+    if blocks == 2048 && host_us.abs_diff(span as u128) > span as u128 / 50 {
+        return Err("host clock divergence >2%".into());
+    }
     if span.abs_diff((blocks - 1) * 32_000) > 500 {
         return Err("stream phase drift".into());
     }
@@ -356,5 +426,21 @@ fn require_both_pms_probes_and_resumed_frames() {
         "ERR OFFLINE",
     ] {
         assert!(kernel(bad, true).is_err())
+    }
+}
+#[test]
+fn reject_partial_or_expired_benchmarks() {
+    let line = "BENCH 15 200 7 100 42 0";
+    assert!(bench(line, true).is_ok());
+    assert!(bench(line, false).is_err());
+    for bad in [
+        "BENCH 7 200 7 100 42 0",
+        "BENCH 15 0 7 100 42 0",
+        "BENCH 15 200 7 100 42 1",
+        "BENCH 15 200 7 100 1000 0",
+        "BENCH 15 200 7 100 42",
+        "ERR OFFLINE",
+    ] {
+        assert!(bench(bad, true).is_err());
     }
 }

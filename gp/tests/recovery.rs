@@ -20,6 +20,7 @@ fn fresh_counter_cannot_hide_supervision_gap() {
         b"HEALTH".as_slice(),
         b"STATUS",
         b"KERNEL",
+        b"BENCH",
         b"FRAME",
         b"READ",
     ] {
@@ -55,4 +56,35 @@ fn watchdog_counter_wrap() {
     let mut g = FeedGate::new(0);
     assert!(g.allow(20_000, true, [u32::MAX; 2]));
     assert!(g.allow(40_000, true, [0; 2]));
+}
+#[test]
+fn offline_discloses_only_identity_and_fault_class() {
+    let mut bus = Channel::default();
+    let (_, rx) = bus.split();
+    let mut gp = Service::new(rx, 1, 50_000, 0, 100_000);
+    let mut request = |cmd: &[u8], offline: bool| {
+        if offline {
+            gp.supervise(100_000)
+        }
+        for &c in cmd {
+            assert!(gp.dispatch(c, || panic!()).is_none())
+        }
+        gp.dispatch(b'\n', || panic!()).unwrap()
+    };
+    assert_eq!(request(b"BENCH", false), Reply::Bench);
+    for offline in [false, true] {
+        assert_eq!(request(b"FAULT", offline), Reply::Fault);
+        assert_eq!(request(b"HELLO", offline), Reply::Hello);
+        for bad in [
+            b"FAULT 0".as_slice(),
+            b"RESET",
+            b"CLEAR",
+            b"GRANT",
+            b"FEED",
+            b"BENCH\0",
+        ] {
+            assert_eq!(request(bad, offline), Reply::Denied);
+        }
+    }
+    assert_eq!(request(b"BENCH", true), Reply::Offline);
 }
