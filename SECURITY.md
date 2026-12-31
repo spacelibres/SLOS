@@ -118,3 +118,9 @@ The Rust probe checks the final eight pairs per profile against an LP-provided p
 The C6 handoff image now permits **64 private batches per boot**. Each of 14 profiles contributes its last four acknowledged batches. Two additional windows cover two batches before and two after the intentional gaps. Use only a dedicated board and trusted local USB host. The existing one-shot, two-read and 20-second bounds still apply. The public reports include sequence ranges and intermediate error-detection states, which can leak information about low-entropy inputs. Keep sensitive signals disconnected. No raw words or private batch rows belong in version control. Normal firmware rejects the window request.
 
 The estimator experiment applies one fixed RX latch pulse on profiles that already own the forced RX bus. It does not select a channel, run PHY initialization or start a transmitter. Register semantics are experimental. Do not run alongside another radio client.
+
+### 0.0.31
+
+Use domain-lab only on an isolated XIAO C6 with both antenna control pins free and no sensitive inputs. The external port is selected during two phases. Do not drive it with an unknown source. The added bit gates an FE clock. No vendor PHY routine, transmit command, RF calibration sequence or frequency selection is included. No RF emissions measurement was made.
+
+Reports expose aggregates, including signed sums and energies. Keep USB trusted. Raw banks are cleared on the normal return path. A reset or panic is outside the restoration guarantee. The rolling search runs only after hardware releases the bank. A publicly consistent report cannot authenticate the device, establish sample identity or authorize a radio operation.

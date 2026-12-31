@@ -1699,4 +1699,89 @@ theorem window30_layout : 4*(13+8*(5+28)) = 1108 ∧
 #print axioms window30_recovery
 #print axioms window30_layout
 
+/- v31. Bounds on the aggregate model, independent of device physics. -/
+theorem domain31_slide (first middle next : ℤ) :
+    (first + middle + next) - first = middle + next := by omega
+
+theorem domain31_energy (x y u v body : ℤ) :
+    (x*x + y*y + body + (u*u + v*v)) - (x*x + y*y) =
+    body + (u*u + v*v) := by omega
+
+theorem domain31_lengths (f : ℕ) (hf : f = 1024 ∨ f = 4096) :
+    f + 1 = 1025 ∨ f + 1 = 4097 := by omega
+
+theorem domain31_bank (f k : ℕ) (hf : f ≤ 4096) (hk : k ≤ 1024) :
+    k + (f + 1) ≤ 8192 ∧ 320 + (f + 1) ≤ 8192 := by omega
+
+theorem domain31_scaled (x : ℤ) (h : -512 * 4097 ≤ x ∧ x ≤ 511 * 4097) :
+    -2147483648 ≤ x * 64 ∧ x * 64 ≤ 2147483647 ∧ x * 64 / 64 = x := by omega
+
+theorem domain31_power (n total : ℕ) (h : n ≤ 4097) (he : total ≤ 524288 * n) :
+    total + 4 ≤ 4294967295 := by omega
+
+theorem domain31_trunc (e : ℕ) :
+    8 * (e / 8) ≤ e ∧ e ≤ 8 * (e / 8) + 7 := by omega
+
+theorem domain31_variance (e n : ℕ) :
+    e * n ≤ 8 * (e / 8) * n + 7 * n := by
+  rw [← Nat.add_mul]
+  exact Nat.mul_le_mul_right n (domain31_trunc e).2
+
+theorem domain31_nonzero_length (field : ℕ) :
+    63 * (field + 1) * 64 ≠ 63 * field * 64 := by omega
+
+theorem domain31_dc :
+    7938 * 1025 / 8 = 1017056 ∧ 7938 * 4097 / 8 = 4065248 := by decide
+
+theorem domain31_separation (n a b u v : ℤ) (hn : 0 < n)
+    (hs : 16*n ≤ a-b) (hu : 2*(a-u) ≤ n) (hv : 2*(v-b) ≤ n) :
+    0 < u-v ∧ 15*n ≤ u-v := by omega
+
+theorem domain31_gate (g : ℕ) :
+    (g % 2 = 0 ∧ g / 2 = 0) ↔ g = 0 := by omega
+
+theorem domain31_reverse (g : ℕ) (h : g < 4) :
+    3 - (3 - g) = g ∧ g + (3 - g) = 3 := by omega
+
+theorem domain31_layout (p q i j : ℕ) (hi : i < 48) (hj : j < 48)
+    (h : 3*(48*p+i) = 3*(48*q+j)) : p = q ∧ i = j := by omega
+
+theorem domain31_overlap (delay short long writer : ℕ)
+    (hd : delay ≤ 10) (hs : short ≤ 16) (hl : 49 ≤ long ∧ long ≤ 55)
+    (hw : 102 ≤ writer) :
+    delay + short < delay + long ∧ delay + long < writer := by omega
+
+#print axioms domain31_slide
+#print axioms domain31_energy
+#print axioms domain31_lengths
+#print axioms domain31_bank
+#print axioms domain31_scaled
+#print axioms domain31_power
+#print axioms domain31_trunc
+#print axioms domain31_variance
+#print axioms domain31_nonzero_length
+#print axioms domain31_dc
+#print axioms domain31_separation
+#print axioms domain31_gate
+#print axioms domain31_reverse
+#print axioms domain31_layout
+#print axioms domain31_overlap
+
+theorem domain31_code_energy (t : ℤ) (lo : -512 ≤ t) (hi : t ≤ 511) :
+    t*t ≤ 511*512 - t := by
+  have h := Int.mul_nonneg (show 0 ≤ t + 512 by omega) (show 0 ≤ 511 - t by omega)
+  rw [Int.add_mul, Int.mul_sub, Int.mul_sub] at h
+  omega
+
+theorem domain31_extend (x y a b e n : ℤ)
+    (hx : -512 ≤ x ∧ x ≤ 511) (hy : -512 ≤ y ∧ y ≤ 511)
+    (he : e ≤ 2*511*512*n - a - b) :
+    e + x*x + y*y ≤ 2*511*512*(n+1) - (a+x) - (b+y) := by
+  have := domain31_code_energy x hx.1 hx.2
+  have := domain31_code_energy y hy.1 hy.2
+  omega
+
+#print axioms domain31_code_energy
+#print axioms domain31_extend
+
 end SLOS

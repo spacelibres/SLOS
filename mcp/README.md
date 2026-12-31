@@ -59,6 +59,10 @@ Read `slos_c6_verify({}).handoff_v27` for both [RAM trials](../verification/v27/
 
 Read `slos_c6_verify({}).relay_v28` for both [RAM trials](../verification/v28/README.md). Each trial separates digital outputs from 624 synthetic pairs. The two gap arrays are local one-based [first lost, first resumed] in pressure profiles 79 and 80. The six first-block amplitudes are normalized against a 400-code complex input. Recompute blank and synthetic witnesses directly. For other inputs the tool can only compare HP and LP digests and aggregate counts. The separate D0 audit follows the relay.
 
+### 0.0.31
+
+Read `slos_c6_verify({}).domain_v31` for the two [clock trials and two handoffs](../verification/v31/README.md). Each trial checks 192 ordered records of three rows each and the subsequent ADC audit. Each phase reports mean variance in squared codes for the estimator and a fixed anchor, averaged over 12 completed changing windows. Divide the Q12 error fields by 4,096. The live comparison searches raw banks on the board. This offline tool has only aggregates. The 40 timeout controls in each handoff are separate from the eight clocked triggers.
+
 ### 0.0.30
 
 Read `slos_c6_verify({}).windows_v30` for the two [four-batch trials](../verification/v30/README.md). The verifier checks public sequence continuity, gap coordinates, cross-core terminal states, latch and clock observations, synthetic controls and the subsequent D0 audit. Only the on-site probe reads private batches. The public checkpoints cannot authenticate a payload or reconstruct all input words. The 312 checked synthetic pairs and the live window counts are subsets, never add them to the acquisition totals. Compare `synthetic_response` at zero-based output 96 with the full response scan.

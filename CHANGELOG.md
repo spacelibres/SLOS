@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.31 · 2027-01-01
+
+- 中文 · C6 新增 FE 时钟四组合对照、双长度累加器与同次写入窗口的整数比较。交接实验期间观察到完成标志。增加 17 项 Lean 证明，更新只读 MCP 和 Skill。[实测与限制](verification/v31/README.md)
+- English · Compare four C6 clock states, two integration lengths and 1,025 candidate offsets. Check completion during dual-core handoff and retain the older offline verifiers. Sample identity and RF origin remain unverified.
+- 日本語 · C6 のクロック 4 条件と積算長 2 種類を比較し、両コアの転送中にも完了を確認しました。サンプルの同一性と RF 由来は未確認です。
+
 ## 0.0.30 · 2027-01-01
 
 - 中文 · C6 采用 128 字分组的 49 抽头 FIR，降低全阻带最坏泄漏。新增双核逐批核对、过载缺口两侧的限时读回、接收触发对照与 15 项 Lean 证明。更新 MCP 和 Skill。[实测与限制](verification/v30/README.md)

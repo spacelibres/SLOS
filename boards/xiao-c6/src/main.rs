@@ -12,6 +12,10 @@ mod port;
     all(feature = "dump-lab", feature = "stall-lab"),
     all(feature = "cycle-lab", feature = "handoff-lab"),
     all(
+        feature = "domain-lab",
+        any(feature = "cycle-lab", feature = "handoff-lab")
+    ),
+    all(
         feature = "sense-lab",
         any(feature = "clock-lab", feature = "path-lab")
     ),
@@ -109,6 +113,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "handoff"
 } else if cfg!(feature = "cycle-lab") {
     "cycle"
+} else if cfg!(feature = "domain-lab") {
+    "domain"
 } else if cfg!(feature = "bus-lab") {
     "bus"
 } else if cfg!(feature = "gate-lab") {
@@ -207,12 +213,16 @@ fn main() -> ! {
     };
     #[cfg(feature = "clock-lab")]
     let clock_report = port::dump::clocks();
-    #[cfg(feature = "cycle-lab")]
+    #[cfg(any(feature = "cycle-lab", feature = "domain-lab"))]
     let sense_report = {
         use esp_hal::gpio::{Level, Output, OutputConfig};
+        #[cfg(feature = "domain-lab")]
+        const EACH: usize = 3 * slos_rt::c6_domain::RECORDS;
+        #[cfg(not(feature = "domain-lab"))]
+        const EACH: usize = 21;
         // Static report avoids four captures' worth of stack storage.
-        static REPORT: StaticCell<[[u32; 17]; 84]> = StaticCell::new();
-        let rows = REPORT.init_with(|| [[0; 17]; 84]);
+        static REPORT: StaticCell<[[u32; 17]; 4 * EACH]> = StaticCell::new();
+        let rows = REPORT.init_with(|| [[0; 17]; 4 * EACH]);
         let enable = Output::new(p.GPIO3, Level::Low, OutputConfig::default());
         let delay = |us: u64| {
             let t = now();
@@ -222,14 +232,18 @@ fn main() -> ! {
         };
         delay(100000);
         let mut select = Output::new(p.GPIO14, Level::Low, OutputConfig::default());
-        for (phase, dst) in rows.as_chunks_mut::<21>().0.iter_mut().enumerate() {
+        for (phase, dst) in rows.as_chunks_mut::<EACH>().0.iter_mut().enumerate() {
             let external = matches!(phase, 1 | 2);
             select.set_level(if external { Level::High } else { Level::Low });
             delay(5000);
             assert!(enable.is_set_low() && select.is_set_high() == external);
+            #[cfg(feature = "domain-lab")]
+            port::dump::domains(phase, dst, || wdt.feed());
+            #[cfg(feature = "cycle-lab")]
             port::dump::cycles(dst, || wdt.feed());
             assert!(enable.is_set_low() && select.is_set_high() == external);
             // Hundreds digit marks the ABBA phase, not another selector.
+            #[cfg(feature = "cycle-lab")]
             for row in dst {
                 row[0] += 100 * phase as u32;
             }
@@ -249,7 +263,7 @@ fn main() -> ! {
     let mut suffix = Suffix::new(now(), sense_report);
     #[cfg(all(
         feature = "bus-lab",
-        not(any(feature = "cycle-lab", feature = "handoff-lab"))
+        not(any(feature = "cycle-lab", feature = "handoff-lab", feature = "domain-lab"))
     ))]
     let sense_report = port::dump::buses();
     #[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
@@ -363,6 +377,8 @@ fn main() -> ! {
                     }
                 } else if cfg!(feature = "cycle-lab") {
                     "C6Y"
+                } else if cfg!(feature = "domain-lab") {
+                    ["C6B", "C6J", "C6A"][index % 3]
                 } else if cfg!(feature = "bus-lab") {
                     "C6B"
                 } else if cfg!(feature = "gate-lab") {

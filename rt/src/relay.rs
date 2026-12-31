@@ -132,7 +132,7 @@ impl History {
                     [0, 0]
                 } else if VERSION == 29 {
                     crate::prefilter::reference_v29(id, i)
-                } else if VERSION == 30 {
+                } else if VERSION >= 30 {
                     crate::prefilter::reference(id, i)
                 } else {
                     reference(id, i)
@@ -156,6 +156,10 @@ pub fn filtered<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
 }
 pub fn multi<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
     verify_version::<30>(rows)
+}
+/// v31: pulse the FE clock gate only during the concurrent estimator check.
+pub fn online<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
+    verify_version::<31>(rows)
 }
 fn verify_version<'a, const VERSION: u8>(mut rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
     let mut a = Audit::default();
@@ -203,10 +207,10 @@ fn verify_version<'a, const VERSION: u8>(mut rows: impl Iterator<Item = &'a str>
     }
     if VERSION >= 29 {
         for id in MODES {
-            clocks(rows.next()?, id)?;
+            clocks(rows.next()?, id, VERSION == 31)?;
         }
     }
-    if VERSION == 30 {
+    if VERSION >= 30 {
         for id in MODES {
             let r = parse(rows.next()?, "C6T ")?;
             let forced = u32::from(matches!(id, 77 | 79 | 80 | 83));
@@ -242,14 +246,17 @@ fn verify_version<'a, const VERSION: u8>(mut rows: impl Iterator<Item = &'a str>
 mod window;
 pub use window::check_window;
 use window::recovery;
-fn clocks(line: &str, id: u32) -> Option<()> {
+fn clocks(line: &str, id: u32, enabled: bool) -> Option<()> {
     let r = parse(line, "C6K ")?;
     let rx = if matches!(id, 70 | 85) { 0 } else { 0xc000 };
+    let aux = if enabled { 0xf9fdff } else { 0xf97dff };
+    let done = if enabled { 15 } else { 0 };
+    let result = if enabled && rx != 0 { 0x7070 } else { 0 };
     (r[..14]
         == [
-            id, 0, 0x80200000, 0xf97dff, 0xf97dff, rx, 0, 0, 1, 4, 0, 15, 15, 0x0fffffff,
+            id, 0, 0x80200000, aux, 0xf97dff, rx, 0, 0, 1, 4, done, 15, 15, 0x0fffffff,
         ]
         && (3300..=3370).contains(&r[14])
-        && r[15..] == [0, 1])
+        && r[15..] == [result, 1])
     .then_some(())
 }

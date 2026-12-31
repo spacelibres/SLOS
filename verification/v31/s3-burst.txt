@@ -1,0 +1,10 @@
+SLOS 2 0.0.31 gp=0 period=1000 rf=0 mode=normal
+BURST sent=265 complete=265 damaged=0 end=1 pause_us=403828 elapsed_us=407923 irq=408 feeds=20 rf=0
+SLOS 2 0.0.31 gp=0 period=1000 rf=0 mode=normal
+BURST sent=265 complete=265 damaged=0 end=1 pause_us=402539 elapsed_us=405685 irq=406 feeds=20 rf=0
+SLOS 2 0.0.31 gp=0 period=1000 rf=0 mode=normal
+BURST sent=265 complete=265 damaged=0 end=1 pause_us=391122 elapsed_us=394061 irq=394 feeds=19 rf=0
+SLOS 2 0.0.31 gp=0 period=1000 rf=0 mode=normal
+BURST sent=265 complete=265 damaged=0 end=1 pause_us=398460 elapsed_us=401988 irq=402 feeds=20 rf=0
+SLOS 2 0.0.31 gp=0 period=1000 rf=0 mode=normal
+BURST sent=265 complete=265 damaged=0 end=1 pause_us=410730 elapsed_us=414590 irq=414 feeds=21 rf=0

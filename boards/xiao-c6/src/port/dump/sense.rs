@@ -1,6 +1,8 @@
-//! Bounded startup-only digital estimator. No calibration, RF gain or TX.
+//! Bounded startup-only digital estimator. No calibration, tuning or TX.
 use super::{now, read, write};
 
+#[cfg(feature = "domain-lab")]
+pub(super) mod domain;
 const MODE: usize = 0x600a_0470;
 const CTRL: usize = 0x600a_0474;
 const STATUS: usize = 0x600a_04a0;
@@ -91,7 +93,7 @@ pub(super) fn contrast(mode: u32, out: &mut [u32; 17]) {
     }
 }
 
-/// A bounded overlap trial. Only the existing fixed estimator fields change.
+/// A bounded overlap trial. Temporarily enable the private FE clock.
 /// The digital writer is already running at entry. Sample once per handoff.
 #[cfg(feature = "handoff-lab")]
 pub(super) struct Overlap {
@@ -110,11 +112,16 @@ impl Overlap {
         let before = results();
         out[0] = id;
         out[1] = done();
-        // SAFETY: read back only the owned, fixed digital clock fields.
+        // SAFETY: exclusive startup, enable only the previously idle FE clock.
         let sys = unsafe { &*esp32c6::MODEM_SYSCON::ptr() };
+        assert_eq!(sys.clk_conf1().read().bits(), 0xf97dff);
+        assert_eq!(sys.clk_conf1_force_on().read().bits(), 0xf97dff);
+        sys.clk_conf1()
+            .modify(|_, w| w.clk_fe_cal_160m_en().set_bit());
+        super::bus::delay(4);
         out[2] = sys.clk_conf().read().bits() & 0x8020_0000;
-        out[3] = sys.clk_conf1().read().bits() & 0xf9_7dff;
-        out[4] = sys.clk_conf1_force_on().read().bits() & 0xf9_7dff;
+        out[3] = sys.clk_conf1().read().bits();
+        out[4] = sys.clk_conf1_force_on().read().bits();
         out[5] = read(0x600a_0910) & 0xc300;
         let len = if id & 1 == 0 { 1024 } else { 4096 };
         let config = (ctrl & !0x19_fffc) | 0x10_0000 | (len << 2);
@@ -169,6 +176,13 @@ impl Overlap {
             write(CTRL, config);
             write(CTRL, self.ctrl);
             write(MODE, self.mode);
+            super::bus::delay(2);
+            assert_eq!(done(), 0);
+            // SAFETY: restore the one gate acquired by begin.
+            let sys = unsafe { &*esp32c6::MODEM_SYSCON::ptr() };
+            sys.clk_conf1()
+                .modify(|_, w| w.clk_fe_cal_160m_en().clear_bit());
+            assert_eq!(sys.clk_conf1().read().bits(), 0xf97dff);
             self.running = false;
         }
     }

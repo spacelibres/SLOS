@@ -122,7 +122,7 @@ pub fn handoffs(rows: &mut [[u32; 17]; 176], mut feed: impl FnMut()) {
 }
 #[cfg(all(
     feature = "bus-lab",
-    not(any(feature = "cycle-lab", feature = "handoff-lab"))
+    not(any(feature = "cycle-lab", feature = "handoff-lab", feature = "domain-lab"))
 ))]
 pub fn buses() -> [[u32; 17]; 32] {
     core::array::from_fn(|i| {
@@ -158,12 +158,25 @@ pub fn gates() -> [[u32; 17]; 26] {
         capture(1024, 3, true, source, profile)
     })
 }
+#[cfg(feature = "domain-lab")]
+pub fn domains(phase: usize, rows: &mut [[u32; 17]], mut feed: impl FnMut()) {
+    use slos_rt::c6_domain::{RECORDS, WORDS, plan};
+    assert_eq!(rows.len(), 3 * RECORDS);
+    for (i, dst) in rows.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+        let (mode, gate, n) = plan(phase, i).unwrap();
+        let [summary, trial, energy] = dst;
+        *summary = capture(WORDS, 0, true, 15, mode, (gate, n, trial, energy));
+        trial[16] = phase as u32;
+        feed();
+    }
+}
 fn capture(
     count: usize,
     divider: u32,
     fe: bool,
     source: u32,
     mode: u32,
+    #[cfg(feature = "domain-lab")] experiment: (u32, u32, &mut [u32; 17], &mut [u32; 17]),
     #[cfg(feature = "handoff-lab")] relay: &mut [u32; 17],
     #[cfg(feature = "handoff-lab")] extra_reports: (&mut [u32; 17], &mut [u32; 17], &mut [u32; 17]),
 ) -> [u32; 17] {
@@ -307,6 +320,8 @@ fn capture(
     };
     #[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
     let receiver = receiver::Receiver::start(mode, &mut row);
+    #[cfg(feature = "domain-lab")]
+    let (gate, n, trial, energy) = experiment;
     let order = (lanes & !0x1ffffff) | (1 << 6) | (2 << 12) | (3 << 18);
     let route = (src & !0x78000) | (source << 15);
     if prev & (ENABLE | TRIGGER | DONE) != 0 {
@@ -345,6 +360,8 @@ fn capture(
             bank.modify(|_, w| unsafe { w.sram_usage().bits(4) });
             fence(SeqCst);
             assert_eq!(bank.read().bits(), owner | 0x400);
+            #[cfg(feature = "domain-lab")]
+            let sampling = sense::domain::Window::arm(mode, gate, n, trial);
             let t = now();
             write(CTRL, config | ENABLE);
             let done = if circular {
@@ -363,6 +380,11 @@ fn capture(
             } else {
                 write(CTRL, config | ENABLE | TRIGGER);
                 write(CTRL, config | ENABLE);
+                #[cfg(feature = "domain-lab")]
+                {
+                    sampling.poll(t, trial)
+                }
+                #[cfg(not(feature = "domain-lab"))]
                 loop {
                     if read(CTRL) & DONE != 0 {
                         break true;
@@ -372,7 +394,14 @@ fn capture(
                     }
                 }
             };
-            row[4] = (now() - t) as u32;
+            #[cfg(not(feature = "domain-lab"))]
+            {
+                row[4] = (now() - t) as u32;
+            }
+            #[cfg(feature = "domain-lab")]
+            {
+                row[4] = trial[8];
+            }
             write(CTRL, 0);
             assert_eq!(read(CTRL) & (ENABLE | TRIGGER), 0);
             fence(SeqCst);
@@ -437,6 +466,12 @@ fn capture(
             let words = unsafe { &*ptr.add(2 * WORDS).cast::<[u32; WORDS]>() };
             slos_rt::c6_signal::moments(words)
         };
+        #[cfg(feature = "domain-lab")]
+        {
+            // SAFETY: writer is disabled and the HP bank has been released.
+            let words = unsafe { core::slice::from_raw_parts(ptr.add(2 * WORDS), count) };
+            sense::domain::stats(words, trial, energy);
+        }
         for i in 0..4 * WORDS {
             // SAFETY: HP owns all four banks again. Discard every raw word.
             let word = unsafe { ptr.add(i).read_volatile() };

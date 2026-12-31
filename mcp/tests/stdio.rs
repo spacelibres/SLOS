@@ -64,6 +64,19 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let domain = &rx["domain_v31"];
+    assert_eq!(domain["sample_identity_verified"], false);
+    assert_eq!(domain["rf_verified"], false);
+    for i in 0..2 {
+        let trial = &domain["trials"][i];
+        assert_eq!(trial["completions"], serde_json::json!([0, 48, 48, 48]));
+        assert_eq!(trial["exact_windows"], 0);
+        assert_eq!(trial["both_sums_windows"], 3 * i);
+        assert_eq!(
+            domain["handoffs"][i]["windows"]["observed_latch_completions"],
+            8
+        );
+    }
     let win = &rx["windows_v30"];
     assert_eq!(win["rf_verified"], false);
     assert_eq!(win["length"], 6272);

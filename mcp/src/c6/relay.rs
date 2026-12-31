@@ -12,7 +12,9 @@ fn audit(log: &str) -> Result<Value> {
 fn check(log: &str, version: u8) -> Result<Value> {
     let mut lines = log.lines();
     if lines.next()
-        != Some(if version == 30 {
+        != Some(if version == 31 {
+            "SLOS C6 0.0.31 handoff 1000 rf=0"
+        } else if version == 30 {
             "SLOS C6 0.0.30 handoff 1000 rf=0"
         } else if version == 29 {
             "SLOS C6 0.0.29 handoff 1000 rf=0"
@@ -23,9 +25,14 @@ fn check(log: &str, version: u8) -> Result<Value> {
         return Err("relay header");
     }
     let mut windows = Value::Null;
-    let a = if version == 30 {
+    let a = if version >= 30 {
         let rows: Vec<_> = lines.by_ref().take(relay::ROWS + 18).collect();
-        let report = relay::multi(rows.iter().copied()).ok_or("invalid four-batch evidence")?;
+        let report = if version == 31 {
+            relay::online(rows.iter().copied())
+        } else {
+            relay::multi(rows.iter().copied())
+        }
+        .ok_or("invalid four-batch evidence")?;
         // These counts are bounded. Only recovery counts can be inferred exactly
         // from the public checkpoints. No live payload is included in MCP.
         let recovered: u32 = rows[46..48]
@@ -55,7 +62,7 @@ fn check(log: &str, version: u8) -> Result<Value> {
         }
         windows = json!({"reported_batches":64,"reported_live":live,"reported_synthetic":312,
           "recovery_pairs":recovered,"replay_denied":true,"private_receipts_embedded":false,
-          "latch_trials":8,"forced_rx_latches":6,"observed_latch_completions":0});
+          "latch_trials":8,"forced_rx_latches":6,"observed_latch_completions":if version==31 {8}else{0}});
         report
     } else if version == 29 {
         let audit = relay::filtered(lines.by_ref().take(relay::ROWS + 8))
@@ -80,7 +87,7 @@ fn check(log: &str, version: u8) -> Result<Value> {
         "generated":a.generated,"received":a.received,"dropped":a.dropped,"offer_us":a.peak_us,
         "gaps_first_resume":a.gaps,"synthetic":a.synthetic,"estimator_timeouts":40,
         "fragment_us":expiry,"max_host_gap_us":gap,"after_relay":adc,"rf_verified":false});
-    if version == 30 {
+    if version >= 30 {
         trial["windows"] = windows;
     }
     Ok(trial)
@@ -124,6 +131,9 @@ pub(super) fn windows() -> Result<Value> {
         "length":slos_rt::prefilter::WINDOW,"delay_input_positions":3135.5,"output_index":96,
         "synthetic_response":response,"rf_verified":false}),
     )
+}
+pub(super) fn concurrent(log: &str) -> Result<Value> {
+    check(log, 31)
 }
 #[cfg(test)]
 mod tests {

@@ -346,7 +346,7 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
 
 fn handoff(p: &mut (impl Read + Write)) -> Result<()> {
     let rows = frozen(p, slos_rt::relay::ROWS + 18)?;
-    let a = slos_rt::relay::multi(rows.iter().map(String::as_str))
+    let a = slos_rt::relay::online(rows.iter().map(String::as_str))
         .ok_or("invalid LP relay or handoff")?;
     p.write_all(b"SLOSF")?;
     let mut totals = [0u32; 3];
@@ -417,6 +417,13 @@ fn frozen(p: &mut (impl Read + Write), count: usize) -> Result<Vec<String>> {
     Ok(frozen)
 }
 
+fn domain(p: &mut (impl Read + Write)) -> Result<()> {
+    use slos_rt::c6_domain::{PHASES, RECORDS, verify};
+    let rows = frozen(p, PHASES * RECORDS * 3)?;
+    let report = verify(rows.iter().map(String::as_str)).ok_or("invalid estimator observations")?;
+    println!("{}", report.summary());
+    Ok(())
+}
 fn bus(p: &mut (impl Read + Write)) -> Result<()> {
     let frozen = frozen(p, 32)?;
     let report = slos_rt::c6_path::mapped_controls(frozen.iter().map(String::as_str))
@@ -508,6 +515,7 @@ fn main() -> Result<()> {
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
+        Some("--domain") => "domain",
         Some("--bus") => "bus",
         Some("--gate") => "gate",
         Some("--sense") => "sense",
@@ -540,6 +548,9 @@ fn main() -> Result<()> {
     if mode == "cycle" {
         cycle(p)?;
     }
+    if mode == "domain" {
+        domain(p)?;
+    }
     if mode == "bus" {
         bus(p)?;
     }
@@ -570,6 +581,7 @@ fn main() -> Result<()> {
         }
         if (mode != "handoff"
             && mode != "cycle"
+            && mode != "domain"
             && mode != "bus"
             && mode != "sense"
             && mode != "gate"

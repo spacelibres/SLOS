@@ -445,6 +445,7 @@ fn reject_changed_bus_controls() {
     }
 }
 
+mod domain;
 mod relay;
 const HANDOFF: &str = include_str!("../../verification/v27/c6-handoff.txt");
 const REPLAY: &str = include_str!("../../verification/v27/c6-repeat.txt");
@@ -509,6 +510,7 @@ fn reject_bad_handoffs() {
 
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["domain_v31"] = domain::verify()?;
     report["windows_v30"] = relay::windows()?;
     report["fir_v29"] = relay::fir()?;
     report["relay_v28"] = relay::verify()?;
