@@ -251,6 +251,8 @@ pub(crate) extern "C" fn pack() -> ! {
 
 // All locks and borrows must be released before a self-reported exit.
 pub(crate) extern "C" fn audit() -> ! {
+    #[cfg(feature = "iq-lab")]
+    let mut receiver = slos_rt::iq::Receiver::new(crate::iq_lab::FORMAT);
     let generation = STARTS.load(Relaxed) + 1;
     STARTS.store(generation, Relaxed);
     let mut count = 0u32;
@@ -258,6 +260,8 @@ pub(crate) extern "C" fn audit() -> ! {
         #[cfg(feature = "timer-lab")]
         crate::alarms::entered();
         crate::port::require(Resource::AuditBank);
+        #[cfg(feature = "iq-lab")]
+        crate::iq_lab::step(&mut receiver);
         count = count.wrapping_add(1);
         #[cfg(feature = "breach-lab")]
         if count == 626 {

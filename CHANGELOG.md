@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.8 · 2026-12-31
+
+- 中文 · 增加无堆 IQS1 解析、样本连续性检查、外部接收器连续记录和单音分析。独立实验镜像在 CPU 1 校验实录帧并拒绝损坏帧。未实现 SLOS 原生 PHY 启动，未验证卫星接收。见[实测和限制](verification/v8/README.md)。
+- English · Add bounded IQS1 parsing, loss detection, continuous external receiver recording, a single-tone check and wired replay on CPU 1. Native radio initialization and satellite qualification remain open.
+- 日本語 · IQS1 の解析、欠落検出、外部受信機の連続記録、単一トーンの検査、CPU 1 での有線再生試験を追加。内蔵無線の初期化と衛星受信の検証は未完了です。
+
 ## 0.0.7 · 2026-12-31
 
 - 中文 · 新增独立 Rust 主机工具 slos-iq，支持外部接收固件的 4 位和 8 位 FSB1 快照、接收审计、完整性校验及相对频谱。实测 4,193,280 对 IQ 并用 SpaceXway 复核。SLOS 板级镜像仍为 rf=0。详见[对照实验](verification/v7/README.md)。

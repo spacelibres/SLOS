@@ -1,0 +1,3 @@
+IQSEND 0 0 2604 32016654 2001045 6 0 489 0 0 0 0 host_us=2019837
+rx_only=1 boot_cal_tones=43 after_boot_blocked=0
+MHz=2437 rate=125000 bits=8 frames=489 pairs=250130 raw_pairs=32016654 elapsed_us=2001045 missing=0 flags=0 peak_i=30 peak_q=27 rail_components=0 rail_ppm=0.00

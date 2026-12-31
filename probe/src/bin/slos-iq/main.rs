@@ -1,8 +1,10 @@
-//! Host-only FSB1 capture. A valid recording alone does not establish its source.
+//! Host-side FSB1 and IQS1 capture. A valid recording alone does not establish its source.
 #![forbid(unsafe_code)]
+mod continuous;
 mod fsb;
 mod link;
 mod spectrum;
+mod tone;
 use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
@@ -47,9 +49,51 @@ fn load(path: &str) -> Result<Vec<u8>> {
         .read_to_end(&mut data)?;
     Ok(data)
 }
+fn connect(port: &str, sync: bool) -> Result<link::Link<Box<dyn serialport::SerialPort>>> {
+    let mut usb = serialport::new(port, 921600)
+        .timeout(Duration::from_millis(1800))
+        .dtr_on_open(false)
+        .open()?;
+    usb.write_request_to_send(false)?;
+    std::thread::sleep(Duration::from_millis(300));
+    usb.clear(serialport::ClearBuffer::Input)?;
+    let mut device = link::Link::new(usb);
+    if sync {
+        device.sync()?;
+    }
+    Ok(device)
+}
+fn session(path: &str) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    File::open(path)?
+        .take(continuous::LIMIT as u64 + 1)
+        .read_to_end(&mut data)?;
+    Ok(data)
+}
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [op, path, reference, tol] if op == "tone-test" => {
+            tone::check(&session(path)?, reference.parse()?, tol.parse()?)?
+        }
+        [op, port, freq, seconds, bits, rate, dest] if op == "stream" => {
+            let cfg = continuous::Setup::new(freq.parse()?, bits.parse()?, rate.parse()?)?;
+            let path = Path::new(dest);
+            if path.try_exists()? {
+                return Err("use a new output file".into());
+            }
+            let data = connect(port, true)?.stream(cfg, seconds.parse()?)?;
+            continuous::inspect(&data)?;
+            save(path, &data)?
+        }
+        [op, port, path] if op == "replay-test" => {
+            let data = session(path)?;
+            connect(port, false)?.replay_test(&data)?
+        }
+        [op, path] if op == "check-stream" => {
+            let data = session(path)?;
+            continuous::inspect(&data)?.show()
+        }
         [op, path] if op == "inspect" => show(&fsb::inspect(&load(path)?)?),
         [op, path, dest] if op == "spectrum" => {
             save(Path::new(dest), spectrum::csv(&load(path)?)?.as_bytes())?
@@ -61,22 +105,14 @@ fn main() -> Result<()> {
             }
             let mhz = freq.parse()?;
             let n = count.parse()?;
-            let mut usb = serialport::new(port, 921600)
-                .timeout(Duration::from_millis(1800))
-                .dtr_on_open(false)
-                .open()?;
-            usb.write_request_to_send(false)?;
-            std::thread::sleep(Duration::from_millis(300));
-            usb.clear(serialport::ClearBuffer::Input)?;
-            let mut device = link::Link::new(usb);
-            device.sync()?;
+            let mut device = connect(port, true)?;
             let (data, report) = device.capture(mhz, n, op == "capture8")?;
             save(path, &data)?;
             show(&report)
         }
         _ => {
             return Err(
-                "slos-iq capture|capture8 PORT MHZ COUNT NEW.bin | slos-iq inspect RECORDING.bin | slos-iq spectrum RECORDING.bin NEW.csv"
+                "slos-iq stream PORT MHZ SECONDS BITS RATE NEW.iqs | slos-iq check-stream FILE.iqs | slos-iq tone-test FILE.iqs REF_HZ TOL_HZ | slos-iq replay-test PORT FILE.iqs | slos-iq capture|capture8 PORT MHZ COUNT NEW.bin | slos-iq inspect RECORDING.bin | slos-iq spectrum RECORDING.bin NEW.csv"
                     .into(),
             );
         }

@@ -1,0 +1,3 @@
+IQSEND 0 0 13014 160011037 10000694 6 0 2442 0 0 0 0 host_us=10023616
+rx_only=1 boot_cal_tones=43 after_boot_blocked=0
+MHz=2404 rate=62500 bits=16 frames=2442 pairs=625043 raw_pairs=160011037 elapsed_us=10000694 missing=0 flags=0 peak_i=9186 peak_q=8806 rail_components=0 rail_ppm=0.00

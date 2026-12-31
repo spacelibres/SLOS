@@ -2,6 +2,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod iq;
 pub mod stream;
 
 use core::sync::atomic::{

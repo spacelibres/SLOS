@@ -441,4 +441,52 @@ theorem iq_sign (i q : ℤ) (hi : -128 ≤ i ∧ i ≤ 127) (hq : -128 ≤ q ∧
 #print axioms complete_windows
 #print axioms iq_sign
 
+-- 0.0.8. IQS1 frame accounting and explicit loss propagation.
+def receivedEnd (pairs missing : ℕ) := pairs + missing
+theorem grid_progress (pairs missing first count : ℕ)
+    (order : receivedEnd pairs missing ≤ first) :
+    receivedEnd (pairs + count) (first - pairs) = first + count := by
+  unfold receivedEnd at *
+  omega
+theorem loss_monotone (pairs missing first : ℕ)
+    (order : receivedEnd pairs missing ≤ first) : missing ≤ first - pairs := by
+  unfold receivedEnd at *
+  omega
+theorem gap_persists (pairs missing first : ℕ)
+    (gap : receivedEnd pairs missing < first) : missing < first - pairs := by
+  unfold receivedEnd at *
+  omega
+theorem contiguous_no_jump (pairs missing first : ℕ)
+    (order : receivedEnd pairs missing ≤ first) (clean : first - pairs = 0) :
+    first = pairs ∧ missing = 0 := by
+  unfold receivedEnd at *
+  omega
+theorem iqs_payload_bound (n width : ℕ) (w : width = 2 ∨ width = 4)
+    (fits : n * width ≤ 1024) :
+    n ≤ 512 ∧ 24 + n * width + 4 ≤ 1052 := by
+  rcases w with h | h <;> subst width <;> omega
+theorem iqs_counter_fits (n frames : ℕ) (capacity : frames < 2^32)
+    (per_frame : n ≤ frames * 512) : 2*n < 2^64 := by omega
+theorem decimated_tail (input pairs d : ℕ) (pos : 0 < d)
+    (accepted : input / d = pairs) :
+    pairs * d ≤ input ∧ input < pairs * d + d := by
+  have h := Nat.mod_add_div input d
+  have hm := Nat.mod_lt input pos
+  rw [accepted, Nat.mul_comm d pairs] at h
+  omega
+theorem iqs_bandwidth :
+    16000000/64 = 250000 ∧ 16000000/128 = 125000 ∧ 16000000/256 = 62500 ∧
+    250000*2 = 125000*4 := by decide
+theorem dropped_frames_example : 1126 * 256 = 288256 := by decide
+
+#print axioms grid_progress
+#print axioms loss_monotone
+#print axioms gap_persists
+#print axioms contiguous_no_jump
+#print axioms iqs_payload_bound
+#print axioms iqs_counter_fits
+#print axioms decimated_tail
+#print axioms iqs_bandwidth
+#print axioms dropped_frames_example
+
 end SLOS

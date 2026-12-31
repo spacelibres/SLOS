@@ -4,6 +4,7 @@
 
 pub mod device;
 pub mod hal;
+pub mod iq;
 pub mod objects;
 pub mod packet;
 pub mod pool;

@@ -13,7 +13,7 @@ impl<T: Read + Write> Link<T> {
             deadline: Instant::now() + Duration::from_secs(60),
         }
     }
-    fn read(&mut self, mut bytes: &mut [u8]) -> Result<()> {
+    pub(super) fn read(&mut self, mut bytes: &mut [u8]) -> Result<()> {
         while !bytes.is_empty() {
             if Instant::now() > self.deadline {
                 return Err("session timeout".into());
@@ -26,7 +26,7 @@ impl<T: Read + Write> Link<T> {
         }
         Ok(())
     }
-    fn line(&mut self) -> Result<String> {
+    pub(super) fn line(&mut self) -> Result<String> {
         let mut text = String::new();
         for _ in 0..512 {
             let mut byte = [0];
@@ -46,16 +46,80 @@ impl<T: Read + Write> Link<T> {
         port.flush()?;
         Ok(())
     }
-    fn query(&mut self, cmd: &str) -> Result<String> {
+    pub(super) fn query(&mut self, cmd: &str) -> Result<String> {
         self.send(cmd)?;
         self.line()
+    }
+    /// Wired replay on the separate SLOS test image. No RF command is sent.
+    pub fn replay_test(&mut self, data: &[u8]) -> Result<()> {
+        use super::continuous;
+        use slos_ipc::iq::MAX_FRAME;
+        let r = continuous::inspect(data)?;
+        if r.cfg.format.bits != 8 || r.cfg.rate() != 250000 || r.stats.frames < 258 {
+            return Err("need 257 full 250 kS/s IQ8 frames".into());
+        }
+        let id = self.query("HELLO")?;
+        if id
+            != format!(
+                "SLOS 2 {} gp=0 period=1000 rf=0 mode=iq",
+                env!("CARGO_PKG_VERSION")
+            )
+            || self.query("FAULT")? != "FAULT 0"
+        {
+            return Err("need matching healthy SLOS iq-lab".into());
+        }
+        let offset = data.iter().position(|&c| c == b'\n').ok_or("header")? + 1;
+        let mut expected = slos_rt::iq::Receiver::new(r.cfg.format);
+        let mut peak = 0u32;
+        for (idx, raw) in data[offset..]
+            .as_chunks::<MAX_FRAME>()
+            .0
+            .iter()
+            .take(257)
+            .enumerate()
+        {
+            expected.push(raw).map_err(|_| "expected full frames")?;
+            if self.query("IQTEST")? != format!("READY {MAX_FRAME}") {
+                return Err("IQ session rejected".into());
+            }
+            let mut frame = [0; MAX_FRAME];
+            frame.copy_from_slice(raw);
+            if idx == 256 {
+                frame[100] ^= 1
+            }
+            self.io.get_mut().write_all(&frame)?;
+            self.io.get_mut().flush()?;
+            let answer = self.line()?;
+            if idx == 256 {
+                if answer != "ERR IQ"
+                    || self.query("IQTEST")? != "ERR SESSION"
+                    || self.query("FAULT")? != "FAULT 0"
+                {
+                    return Err(format!("bad CRC handling {answer}").into());
+                }
+                println!(
+                    "PASS 256 frames, 131072 pairs, CPU1 peak_us={peak}, corrupt frame rejected, replay closed, FAULT 0"
+                );
+                return Ok(());
+            }
+            let s = expected.stats().map_err(|_| "local state")?;
+            let prefix = format!(
+                "REPLAY {} {} {} {} {} ",
+                s.frames, s.pairs, s.peaks[0], s.peaks[1], s.rail_components
+            );
+            let Some(cost) = answer.strip_prefix(&prefix) else {
+                return Err(format!("mismatch {idx}: {answer}").into());
+            };
+            peak = peak.max(cost.parse()?);
+        }
+        Err("short replay".into())
     }
     pub fn sync(&mut self) -> Result<()> {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.subsec_nanos();
         let expected = format!("SYNC {nonce}");
         let reply = self.query(&expected)?;
         if reply != expected {
-            return Err("no FSB1 SYNC response, refusing to tune".into());
+            return Err("no receiver SYNC response, refusing to tune".into());
         }
         Ok(())
     }
@@ -88,10 +152,10 @@ impl<T: Read + Write> Link<T> {
             field(&id, "uptime_us")?.parse()?,
         ))
     }
-    pub fn capture(&mut self, mhz: u16, n: usize, wide: bool) -> Result<(Vec<u8>, fsb::Report)> {
-        if !(2402..=2480).contains(&mhz) || !(1..=fsb::LIMIT).contains(&n) {
-            return Err("expected 2402..2480 MHz and 1..128 snapshots".into());
-        }
+    pub(super) fn extend_deadline(&mut self, span: Duration) {
+        self.deadline = Instant::now() + span
+    }
+    pub(super) fn prepare(&mut self, mhz: u16) -> Result<(u32, u64)> {
         let (_, start) = self.identify()?;
         let tones = self.audit()?;
         for cmd in [
@@ -108,6 +172,24 @@ impl<T: Read + Write> Link<T> {
         if lo != mhz || tuned <= start {
             return Err("receiver reset or LO mismatch".into());
         }
+        Ok((tones, tuned))
+    }
+    pub(super) fn postflight(&mut self, mhz: u16, tones: u32, tuned: u64) -> Result<()> {
+        if self.audit()? != tones {
+            return Err("boot calibration count changed".into());
+        }
+        let (lo, finish) = self.identify()?;
+        if lo != mhz || finish <= tuned {
+            return Err("unexpected receiver state".into());
+        }
+        println!("rx_only=1 boot_cal_tones={tones} after_boot_blocked=0");
+        Ok(())
+    }
+    pub fn capture(&mut self, mhz: u16, n: usize, wide: bool) -> Result<(Vec<u8>, fsb::Report)> {
+        if !(2402..=2480).contains(&mhz) || !(1..=fsb::LIMIT).contains(&n) {
+            return Err("expected 2402..2480 MHz and 1..128 snapshots".into());
+        }
+        let (tones, tuned) = self.prepare(mhz)?;
         let (bits, shift, width) = if wide { (8, 2, 2) } else { (4, 15, 1) };
         self.send(&format!("TB {n} 16380 6 {bits} {shift} 1200000 0 0 296880"))?;
         let size = 56 + fsb::COUNT * width;
@@ -131,18 +213,12 @@ impl<T: Read + Write> Link<T> {
             return Err("burst failed".into());
         }
         check_temp(field(&end, "temp")?)?;
-        if self.audit()? != tones {
-            return Err("boot calibration count changed".into());
-        }
-        let (lo, finish) = self.identify()?;
-        if lo != mhz || finish <= tuned {
-            return Err("unexpected receiver state".into());
-        }
+        self.postflight(mhz, tones, tuned)?;
         let report = fsb::inspect(&file)?;
         if report.bits != bits || report.mhz != mhz {
             return Err("snapshot frequency mismatch".into());
         }
-        println!("audit rx_only=1 boot_cal_tones={tones} after_boot_blocked=0 bad=0");
+        println!("bad=0");
         Ok((file, report))
     }
 }

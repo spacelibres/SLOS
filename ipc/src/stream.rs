@@ -29,7 +29,7 @@ pub struct Block {
     pub words: [u32; COUNT],
 }
 
-fn crc32(bytes: &[u8]) -> u32 {
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
     let mut v = u32::MAX;
     for b in bytes {
         v ^= u32::from(*b);

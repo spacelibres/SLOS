@@ -325,6 +325,7 @@ fn main() -> Result<()> {
         Some("--dma") => "dma",
         Some("--capture") => "capture",
         Some("--timer") => "timer",
+        Some("--iq") => "iq",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -384,7 +385,7 @@ fn main() -> Result<()> {
         return observe_reset(&mut link, code);
     }
     let retries = match mode.as_deref() {
-        None | Some("--soak" | "--isolation" | "--sync" | "--capture" | "--timer") => 0,
+        None | Some("--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq") => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };

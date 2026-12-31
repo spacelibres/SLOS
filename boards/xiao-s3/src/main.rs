@@ -4,6 +4,8 @@
 #![deny(unsafe_code)]
 #[cfg(feature = "timer-lab")]
 mod alarms;
+#[cfg(feature = "iq-lab")]
+mod iq_lab;
 mod jobs;
 mod metrics;
 #[allow(unsafe_code)]
@@ -11,7 +13,8 @@ mod port;
 use slos_rt::protection::{Fatal, FaultLatch, Resource};
 static FAULT: FaultLatch = FaultLatch::new();
 const _: () = assert!(
-    cfg!(feature = "capture-lab") as u8
+    cfg!(feature = "iq-lab") as u8
+        + cfg!(feature = "capture-lab") as u8
         + cfg!(feature = "timer-lab") as u8
         + cfg!(feature = "dma-lab") as u8
         + cfg!(feature = "sync-lab") as u8
@@ -23,7 +26,9 @@ const _: () = assert!(
         <= 1,
     "select one lab mode"
 );
-const MODE: &str = if cfg!(feature = "isolation-lab") {
+const MODE: &str = if cfg!(feature = "iq-lab") {
+    "iq"
+} else if cfg!(feature = "isolation-lab") {
     "isolation"
 } else if cfg!(feature = "transient-lab") {
     "transient"
@@ -173,6 +178,8 @@ fn main() -> ! {
     let (mut pos, mut n) = (0usize, 0usize);
     let mut load = metrics::Load::new();
     let mut previous = now();
+    #[cfg(feature = "iq-lab")]
+    let mut upload = iq_lab::Upload::new();
     let mut empty = false;
     loop {
         let t = now();
@@ -190,6 +197,11 @@ fn main() -> ! {
         if gate.tripped() && FAULT.code() == 0 {
             FAULT.raise(Fatal::Progress)
         }
+        #[cfg(feature = "iq-lab")]
+        upload.poll(
+            &mut usb,
+            service.live() && !gate.tripped() && FAULT.code() == 0,
+        );
         if pos == n {
             pos = 0;
             n = usb.read_buffered(&mut buf).unwrap_or(0);
@@ -200,6 +212,10 @@ fn main() -> ! {
         }
         let b = buf[pos];
         pos += 1;
+        #[cfg(feature = "iq-lab")]
+        if upload.consume(b) {
+            continue;
+        }
         let Some(mut r) = service.dispatch(b, now) else {
             continue;
         };
@@ -209,6 +225,8 @@ fn main() -> ! {
             r = Reply::Offline;
         }
         let _ = match r {
+            #[cfg(feature = "iq-lab")]
+            Reply::IqTest => upload.start(&mut usb),
             Reply::Fault => writeln!(usb, "FAULT {}", FAULT.code()),
             Reply::Bench => {
                 let [calls, peak, samples, latency, over] = metrics::stats();

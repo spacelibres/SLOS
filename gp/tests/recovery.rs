@@ -92,3 +92,28 @@ fn offline_discloses_only_identity_and_fault_class() {
     }
     assert_eq!(request(b"BENCH", true), Reply::Offline);
 }
+#[test]
+fn test_ingress_is_confined_to_live_lab() {
+    let mut bus = Channel::default();
+    let (_, rx) = bus.split();
+    let mut service = Service::new(rx, 1, 50_000, 0, 100_000);
+    for online in [true, false] {
+        if !online {
+            service.supervise(100_000);
+        }
+        let reply = b"IQTEST\n"
+            .iter()
+            .find_map(|b| service.dispatch(*b, || panic!()));
+        #[cfg(feature = "iq-lab")]
+        assert_eq!(
+            reply,
+            Some(if online {
+                Reply::IqTest
+            } else {
+                Reply::Offline
+            })
+        );
+        #[cfg(not(feature = "iq-lab"))]
+        assert_eq!(reply, Some(Reply::Denied));
+    }
+}

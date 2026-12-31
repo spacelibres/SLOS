@@ -26,6 +26,8 @@ pub enum Reply {
     Capture,
     Profile,
     Timing,
+    #[cfg(feature = "iq-lab")]
+    IqTest,
 }
 
 pub struct Service<'a> {
@@ -102,6 +104,14 @@ impl<'a> Service<'a> {
             return Some(Reply::Denied);
         }
         Some(match &self.buf[..len] {
+            #[cfg(feature = "iq-lab")]
+            b"IQTEST" => {
+                if self.offline {
+                    Reply::Offline
+                } else {
+                    Reply::IqTest
+                }
+            }
             b"HELLO" => Reply::Hello,
             b"FAULT" => Reply::Fault,
             b"READ" | b"HEALTH" | b"FRAME" | b"KERNEL" | b"BENCH" | b"OBJECTS" | b"CAPTURE"

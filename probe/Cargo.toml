@@ -11,5 +11,6 @@ publish = false
 workspace = true
 
 [dependencies]
+slos-rt = { path = "../rt" }
 slos-ipc = { path = "../ipc" }
 serialport = { version = "=4.10.1", default-features = false }

@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.7 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.8 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -73,6 +73,10 @@ All integers are little-endian. Reject unknown formats, truncated transfers, inv
 | 32 | 4 | Cumulative discontinuity events at assembly |
 | 36 | 128 | 32 little-endian words. ADC occupies bits 0–11. I/Q packs I low, Q high, both signed i16 |
 | 164 | 4 | CRC-32/ISO-HDLC of bytes 0–163 |
+
+### Wired IQ replay
+
+Build with `--features iq-lab` and load to RAM. The experiment reports rf=0. From the repository root run `slos-probe COM5 --iq`, then `slos-iq replay-test COM5 high8.iqs`, then the probe again. Use a validated 250 kS/s IQS1 recording with at least 257 full 8-bit frames. Only this build accepts IQTEST. Each READY reply grants one 1,052-byte transfer to the audit task. The test sends 256 good frames and one damaged frame, which closes the session. Reload for each run. [Results](../../verification/v8/README.md).
 
 ### Experiments
 

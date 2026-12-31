@@ -1,0 +1,6 @@
+verified frames=29298 count=15000174 residual=46 peak=[91, 113]
+verified frames=2442 count=625043 residual=29 peak=[9186, 8806]
+verified frames=489 count=250130 residual=14 peak=[30, 27]
+verified frames=2442 count=1250283 residual=62 peak=[48, 49]
+verified frames=14649 count=3750086 residual=127 peak=[6619, 8567]
+verified IQ pairs=20875716
