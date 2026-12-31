@@ -25,7 +25,7 @@ theorem checked_deadline (d n p : ℕ) (hp : 0 < p) (fits : n+p < 2^64) :
   omega
 
 inductive Command where
-  | hello | health | read | frame | status | kernel | bench | fault | objects | invalid
+  | hello | health | read | frame | status | kernel | bench | fault | objects | capture | timing | profile | invalid
 
 -- READ consumes only the diagnostic slot. FRAME consumes a separate FIFO.
 def consumes (live : Bool) (cmd : Command) : Bool :=
@@ -330,5 +330,84 @@ theorem adc_budget (start finish : ℕ) (valid : start ≤ finish)
 #print axioms dma_damage_denied
 #print axioms dma_failure_denied
 #print axioms adc_budget
+
+-- 0.0.6. Priorities travel against the direction of a wait edge.
+def propagate (p : ℕ) (owners : List ℕ) := owners.foldl max p
+theorem donation_chain (p : ℕ) (owners : List ℕ) : p ≤ propagate p owners := by
+  induction owners generalizing p with
+  | nil => exact le_rfl
+  | cons x xs ih => exact le_trans (le_max_left p x) (ih (max p x))
+
+def addWait (caller : ℕ) (path : List ℕ) : Option (List ℕ) :=
+  if caller ∈ path then none else some (caller :: path)
+theorem wait_path_preserved (t : ℕ) (xs ys : List ℕ) (ok : xs.Nodup)
+    (accepted : addWait t xs = some ys) : ys.Nodup := by
+  unfold addWait at accepted
+  split at accepted
+  · contradiction
+  · rename_i h
+    cases accepted
+    exact List.nodup_cons.mpr ⟨h,ok⟩
+theorem reject_back_edge (t : ℕ) (xs : List ℕ) (cycle : t ∈ xs) :
+    addWait t xs = none := by simp [addWait,cycle]
+
+def timely (now : ℕ) (xs : List (ℕ × ℕ)) :=
+  xs.filter (fun x => decide (now < x.2))
+theorem no_expired_handoff (now deadline priority : ℕ) (xs : List (ℕ × ℕ))
+    (expired : deadline ≤ now) : (priority,deadline) ∉ timely now xs := by
+  simp [timely, Nat.not_lt.mpr expired]
+theorem timeout_retracts (base p now d : ℕ) (expired : d ≤ now) :
+    inherited base ((timely now [(p,d)]).map Prod.fst) = base := by
+  simp [timely,Nat.not_lt.mpr expired,inheritance_restores]
+
+def oneShot (now : ℕ) (slot : Option ℕ) :=
+  slot.bind fun due => if due ≤ now then none else some due
+theorem once_consumed (d t u : ℕ) (ready : d ≤ t) :
+    oneShot u (oneShot t (some d)) = none := by simp [oneShot,ready]
+theorem timer_skip_count (d n p : ℕ) (pos : 0 < p) (due : d ≤ n) :
+    d + p * ((n-d)/p) ≤ n ∧ n < d + p * ((n-d)/p+1) := by
+  have h := Nat.mod_add_div (n-d) p
+  rw [← phase d n p pos due]
+  exact ⟨by omega, (strictly_next d n p pos).1⟩
+
+-- Each reserved hardware bit remains set until successful stop.
+def afterStop (held success : Bool) := held && !success
+theorem failed_stop_preserves : afterStop true false = true := rfl
+theorem conflicting_start_denied (reserved wanted : List ℕ) (bit : ℕ)
+    (r : bit ∈ reserved) (w : bit ∈ wanted) :
+    ¬ (∀ b ∈ wanted, b ∉ reserved) := fun h => h bit w r
+theorem generation_fresh (old last : ℕ) (past : old ≤ last) :
+    old ≠ last+1 := by omega
+
+theorem alternate_buffer (n : ℕ) : (n+1)%2 ≠ n%2 := by omega
+theorem capture_balance (n : ℕ) :
+    (n+1)/2 + n/2 = n ∧ (n+1)/2 - n/2 ≤ 1 := by omega
+theorem descriptor_coverage : 2 * 80 = 40 * 4 ∧ 4 * 80 = 2 * (40 * 4) := by decide
+theorem sampling_cadence :
+    80000000 / 16 / 2 / 50 = 50000 ∧ 40 * 1000000 / 50000 = 800 := by decide
+theorem observed_stack_bound (low sp top : ℕ) (valid : low < sp) (inside : sp ≤ top) :
+    top - sp < top - low := by omega
+theorem busy_permille (busy total : ℕ) (valid : busy ≤ total) (pos : 0 < total) :
+    busy * 1000 / total ≤ 1000 := by
+  apply Nat.le_of_lt_succ
+  rw [Nat.div_lt_iff_lt_mul pos, Nat.mul_comm 1001]
+  omega
+
+#print axioms donation_chain
+#print axioms wait_path_preserved
+#print axioms reject_back_edge
+#print axioms no_expired_handoff
+#print axioms timeout_retracts
+#print axioms once_consumed
+#print axioms timer_skip_count
+#print axioms failed_stop_preserves
+#print axioms conflicting_start_denied
+#print axioms generation_fresh
+#print axioms alternate_buffer
+#print axioms capture_balance
+#print axioms descriptor_coverage
+#print axioms sampling_cadence
+#print axioms observed_stack_bound
+#print axioms busy_permille
 
 end SLOS

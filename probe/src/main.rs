@@ -118,6 +118,9 @@ fn observe_reset(io: &mut (impl Read + Write), expected: u32) -> Result<()> {
         b"FAULT".as_slice(),
         b"BENCH",
         b"OBJECTS",
+        b"PROFILE",
+        b"CAPTURE",
+        b"TIMING",
         b"FRAME",
         b"READ",
         b"KERNEL",
@@ -134,7 +137,7 @@ fn observe_reset(io: &mut (impl Read + Write), expected: u32) -> Result<()> {
             return Err(format!("unexpected offline response {response:?}").into());
         }
     }
-    println!("FAULT {expected} latched, six requests offline");
+    println!("FAULT {expected} latched, nine requests offline");
     let mut data = [0; 2048];
     let mut pos = 0;
     while pos < data.len() && offline.elapsed() < Duration::from_secs(3) {
@@ -234,6 +237,68 @@ fn objects(line: &str, sync: bool) -> Result<[u32; 7]> {
     Ok(s)
 }
 
+fn fields<const N: usize>(io: &mut (impl Read + Write), key: &str) -> Result<[u32; N]> {
+    let mut line = ask(io, key.as_bytes())?;
+    if key == "CAPTURE" {
+        for _ in 0..2 {
+            if line != "ERR BUSY" {
+                break;
+            }
+            line = ask(io, key.as_bytes())?;
+        }
+    }
+    println!("{line}");
+    let data = line
+        .strip_prefix(key)
+        .and_then(|s| s.strip_prefix(' '))
+        .ok_or("missing fields")?;
+    Ok(data
+        .split(' ')
+        .map(str::parse)
+        .collect::<std::result::Result<Vec<u32>, _>>()?
+        .try_into()
+        .map_err(|_| "field count")?)
+}
+fn profile(io: &mut (impl Read + Write), sync: bool) -> Result<[u32; 2]> {
+    let [gp, rt, pack, audit, ps, as_, idle, latency, cycles] = fields(io, "PROFILE")?;
+    if gp > 1000
+        || !(1..=1000).contains(&rt)
+        || pack == 0
+        || audit == 0
+        || [ps, as_, idle].iter().any(|s| !(1..16384).contains(s))
+        || !(1..1000).contains(&latency)
+        || cycles != u32::from(sync)
+    {
+        return Err("bad profile".into());
+    }
+    Ok([pack, audit])
+}
+fn capture(io: &mut (impl Read + Write)) -> Result<[u32; 2]> {
+    let [n, a, b, dt, peak, lo, hi] = fields(io, "CAPTURE")?;
+    if n < 10
+        || a != n.div_ceil(2)
+        || b != n / 2
+        || !(1..=1600).contains(&peak)
+        || lo > hi
+        || hi > 4095
+        || ((n as u64 - 1) * 800).abs_diff(dt as u64) > 1600
+    {
+        return Err("ADC double-buffer evidence".into());
+    }
+    Ok([n, dt])
+}
+fn timing(io: &mut (impl Read + Write)) -> Result<u32> {
+    let [once, repeats, wakes, peak] = fields(io, "TIMING")?;
+    if once != 1
+        || repeats == 0
+        || wakes == 0
+        || wakes.abs_diff(repeats.checked_add(1).ok_or("timer count overflow")?) > 1
+        || !(1..500).contains(&peak)
+    {
+        return Err("timer wake failure".into());
+    }
+    Ok(wakes)
+}
 fn main() -> Result<()> {
     let port = std::env::args().nth(1).ok_or("usage: slos-probe PORT")?;
     let mut link = serialport::new(port, 921600)
@@ -245,6 +310,8 @@ fn main() -> Result<()> {
     let mode = std::env::args().nth(2);
     let blocks = if mode.as_deref() == Some("--soak") {
         2048u64
+    } else if mode.as_deref() == Some("--capture") {
+        512
     } else {
         16u64
     };
@@ -256,6 +323,8 @@ fn main() -> Result<()> {
         Some("--breach") => "breach",
         Some("--sync") => "sync",
         Some("--dma") => "dma",
+        Some("--capture") => "capture",
+        Some("--timer") => "timer",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -268,11 +337,23 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
+    let c0 = if experiment == "capture" {
+        Some(capture(&mut link)?)
+    } else {
+        None
+    };
+    let host_start = Instant::now();
+    let t0 = if experiment == "timer" {
+        Some(timing(&mut link)?)
+    } else {
+        None
+    };
     if ask(&mut link, b"FAULT")? != "FAULT 0" {
         return Err("initial fault".into());
     }
     let lab = experiment == "isolation";
     let sync = experiment == "sync";
+    let profile0 = profile(&mut link, sync)?;
     let initial_objects = ask(&mut link, b"OBJECTS")?;
     println!("{initial_objects}");
     let o0 = objects(&initial_objects, sync)?;
@@ -303,7 +384,7 @@ fn main() -> Result<()> {
         return observe_reset(&mut link, code);
     }
     let retries = match mode.as_deref() {
-        None | Some("--soak" | "--isolation" | "--sync") => 0,
+        None | Some("--soak" | "--isolation" | "--sync" | "--capture" | "--timer") => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };
@@ -381,6 +462,30 @@ fn main() -> Result<()> {
         frame = next;
     }
     let host_us = first_received.elapsed().as_micros();
+    if let Some([n, dt]) = c0 {
+        let [m, end] = capture(&mut link)?;
+        let wall = host_start.elapsed().as_micros();
+        let samples = u64::from(m.checked_sub(n).ok_or("capture regression")?) * 40;
+        let duration = u64::from(end.wrapping_sub(dt));
+        if samples < 800_000
+            || duration.abs_diff(samples * 20) > 1600
+            || wall.abs_diff(duration as u128) > duration as u128 / 50
+        {
+            return Err("capture timing".into());
+        }
+        println!("ADC samples={samples} capture_us={duration} host_us={wall}");
+    }
+    if let Some(t) = t0
+        && timing(&mut link)?.wrapping_sub(t) < 100
+    {
+        return Err("timer stalled".into());
+    }
+    let p1 = profile(&mut link, sync)?;
+    for i in 0..2 {
+        if !(1..=i32::MAX as u32).contains(&p1[i].wrapping_sub(profile0[i])) {
+            return Err("runtime not advancing".into());
+        }
+    }
     let line = ask(&mut link, b"OBJECTS")?;
     println!("{line}");
     let o1 = objects(&line, sync)?;
@@ -512,5 +617,63 @@ fn require_dma_and_handoff_evidence() {
         "ERR OFFLINE",
     ] {
         assert!(objects(s, true).is_err())
+    }
+}
+
+#[cfg(test)]
+mod diagnostics {
+    use super::*;
+    struct Link<'a>(&'a [u8]);
+    impl Read for Link<'_> {
+        fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(b)
+        }
+    }
+    impl Write for Link<'_> {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    #[test]
+    fn bank_counts_and_cadence() {
+        assert!(capture(&mut Link(b"ERR BUSY\nCAPTURE 11 6 5 8000 831 0 4095\n")).is_ok());
+        assert!(
+            capture(&mut Link(
+                b"ERR BUSY\nERR BUSY\nERR BUSY\nCAPTURE 11 6 5 8000 831 0 4095\n"
+            ))
+            .is_err()
+        );
+        assert_eq!(
+            capture(&mut Link(b"CAPTURE 11 6 5 8000 831 0 4095\n")).unwrap(),
+            [11, 8000]
+        );
+        for line in [
+            "11 5 6 8000 831 0 4095",
+            "11 6 5 6000 831 0 4095",
+            "11 6 5 8000 1601 0 4095",
+            "11 6 5 8000 831 0 4096",
+            "11 6 5 8000 831 7 6",
+            "11 6 5 8000 831 7",
+        ] {
+            let reply = format!("CAPTURE {line}\n");
+            assert!(capture(&mut Link(reply.as_bytes())).is_err());
+        }
+    }
+    #[test]
+    fn profile_requires_matching_experiment_and_valid_stack() {
+        let line = b"PROFILE 0 55 10 22 800 608 2128 51 1\n";
+        assert_eq!(profile(&mut Link(line), true).unwrap(), [10, 22]);
+        assert!(profile(&mut Link(line), false).is_err());
+        assert!(profile(&mut Link(b"PROFILE 0 55 10 22 800 608 16384 51 1\n"), true).is_err());
+    }
+    #[test]
+    fn invalid_timer_counts_are_rejected() {
+        assert_eq!(timing(&mut Link(b"TIMING 1 308 309 26\n")).unwrap(), 309);
+        assert!(timing(&mut Link(b"TIMING 1 4294967295 1 26\n")).is_err());
+        assert!(timing(&mut Link(b"TIMING 2 308 309 26\n")).is_err());
+        assert!(timing(&mut Link(b"TIMING 1 308 300 26\n")).is_err());
     }
 }

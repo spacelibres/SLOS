@@ -94,3 +94,17 @@ impl<D: Dma<BYTES>> Stage<D> {
         Ok(done)
     }
 }
+impl<D> slos_rt::device::Driver for Stage<D> {
+    fn resources(&self) -> u32 {
+        0b11
+    } // GDMA0 and SPI2
+    fn start(&mut self) -> Result<(), slos_rt::device::Error> {
+        let _tx = self.pool.acquire().ok_or(slos_rt::device::Error::Driver)?;
+        let _rx = self.pool.acquire().ok_or(slos_rt::device::Error::Driver)?;
+        Ok(())
+    }
+    fn stop(&mut self) -> Result<(), slos_rt::device::Error> {
+        // Transfers are synchronous. Both leases must have returned.
+        self.start()
+    }
+}

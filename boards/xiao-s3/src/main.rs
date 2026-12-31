@@ -2,6 +2,8 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_code)]
+#[cfg(feature = "timer-lab")]
+mod alarms;
 mod jobs;
 mod metrics;
 #[allow(unsafe_code)]
@@ -9,7 +11,9 @@ mod port;
 use slos_rt::protection::{Fatal, FaultLatch, Resource};
 static FAULT: FaultLatch = FaultLatch::new();
 const _: () = assert!(
-    cfg!(feature = "dma-lab") as u8
+    cfg!(feature = "capture-lab") as u8
+        + cfg!(feature = "timer-lab") as u8
+        + cfg!(feature = "dma-lab") as u8
         + cfg!(feature = "sync-lab") as u8
         + cfg!(feature = "isolation-lab") as u8
         + cfg!(feature = "transient-lab") as u8
@@ -33,6 +37,10 @@ const MODE: &str = if cfg!(feature = "isolation-lab") {
     "sync"
 } else if cfg!(feature = "dma-lab") {
     "dma"
+} else if cfg!(feature = "capture-lab") {
+    "capture"
+} else if cfg!(feature = "timer-lab") {
+    "timer"
 } else {
     "normal"
 };
@@ -134,9 +142,28 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
-    let mut stage = port::dma::new(p.DMA_CH0, p.SPI2);
+    let mut devices = slos_rt::device::Registry::<_, 1>::new();
+    let id = devices
+        .register(port::dma::new(p.DMA_CH0, p.SPI2))
+        .map_err(|e| e.0)
+        .unwrap();
+    devices.start(id).unwrap();
+    devices.stop(id).unwrap();
+    let engine = devices.remove(id).unwrap();
+    let active = devices.register(engine).map_err(|e| e.0).unwrap();
+    assert!(devices.active(id).is_err());
+    devices.start(active).unwrap();
+    let stage = devices.active(active).unwrap();
     let _guard = port::context::start(&mut manager, move || {
-        jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
+        jobs::run(
+            p.ADC1,
+            p.GPIO1,
+            p.SYSTIMER,
+            tx,
+            sink,
+            #[cfg(feature = "capture-lab")]
+            p.DMA_CH1,
+        )
     });
     jobs::seal_vectors();
     let mut service = Service::new(rx, Cpu::AppCpu as u8, 50_000, now(), 100_000);
@@ -144,8 +171,14 @@ fn main() -> ! {
     let mut buf = [0u8; 64];
     let mut feeds = 0u32;
     let (mut pos, mut n) = (0usize, 0usize);
+    let mut load = metrics::Load::new();
+    let mut previous = now();
+    let mut empty = false;
     loop {
         let t = now();
+        load.record(t, if empty { t - previous } else { 0 });
+        previous = t;
+        empty = false;
         service.supervise(t);
         if !port::pms::healthy() {
             FAULT.raise(Fatal::Protection)
@@ -161,6 +194,7 @@ fn main() -> ! {
             pos = 0;
             n = usb.read_buffered(&mut buf).unwrap_or(0);
             if n == 0 {
+                empty = true;
                 continue;
             }
         }
@@ -184,6 +218,31 @@ fn main() -> ! {
                     port::pms::probes()
                 )
             }
+            #[cfg(feature = "capture-lab")]
+            Reply::Capture => match port::capture::stats() {
+                Some([n, a, b, dt, peak, min, max]) => {
+                    writeln!(usb, "CAPTURE {n} {a} {b} {dt} {peak} {min} {max}")
+                }
+                None => writeln!(usb, "ERR BUSY"),
+            },
+            #[cfg(not(feature = "capture-lab"))]
+            Reply::Capture => writeln!(usb, "ERR DENIED"),
+            #[cfg(feature = "timer-lab")]
+            Reply::Timing => {
+                let [once, periodic, wakes, peak] = alarms::stats();
+                writeln!(usb, "TIMING {once} {periodic} {wakes} {peak}")
+            }
+            #[cfg(not(feature = "timer-lab"))]
+            Reply::Timing => writeln!(usb, "ERR DENIED"),
+            Reply::Profile => {
+                let [rt, p, a, sp, sa, si, latency] = metrics::profile();
+                writeln!(
+                    usb,
+                    "PROFILE {} {rt} {p} {a} {sp} {sa} {si} {latency} {}",
+                    load.permille,
+                    port::context::cycles()
+                )
+            }
             Reply::Kernel => {
                 let [changes, preempt, checks, faults, restarts] = port::context::stats();
                 let [audit, starts, resumed] = jobs::audit_stats();
@@ -202,7 +261,7 @@ fn main() -> ! {
                 gp as u8,
                 PERIOD
             ),
-            Reply::Frame => send_block(&mut usb, &mut source, &mut stage),
+            Reply::Frame => send_block(&mut usb, &mut source, stage),
             Reply::Objects => {
                 let (n, peak) = stage.stats();
                 let [posted, received, rejected] = jobs::queue_stats();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.6 · 2026-12-31
+
+- 中文 · 支持 8 把锁的传递优先级继承、成环拒绝和等待超时。新增绝对时间定时器、驱动注册与资源仲裁、PROFILE 运行统计。XIAO S3 分别验证单次及周期唤醒、ADC1 连续采样和 GDMA 双缓冲。50 kS/s 输入只在采集实验中启用，USB 保留 1 kHz 遥测。详见[验收记录](verification/README.md)。
+- English · Add transitive priority inheritance, cycle rejection and timed waits across eight mutexes. Introduce absolute timers, driver registration, resource arbitration and PROFILE diagnostics. Separate XIAO S3 labs exercise one-shot and periodic wakes and double-buffered 50 kS/s ADC input. USB telemetry stays at 1 kHz.
+- 日本語 · 8 個のロック間の優先度継承、循環待ちの拒否、タイムアウト、絶対時刻タイマー、ドライバー登録と資源管理、PROFILE 統計を追加。XIAO S3 では単発・周期起床と 50 kS/s の ADC 二重バッファ入力を別々に検証。USB 出力は 1 kHz です。
+
 ## 0.0.5 · 2026-12-31
 
 - 中文 · 新增静态任务查询、事件、计数信号量、消息队列、单锁优先级继承和定长内存池。抽象时钟、ADC 和 DMA 接口。XIAO S3 使用 GDMA 暂存输出帧，新增 USB v2 OBJECTS 和锁竞争、损坏帧实验。尚无 DMA 硬件沙箱或射频采集。

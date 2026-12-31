@@ -2,12 +2,14 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod device;
 pub mod hal;
 pub mod objects;
 pub mod packet;
 pub mod pool;
 pub mod protection;
 pub mod scheduler;
+pub mod timer;
 use core::num::NonZeroU32;
 use slos_ipc::{Publisher, Sample};
 

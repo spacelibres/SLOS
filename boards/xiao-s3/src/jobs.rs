@@ -103,7 +103,15 @@ fn sample() {
         );
         impl slos_rt::hal::Adc12 for Input<'_> {
             fn try_read(&mut self) -> Option<u16> {
-                self.0.read_oneshot(self.1).ok()
+                #[cfg(not(feature = "capture-lab"))]
+                {
+                    self.0.read_oneshot(self.1).ok()
+                }
+                #[cfg(feature = "capture-lab")]
+                {
+                    let _ = (&self.0, &self.1);
+                    crate::port::capture::latest()
+                }
             }
         }
         let mut input = Input(&mut task.adc, &mut task.pin);
@@ -123,6 +131,7 @@ fn sample() {
         if cost >= u64::from(PERIOD.get()) {
             task.timer.unlisten();
         }
+        crate::metrics::sampled(start, cost);
         PEAK_US.store(
             PEAK_US
                 .load(Relaxed)
@@ -146,6 +155,7 @@ pub fn run(
     timg: SYSTIMER<'static>,
     tx: Publisher<'static>,
     sink: Sink<'static>,
+    #[cfg(feature = "capture-lab")] dma: esp_hal::peripherals::DMA_CH1<'static>,
 ) -> ! {
     let cpu = Cpu::current();
     if cpu != Cpu::AppCpu {
@@ -162,7 +172,10 @@ pub fn run(
     let mut cfg = AdcConfig::new();
     let pin = cfg.enable_pin(pin, Attenuation::_11dB);
     let adc = Adc::new(adc, cfg).unwrap();
-    let mut timer = PeriodicTimer::new(SystemTimer::new(timg).alarm0);
+    let sys = SystemTimer::new(timg);
+    let mut timer = PeriodicTimer::new(sys.alarm0);
+    #[cfg(feature = "timer-lab")]
+    crate::alarms::install(esp_hal::timer::OneShotTimer::new(sys.alarm1));
     timer.set_interrupt_handler(sample);
     BOOT.store(1, core::sync::atomic::Ordering::Release);
     while BOOT.load(core::sync::atomic::Ordering::Acquire) != 2 {
@@ -174,6 +187,8 @@ pub fn run(
         crate::port::pms::probe_banks();
     }
     assert!(crate::port::pms::healthy());
+    #[cfg(feature = "capture-lab")]
+    let mut ring = crate::port::capture::start(dma);
     BOOT.store(3, core::sync::atomic::Ordering::Release);
     let exec = Executive::new(tx, cpu as u8, now(), PERIOD).with_background(tap, 2);
     ISR.with(|slot| {
@@ -189,7 +204,11 @@ pub fn run(
             .unwrap();
         task.timer.listen();
     });
+    #[cfg(feature = "timer-lab")]
+    crate::alarms::start();
     loop {
+        #[cfg(feature = "capture-lab")]
+        ring.poll();
         core::hint::spin_loop()
     }
 }
@@ -198,9 +217,13 @@ pub(crate) extern "C" fn pack() -> ! {
     let mut job = JOB.with(|s| s.take().unwrap());
     let mut processed = 0u32;
     loop {
+        crate::metrics::dispatched();
         crate::port::require(Resource::PacketBank);
         #[cfg(feature = "sync-lab")]
-        context::lock();
+        {
+            context::nested();
+            context::lock();
+        }
         match job.step() {
             Ok(true) => {
                 crate::metrics::packed(job.last_start_us().unwrap());
@@ -218,17 +241,22 @@ pub(crate) extern "C" fn pack() -> ! {
             Err(_) => halt(),
         }
         #[cfg(feature = "sync-lab")]
-        context::unlock();
+        {
+            context::unlock();
+            context::release_nested();
+        }
         context::complete();
     }
 }
 
-// Owns no locks, I/O handles or references shared with another task.
+// All locks and borrows must be released before a self-reported exit.
 pub(crate) extern "C" fn audit() -> ! {
     let generation = STARTS.load(Relaxed) + 1;
     STARTS.store(generation, Relaxed);
     let mut count = 0u32;
     loop {
+        #[cfg(feature = "timer-lab")]
+        crate::alarms::entered();
         crate::port::require(Resource::AuditBank);
         count = count.wrapping_add(1);
         #[cfg(feature = "breach-lab")]
@@ -250,6 +278,8 @@ pub(crate) extern "C" fn audit() -> ! {
                 }
                 core::hint::spin_loop()
             }
+            // The packetizer owns lock 1 and is waiting for our lock 0.
+            context::nested();
             context::unlock();
         }
         if let Some(value) = NOTICES.with(|q| q.receive()) {

@@ -28,7 +28,10 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.5 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.6 gp=0 period=1000 rf=0 mode=normal |
+| PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
+| TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
+| CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
 | HEALTH | PROGRESS followed by the low 32 bits of the acquisition counter |
 | READ | DATA followed by seven unsigned decimal fields |
 | STATUS | STATUS, IRQ count, samples consumed by the background task, retries, peak ISR body µs, watchdog feeds after startup, maximum absolute inter-IRQ interval error µs |
@@ -43,13 +46,17 @@ KERNEL is an additive read-only command in 0.0.3. It returns ten u32 values in o
 
 An idle console typically receives ERR STALE on the first READ. This removes the expired sample. Retry after the next period. ERR EMPTY means no pending sample. ERR INVALID rejects inconsistent metadata. ERR OFFLINE means the supervisor latched a fault. HELLO alone does not certify that the second core is running. Check HEALTH and advancing records with the probe.
 
-The 400 µs ADC polling budget relies on a live clock and returning HAL calls. The sample timestamp is taken before conversion. No input voltage calibration or RF demodulation is performed.
+In normal mode the 400 µs ADC polling budget relies on a live clock and returning HAL calls. The sample timestamp is taken before conversion. No input voltage calibration or RF demodulation is performed.
 
 BENCH and FAULT were added in 0.0.4. BENCH is unavailable offline. Its mask is normally zero. In isolation-lab the low four bits record denied read and write to the packet bank, then denied read and write to the audit bank. Expect 15. Timings are cumulative maxima at microsecond resolution. The callback measurement excludes some entry and exit work. The packetizer measurement starts at the sample's ISR timestamp and ends after its step, even when the FIFO is full. It excludes USB transport.
 
 FAULT returns 0 while healthy, 1 for SRAM protection, 2 for stack or context integrity, 3 for scheduler failure, 4 for panic, 5 for resource authority, 6 for failed supervision, 7 for other execution failure, 8 for DMA staging failure and 9 for data mismatch. The first terminal reason wins until reset. Recoverable self-test faults remain in KERNEL. USB cannot clear the latch.
 
 OBJECTS is read-only and unavailable offline. Starting in 0.0.5, valid FRAME responses go through two exclusive pool leases and a GDMA memory copy on CPU 0. The verifier checks the staged-frame counter delta against the number of accepted frames. Use one console client. Notice counts refer to the internal task queue, separate from the USB frame FIFO. Timing includes staging and byte comparison. It excludes USB transmission. Values are sampled independently and counters can wrap.
+
+PROFILE, CAPTURE and TIMING are read-only USB v2 additions in 0.0.6. All three are refused offline. A live board returns ERR DENIED for an unavailable experiment. During an overlapping CAPTURE update the board may return ERR BUSY. The probe retries at most twice. Values are unsigned 32-bit and can wrap, including microsecond spans after about 71.6 minutes. Run tests soon after RAM load.
+
+PROFILE estimates active service per window of at least 100 ms. GP excludes empty USB polling cycles. RT excludes time attributed to the idle thread, including input ring polling in capture-lab. Runtime counts intervals attributed to each task with the sampling ISR body subtracted. Stack depth is the maximum observed at saved context frames. Neither value bounds unobserved peaks. TIMING measures task entry relative to scheduled deadlines, independently of the PROFILE sample-to-packet latency.
 
 ### Block format
 
@@ -76,6 +83,8 @@ Only load lab images on a dedicated, bare development board. These are compile-t
 - Build with `--features transient-lab` to skip acquisition on IRQ 256. Load into RAM, then run the already compiled host probe with `COM5 --transient`. Expect one retry and one gap.
 - Build with `--features stall-lab` to disable the interrupt on IRQ 5000. Immediately after RAM load, run the compiled probe with `COM5 --stall`. Expect FAULT 6. The verifier checks offline rejection, reads the fault twice and listens for the ROM reset reason.
 - Use the same procedure with `--features breach-lab` and `COM5 --breach` for a denied write by the self-test into reserved packet padding. Expect FAULT 1. Use `--features panic-lab` and `COM5 --panic` for an explicit self-test panic. Expect FAULT 4. Both experiments start on self-test iteration 626. Prebuild the host probe to avoid missing the reset window.
-- Build with `--features sync-lab`, load into RAM and run the probe with `COM5 --sync`. Expect one preemption with one priority boost and one direct mutex handoff. Three-task inversion is also tested on the host.
+- Build with `--features sync-lab`, load into RAM and run the probe with `COM5 --sync`. Expect one preemption with one priority boost, one rejected cycle and one direct mutex handoff. Three-task inversion is also tested on the host.
+- Build with `--features timer-lab`, load in RAM and use `COM5 --timer`. Check a single wake at 2,500 µs and periodic wakes starting at 4,500 µs every 8,000 µs. These deadlines are relative to service startup.
+- Build with `--features capture-lab`, load in RAM and use `COM5 --capture`. The probe compares bank counts, sample cadence and host elapsed time and reads 512 frames. Each 1 kHz ISR consumes the last value of the latest completed 40-word block. Frame timestamps describe the ISR, not individual conversions. There is no anti-alias filter or raw 50 kS/s stream over USB.
 - Build with `--features dma-lab`, load into RAM and run the probe with `COM5 --dma`. The first eligible frame has one destination bit flipped after hardware completion. Expect rejection before the BLOCK header, FAULT 9, offline responses and a watchdog reset.
 - Rebuild without features and reload the normal RAM firmware after the experiments. Do not copy binaries between modes.

@@ -1,3 +1,5 @@
+#[cfg(feature = "capture-lab")]
+pub(crate) mod capture;
 pub(crate) mod context;
 pub(crate) mod dma;
 pub(crate) struct BoardClock;
@@ -15,7 +17,8 @@ use esp_hal::system::Cpu;
 use slos_rt::protection::{Fatal, Resource, Role};
 
 /// CPU 0 never executes an RT job. On CPU 1 the hardware permission
-/// readback identifies the active thread. Capture is only entered by the ISR.
+/// readback identifies the active thread. The sample ISR and the fixed
+/// capture service below have separate resources.
 pub(crate) fn require(r: Resource) {
     let role = if Cpu::current() == Cpu::ProCpu {
         Role::Supervisor

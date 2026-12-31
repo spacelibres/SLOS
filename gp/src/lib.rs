@@ -23,6 +23,9 @@ pub enum Reply {
     Fault,
     Bench,
     Objects,
+    Capture,
+    Profile,
+    Timing,
 }
 
 pub struct Service<'a> {
@@ -101,7 +104,8 @@ impl<'a> Service<'a> {
         Some(match &self.buf[..len] {
             b"HELLO" => Reply::Hello,
             b"FAULT" => Reply::Fault,
-            b"READ" | b"HEALTH" | b"FRAME" | b"KERNEL" | b"BENCH" | b"OBJECTS" | b"STATUS"
+            b"READ" | b"HEALTH" | b"FRAME" | b"KERNEL" | b"BENCH" | b"OBJECTS" | b"CAPTURE"
+            | b"PROFILE" | b"TIMING" | b"STATUS"
                 if self.offline =>
             {
                 Reply::Offline
@@ -111,6 +115,9 @@ impl<'a> Service<'a> {
             b"KERNEL" => Reply::Kernel,
             b"BENCH" => Reply::Bench,
             b"OBJECTS" => Reply::Objects,
+            b"CAPTURE" => Reply::Capture,
+            b"PROFILE" => Reply::Profile,
+            b"TIMING" => Reply::Timing,
             b"HEALTH" => Reply::Progress(self.seen),
             b"READ" => self.read(clock),
             _ => Reply::Denied,

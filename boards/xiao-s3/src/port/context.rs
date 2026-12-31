@@ -36,6 +36,10 @@ static CHANGES: AtomicU32 = AtomicU32::new(0);
 static PREEMPT: AtomicU32 = AtomicU32::new(0);
 static FAULTS: AtomicU32 = AtomicU32::new(0);
 static RESTARTS: AtomicU32 = AtomicU32::new(0);
+static CYCLES: AtomicU32 = AtomicU32::new(0);
+pub(crate) fn cycles() -> u32 {
+    CYCLES.load(Relaxed)
+}
 static BOOST: AtomicU32 = AtomicU32::new(0);
 static HANDOFF: AtomicU32 = AtomicU32::new(0);
 static CHECKS: AtomicU32 = AtomicU32::new(0);
@@ -53,6 +57,7 @@ struct Port {
     active: usize,
     policy: Scheduler<2>,
     epoch: u64,
+    load: crate::metrics::Load,
     entries: [Entry; 2],
 }
 
@@ -171,6 +176,7 @@ unsafe fn install(idle: usize) {
             active: IDLE,
             policy,
             epoch: 0,
+            load: crate::metrics::Load::new(),
             entries,
         })
     });
@@ -214,6 +220,7 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
             }
             current.check((&raw const (*saved).A1).read() as usize);
         }
+        port.load.charge(old, start, current.low + SIZE - addr);
         increment(&CHECKS);
         let now = TICK.load(Acquire);
         port.epoch = port
@@ -231,15 +238,33 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
             3 => Action::Lock,
             #[cfg(feature = "sync-lab")]
             4 => Action::Unlock,
+            #[cfg(feature = "sync-lab")]
+            5 => Action::Acquire {
+                lock: 1,
+                timeout: 1,
+            },
+            #[cfg(feature = "sync-lab")]
+            6 => Action::Release(1),
             _ => stop(Fatal::Stack),
         };
+        #[cfg(feature = "timer-lab")]
+        let wake = crate::alarms::wake();
+        #[cfg(not(feature = "timer-lab"))]
+        let wake = None;
         let chosen = port
             .policy
-            .select(port.epoch, reason)
+            .select_wake(port.epoch, reason, wake)
             .unwrap_or_else(|_| stop(Fatal::Schedule));
         let dest = chosen.task.unwrap_or(IDLE);
         #[cfg(feature = "sync-lab")]
-        if reason == Action::Lock && old == 0 && dest == 1 {
+        if matches!(reason, Action::Acquire { lock: 1, .. }) && old == 1 {
+            if port.policy.task(1).unwrap().result != slos_rt::scheduler::LockResult::Deadlock(1)
+                || port.policy.owner(1) != Some(0)
+            {
+                stop(Fatal::Schedule)
+            }
+            increment(&CYCLES)
+        } else if reason == Action::Lock && old == 0 && dest == 1 {
             let low = port.policy.task(1).unwrap();
             let high = port.policy.task(0).unwrap();
             if !high.blocked
@@ -253,7 +278,11 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
         } else if reason == Action::Unlock && old == 1 && dest == 0 {
             let low = port.policy.task(1).unwrap();
             let high = port.policy.task(0).unwrap();
-            if high.blocked || !high.owns_mutex || low.owns_mutex || low.effective != low.base {
+            if high.blocked
+                || port.policy.owner(0) != Some(0)
+                || low.owns_mutex
+                || low.effective != low.base
+            {
                 stop(Fatal::Schedule)
             }
             increment(&HANDOFF)
@@ -302,6 +331,10 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
     ptr
 }
 
+#[cfg(feature = "timer-lab")]
+pub(crate) fn request_wake() {
+    hal::request_context_switch(Cpu::AppCpu)
+}
 pub(crate) fn tick(n: u32) {
     TICK.store(n, Release);
     hal::request_context_switch(Cpu::AppCpu);
@@ -317,6 +350,14 @@ pub(crate) fn lock() {
 #[cfg(feature = "sync-lab")]
 pub(crate) fn unlock() {
     request(4)
+}
+#[cfg(feature = "sync-lab")]
+pub(crate) fn nested() {
+    request(5)
+}
+#[cfg(feature = "sync-lab")]
+pub(crate) fn release_nested() {
+    request(6)
 }
 pub(crate) fn complete() {
     request(1)

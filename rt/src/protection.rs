@@ -19,6 +19,7 @@ pub enum Resource {
     Stream,
     PacketBank,
     AuditBank,
+    AdcDma,
 }
 
 impl Role {
@@ -27,7 +28,7 @@ impl Role {
         matches!(
             (self, r),
             (Self::Supervisor, Console | Watchdog | Dma)
-                | (Self::Capture, Adc)
+                | (Self::Capture, Adc | AdcDma)
                 | (Self::Packet, Stream | PacketBank)
                 | (Self::Audit, AuditBank)
         )
@@ -80,6 +81,7 @@ mod tests {
             (Dma, Supervisor),
             (Watchdog, Supervisor),
             (Adc, Capture),
+            (AdcDma, Capture),
             (Stream, Packet),
             (PacketBank, Packet),
             (AuditBank, Audit),
