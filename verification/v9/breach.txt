@@ -1,0 +1,7 @@
+SLOS 2 0.0.9 gp=0 period=1000 rf=0 mode=breach
+PROFILE 0 60 10817 1287 800 608 2128 54 0
+OBJECTS 0 0 110 109 0 0 0
+KERNEL 1 0 1875 0 1875 0 0 111 1 0
+OFFLINE after 4122 ms
+FAULT 1 latched, nine requests offline
+PASS ROM reports TG0WDT_SYS_RST 996 ms after OFFLINE

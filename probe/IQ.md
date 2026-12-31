@@ -52,3 +52,9 @@ Each file contains the start line, bounded IQS1 frames and the device end report
 The test rejects digital rail hits. On each complete 4,096-pair window it corrects Q polarity, subtracts DC and mixes down the expected offset. The phase advance of successive 64-sample sums estimates residual frequency. The fitted tone must explain at least 95% of the AC energy and meet tolerance in every window. The tool reports unused tail samples. This cannot distinguish oscillator error from signal drift, prove analog linearity, or identify a satellite. Analog compression requires independently measured input levels and a gain sweep.
 
 For a private wired test with the normal RF instrument disconnected, see [iq-lab](../boards/xiao-s3/README.md#wired-iq-replay). [Continuous results and limits](../verification/v8/README.md).
+
+## Offline digital correction
+
+`slos-iq cal-test FILE.iqs REF_HZ TOL_HZ` inherits the tone checks and requires a constant gain byte. Use only an isolated, controlled reference. The first full window trains a model in Q-corrected coordinates. Least squares fits a constant, cosine and sine to each channel at the estimated frequency. For z = DC + u exp(jt) + v exp(−jt), set k = v / conj(u). With w = z − DC, evaluate (w − k conj(w)) / (1 − |k|²). Reject ill-conditioned fits, amplitudes below four counts and |k| above 0.2.
+
+Freeze DC and k for all later windows. Require at least one full held-out window. Each must have residual DC magnitude and image amplitude at most 2% of its fitted desired amplitude. These are lab thresholds. The ratios are amplitudes, not powers. The incomplete tail contributes to file integrity checks only. Coefficients are printed only after all checks pass. No file or device setting is changed. A coherent interferer, compression, frequency-dependent error or a bad reference can invalidate physical interpretation.

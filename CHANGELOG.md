@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.9 · 2026-12-31
+
+- 中文 · 新增纯 Rust 调制解调器上电、复位、隔离恢复和相对时钟测量。实板验证丢弃计数后的恢复。新增离线数字 IQ 校正和独立窗口复核。尚未完成模拟校准或原生 IQ 采集。见[实测记录](verification/v9/README.md)。
+- English · Add a Rust modem power and reset trial, rollback after injected loss, relative clock measurements and offline digital IQ correction with held-out checks. Analog RF calibration and native IQ remain open.
+- 日本語 · Rust によるモデムの電源制御、リセット、測定失敗後の復旧、相対クロック測定と別区間でのデジタル IQ 補正検証を追加。アナログ校正と自前の IQ 取得は未完了です。
+
 ## 0.0.8 · 2026-12-31
 
 - 中文 · 增加无堆 IQS1 解析、样本连续性检查、外部接收器连续记录和单音分析。独立实验镜像在 CPU 1 校验实录帧并拒绝损坏帧。未实现 SLOS 原生 PHY 启动，未验证卫星接收。见[实测和限制](verification/v8/README.md)。

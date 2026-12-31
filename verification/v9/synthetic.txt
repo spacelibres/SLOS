@@ -1,0 +1,13 @@
+running 6 tests
+test tone::calibration::tests::estimated_frequency_and_frozen_correction_on_both_sides ... digital_only dc_i=7.996902 dc_q=-5.997191 k_re=0.07966835 k_im=-0.05000666 held_out=2 worst_dc_ratio=0.000124 worst_image_ratio=0.000039
+digital_only dc_i=8.005379 dc_q=-5.995410 k_re=0.07964667 k_im=-0.05000759 held_out=2 worst_dc_ratio=0.000220 worst_image_ratio=0.000017
+ok
+test tone::calibration::tests::refuse_singular_weak_or_large_images ... ok
+test tone::calibration::tests::training_alone_or_reference_change_cannot_pass ... ok
+test tone::tests::both_frequency_signs_with_bias ... ok
+test tone::tests::full_iqs1_calibration_with_inverted_q_and_gain_change ... digital_only dc_i=5.000000 dc_q=-4.000000 k_re=0.03644975 k_im=0.02577387 held_out=15 worst_dc_ratio=0.000000 worst_image_ratio=0.000000
+windows=16 unused_tail=0 mean_error_hz=0.0000 worst_abs_hz=0.0000 minimum_energy_fraction=0.998009
+ok
+test tone::tests::reject_constant_and_multiple_tones ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.02s

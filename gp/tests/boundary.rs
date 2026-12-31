@@ -85,3 +85,22 @@ fn detect_stall_and_clock_fault_even_with_unread_data() {
         assert_eq!(request(&mut gp, b"HELLO", 120), Hello);
     }
 }
+
+#[test]
+fn phy_is_read_only_and_lab_only() {
+    let mut bus = Channel::default();
+    let (_, rx) = bus.split();
+    let mut service = Service::new(rx, 1, 5, 0, 100);
+    #[cfg(feature = "phy-lab")]
+    assert_eq!(request(&mut service, b"PHY", 0), Phy);
+    #[cfg(not(feature = "phy-lab"))]
+    assert_eq!(request(&mut service, b"PHY", 0), Denied);
+    for command in [b"PHYSTART".as_slice(), b"PHYRESET", b"TX", b"CAL", b"TUNE"] {
+        assert_eq!(request(&mut service, command, 1), Denied)
+    }
+    service.supervise(100);
+    #[cfg(feature = "phy-lab")]
+    assert_eq!(request(&mut service, b"PHY", 100), Offline);
+    #[cfg(not(feature = "phy-lab"))]
+    assert_eq!(request(&mut service, b"PHY", 100), Denied);
+}

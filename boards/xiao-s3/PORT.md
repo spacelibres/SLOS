@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.8 移植约定
+# XIAO ESP32-S3 · 0.0.9 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -67,6 +67,14 @@ PROFILE 以至少 100 ms 的窗口统计千分比。GP 扣除未读到字节的�
 ## 有线 IQ 测试
 
 [iq-lab](src/iq_lab.rs) 与其他实验互斥。GP 继续监督进度，通过 USB 逐字节接收一帧，使用独立静态槽交给 CPU 1 的自检任务。处理完成前不接受第二次提交。每次自检最多处理一帧，测量从取出后到生成统计结果的时长。测量不含 USB 和等待自检释放的时间，不能用于证明 250 kS/s 实时吞吐。错误输入仅关闭测试会话。正常 SLOS 不含无线电初始化、厂商 PHY 或 IQTEST 入口。
+
+## S3 调制解调器上电实验
+
+采用 ESP-IDF v5.4.2 的[上电顺序](https://github.com/espressif/esp-idf/blob/v5.4.2/components/esp_phy/src/phy_init.c)、[寄存器掩码](https://github.com/espressif/esp-idf/blob/v5.4.2/components/soc/esp32s3/register/soc/syscon_reg.h)、[共享时钟定义](https://github.com/espressif/esp-idf/blob/v5.4.2/components/hal/esp32s3/include/hal/clk_gate_ll.h)和[计数关系](https://github.com/espressif/esp-idf/blob/v5.4.2/components/esp_hw_support/port/esp32s3/rtc_time.c)作参考。实现使用 Rust PAC，不链接这些 C 文件。
+
+状态字由低到高依次为 FORCE_PD、FORCE_ISO、XPD_WIFI、WIFI_ISO、FORCE_PU、FORCE_NOISO。只接受 11，要求复位组未置位、TIMG0 校准空闲、慢时钟选择为内部 RC。清除强制掉电，等待 10 µs 并要求状态 14。启用共享时钟 0x78078F，置位再清除复位组 0x2A1F，最后解除隔离并要求状态 4。写入时保留掩码外的位并核对读回。不启用通信协议或配置模拟前端。
+
+每次以 1,024 个慢时钟周期为窗口。要求观测到忙后就绪，硬件超时阈值设为 1,200,000，软件限 20 ms 或 500,000 次轮询。看门狗使用独立寄存器。恢复时对照计数配置、超时阈值、复位、共享时钟和电源隔离状态。重新隔离后才能断电。结果寄存器和只读就绪位不属于可恢复配置。恢复失败时锁定 Integrity 并停止喂狗。实验会清除调制解调器内部状态。
 
 ## 复核资料
 

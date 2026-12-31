@@ -1,0 +1,7 @@
+SLOS 2 0.0.9 gp=0 period=1000 rf=0 mode=stall
+PROFILE 0 60 11194 1313 800 608 2128 55 0
+OBJECTS 0 0 111 111 0 0 0
+KERNEL 1 0 1898 0 1898 0 0 112 1 0
+OFFLINE after 4208 ms
+FAULT 6 latched, nine requests offline
+PASS ROM reports TG0WDT_SYS_RST 900 ms after OFFLINE

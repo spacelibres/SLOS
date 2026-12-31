@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.8 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.9 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -92,3 +92,9 @@ Only load lab images on a dedicated, bare development board. These are compile-t
 - Build with `--features capture-lab`, load in RAM and use `COM5 --capture`. The probe compares bank counts, sample cadence and host elapsed time and reads 512 frames. Each 1 kHz ISR consumes the last value of the latest completed 40-word block. Frame timestamps describe the ISR, not individual conversions. There is no anti-alias filter or raw 50 kS/s stream over USB.
 - Build with `--features dma-lab`, load into RAM and run the probe with `COM5 --dma`. The first eligible frame has one destination bit flipped after hardware completion. Expect rejection before the BLOCK header, FAULT 9, offline responses and a watchdog reset.
 - Rebuild without features and reload the normal RAM firmware after the experiments. Do not copy binaries between modes.
+
+## Modem power trial
+
+Follow the RAM procedure above with `--features phy-lab` on the **board build only**. Run `slos-probe COM5 --phy` from the host. Use an otherwise idle, dedicated S3. The image pulses the modem reset lines and temporarily powers its digital domain. Do not share this hardware with other modem users. Reload the normal RAM build afterwards.
+
+The read-only `PHY` reply contains the result code, verified injected rollback, initial state, saved common clock bits, active state, final state, three sorted edge counts and estimated slow-clock Hz. The probe checks the result twice, then runs the ADC tests. See [port details](PORT.md) and [measurements](../../verification/v9/README.md). All builds retain `rf=0`.

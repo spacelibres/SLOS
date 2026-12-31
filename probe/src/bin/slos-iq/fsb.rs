@@ -11,7 +11,7 @@ pub const RECORD: usize = 13 + WIRE;
 pub const LIMIT: usize = 128;
 const TICKS: u64 = COUNT as u64 * 10;
 
-fn crc(data: &[u8]) -> u32 {
+pub(super) fn crc(data: &[u8]) -> u32 {
     let mut value = !0u32;
     for &byte in data {
         value ^= byte as u32;

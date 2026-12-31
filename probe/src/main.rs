@@ -326,6 +326,7 @@ fn main() -> Result<()> {
         Some("--capture") => "capture",
         Some("--timer") => "timer",
         Some("--iq") => "iq",
+        Some("--phy") => "phy",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -338,6 +339,38 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
+    if experiment == "phy" {
+        let data = fields::<10>(&mut link, "PHY")?;
+        let [
+            code,
+            rollback,
+            initial,
+            gates,
+            active,
+            restored,
+            a,
+            b,
+            c,
+            hz,
+        ] = data;
+        if code != 0
+            || rollback != 1
+            || initial != 11
+            || gates & !0x0078_078f != 0
+            || active != 4
+            || restored != initial
+            || slos_rt::phy::screen([a, b, c], 40_000_000)
+                != Ok(slos_rt::phy::Reading {
+                    edges: [a, b, c],
+                    slow_hz: hz,
+                })
+            || fields::<10>(&mut link, "PHY")? != data
+        {
+            return Err("modem preflight failed".into());
+        }
+    } else if experiment == "normal" && ask(&mut link, b"PHY")? != "ERR DENIED" {
+        return Err("unexpected PHY interface".into());
+    }
     let c0 = if experiment == "capture" {
         Some(capture(&mut link)?)
     } else {
@@ -385,7 +418,10 @@ fn main() -> Result<()> {
         return observe_reset(&mut link, code);
     }
     let retries = match mode.as_deref() {
-        None | Some("--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq") => 0,
+        None
+        | Some("--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy") => {
+            0
+        }
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };

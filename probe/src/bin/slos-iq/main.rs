@@ -73,9 +73,12 @@ fn session(path: &str) -> Result<Vec<u8>> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [op, path, reference, tol] if op == "tone-test" => {
-            tone::check(&session(path)?, reference.parse()?, tol.parse()?)?
-        }
+        [op, path, reference, tol] if op == "tone-test" || op == "cal-test" => tone::check(
+            &session(path)?,
+            reference.parse()?,
+            tol.parse()?,
+            op == "cal-test",
+        )?,
         [op, port, freq, seconds, bits, rate, dest] if op == "stream" => {
             let cfg = continuous::Setup::new(freq.parse()?, bits.parse()?, rate.parse()?)?;
             let path = Path::new(dest);
@@ -112,7 +115,7 @@ fn main() -> Result<()> {
         }
         _ => {
             return Err(
-                "slos-iq stream PORT MHZ SECONDS BITS RATE NEW.iqs | slos-iq check-stream FILE.iqs | slos-iq tone-test FILE.iqs REF_HZ TOL_HZ | slos-iq replay-test PORT FILE.iqs | slos-iq capture|capture8 PORT MHZ COUNT NEW.bin | slos-iq inspect RECORDING.bin | slos-iq spectrum RECORDING.bin NEW.csv"
+                "slos-iq stream PORT MHZ SECONDS BITS RATE NEW.iqs | slos-iq check-stream FILE.iqs | slos-iq tone-test|cal-test FILE.iqs REF_HZ TOL_HZ | slos-iq replay-test PORT FILE.iqs | slos-iq capture|capture8 PORT MHZ COUNT NEW.bin | slos-iq inspect RECORDING.bin | slos-iq spectrum RECORDING.bin NEW.csv"
                     .into(),
             );
         }

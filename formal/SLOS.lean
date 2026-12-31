@@ -182,10 +182,10 @@ inductive Owner where
   | supervisor | capture | packet | audit | idle
   deriving DecidableEq
 inductive Resource where
-  | console | watchdog | dma | adc | stream | packetBank | auditBank
+  | phyBootstrap | console | watchdog | dma | adc | stream | packetBank | auditBank
   deriving DecidableEq
 def owner : Resource → Owner
-  | .console | .watchdog | .dma => .supervisor
+  | .phyBootstrap | .console | .watchdog | .dma => .supervisor
   | .adc => .capture
   | .stream | .packetBank => .packet
   | .auditBank => .audit
@@ -488,5 +488,61 @@ theorem dropped_frames_example : 1126 * 256 = 288256 := by decide
 #print axioms decimated_tail
 #print axioms iqs_bandwidth
 #print axioms dropped_frames_example
+
+-- Modem bootstrap policy. No RF authorization exists in this automaton.
+theorem phy_owner (o : Owner) : grant o .phyBootstrap ↔ o = .supervisor := by rfl
+
+inductive TrialResult where
+  | untouched | rejected | measured | fatal
+  deriving DecidableEq
+
+def finishTrial (idle setup valid restored : Bool) : TrialResult :=
+  if !idle then .untouched
+  else if !restored then .fatal
+  else if setup && valid then .measured
+  else .rejected
+
+theorem phy_fail_closed (i s v r : Bool) :
+    finishTrial i s v r = .measured ↔ i ∧ s ∧ v ∧ r := by
+  cases i <;> cases s <;> cases v <;> cases r <;> decide
+
+theorem phy_restore_priority (s v : Bool) :
+    finishTrial true s v false = .fatal := by rfl
+
+theorem phy_untouched (s v r : Bool) :
+    finishTrial false s v r = .untouched := by rfl
+
+theorem rc_denominator (lo mid hi : ℕ) (a : lo ≤ mid)
+    (b : mid ≤ hi) (lower : 80000 * hi ≤ 40000000 * 1024)
+    (upper : 40000000 * 1024 ≤ 240000 * lo) :
+    0 < mid ∧ 170667 ≤ mid ∧ mid ≤ 512000 := by omega
+
+theorem rc_spread (lo mid hi : ℕ) (a : lo ≤ mid) (b : mid ≤ hi)
+    (ok : 100 * (hi-lo) ≤ mid) :
+    99 * mid ≤ 100 * lo ∧ 100 * hi ≤ 101 * mid := by omega
+
+theorem rc_arithmetic_fits (f n : ℕ) (a : f < 2^32) (b : n < 2^32) :
+    f*1024 + n/2 < 2^64 ∧ 240000*n < 2^64 ∧ 100*n < 2^64 := by omega
+
+#print axioms phy_owner
+#print axioms phy_fail_closed
+#print axioms phy_restore_priority
+#print axioms phy_untouched
+#print axioms rc_denominator
+#print axioms rc_spread
+#print axioms rc_arithmetic_fits
+
+-- Exact integer identity for the DC-subtracted conjugate correction.
+-- The floating point fit, source and instrument remain empirical.
+theorem iq_conjugate_inverse (x y a b s : Int) :
+    let u := s*x + (a*x + b*y)
+    let v := s*y + (b*x - a*y)
+    s*u - (a*u + b*v) = (s*s - (a*a + b*b))*x ∧
+    s*v - (b*u - a*v) = (s*s - (a*a + b*b))*y := by
+  simp only [Int.mul_sub, Int.sub_mul, Int.mul_add, Int.add_mul,
+    Int.mul_assoc, Int.mul_left_comm, Int.mul_comm]
+  constructor <;> omega
+
+#print axioms iq_conjugate_inverse
 
 end SLOS

@@ -13,6 +13,7 @@ pub enum Role {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resource {
     Console,
+    PhyBootstrap,
     Dma,
     Watchdog,
     Adc,
@@ -27,7 +28,7 @@ impl Role {
         use Resource::*;
         matches!(
             (self, r),
-            (Self::Supervisor, Console | Watchdog | Dma)
+            (Self::Supervisor, Console | PhyBootstrap | Watchdog | Dma)
                 | (Self::Capture, Adc | AdcDma)
                 | (Self::Packet, Stream | PacketBank)
                 | (Self::Audit, AuditBank)

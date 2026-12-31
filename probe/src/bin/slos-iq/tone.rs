@@ -1,5 +1,6 @@
 //! Offline qualification against a user-specified single CW reference.
 //! The reference oscillator and the analog path require independent verification.
+mod calibration;
 use super::{Result, continuous};
 use slos_ipc::iq::Frame;
 use std::f64::consts::TAU;
@@ -51,7 +52,8 @@ fn measure(samples: &[Z; N], offset: f64, hz: f64) -> Result<(f64, f64)> {
     }
     Ok((delta, fraction))
 }
-pub fn check(data: &[u8], reference_hz: f64, tolerance: f64) -> Result<()> {
+pub fn check(data: &[u8], reference_hz: f64, tolerance: f64, calibrate: bool) -> Result<()> {
+    let mut check = calibrate.then(calibration::Check::default);
     let run = continuous::inspect(data)?;
     let hz = run.cfg.rate() as f64;
     let offset = reference_hz - run.cfg.mhz as f64 * 1_000_000.;
@@ -68,6 +70,7 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64) -> Result<()> {
     let mut samples = [(0., 0.); N];
     let mut filled = 0;
     let mut windows = 0u64;
+    let mut gain = None;
     let mut sum = 0.;
     let mut worst = 0f64;
     let mut min = 1f64;
@@ -76,11 +79,17 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64) -> Result<()> {
         let size = Frame::size(body).map_err(|_| "frame size")?;
         let (raw, rest) = body.split_at_checked(size).ok_or("payload")?;
         let frame = Frame::decode(raw).map_err(|_| "frame")?;
+        if calibrate && *gain.get_or_insert(frame.gain) != frame.gain {
+            return Err("gain changed during calibration".into());
+        }
         for (i, q) in frame.pairs() {
             samples[filled] = (i as f64, -(q as f64));
             filled += 1;
             if filled == N {
                 let (delta, fraction) = measure(&samples, offset, hz)?;
+                if let Some(c) = &mut check {
+                    c.push(&samples, (offset + delta) / hz)?;
+                }
                 worst = worst.max(delta.abs());
                 sum += delta;
                 min = min.min(fraction);
@@ -93,6 +102,9 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64) -> Result<()> {
     if windows == 0 || worst > tolerance {
         return Err(format!("reference mismatch: worst={worst:.4} Hz").into());
     }
+    if let Some(c) = check {
+        c.report()?;
+    }
     println!(
         "windows={windows} unused_tail={filled} mean_error_hz={:.4} worst_abs_hz={worst:.4} minimum_energy_fraction={min:.6}",
         sum / windows as f64
@@ -102,6 +114,37 @@ pub fn check(data: &[u8], reference_hz: f64, tolerance: f64) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn full_iqs1_calibration_with_inverted_q_and_gain_change() {
+        let mut data = b"IQS 16000000 256 8 7 0 2437\n".to_vec();
+        let mut last = 0;
+        for seq in 0u32..128 {
+            last = data.len();
+            data.extend(b"IQS1");
+            data.extend(seq.to_le_bytes());
+            data.extend((u64::from(seq) * 512).to_le_bytes());
+            data.extend([0, 2, 8, 0, 0, 1, 9, 7]);
+            for i in 0..512 {
+                let (s, c) = (TAU * (seq * 512 + i) as f64 / 8.).sin_cos();
+                data.push((83. * c + 2. * s + 5.).round() as i8 as u8);
+                data.push(-(77. * s + 2. * c - 4.).round() as i8 as u8);
+            }
+            data.extend(crate::fsb::crc(&data[last..]).to_le_bytes());
+        }
+        let crc = data.len() - 4;
+        data.extend(b"IQSEND 0 0 1301 16777216 1048576 6 0 128 0 0 0 0\n");
+        let test = |bytes: &[u8]| check(bytes, 2_437_007_812.5, 1., true);
+        test(&data).unwrap();
+        assert!(check(&data, 2_437_007_822.5, 1., true).is_err());
+        data[last + 22] += 1;
+        assert!(test(&data).is_err());
+        let fixed = crate::fsb::crc(&data[last..crc]).to_le_bytes();
+        data[crc..crc + 4].copy_from_slice(&fixed);
+        assert_eq!(
+            test(&data).unwrap_err().to_string(),
+            "gain changed during calibration"
+        )
+    }
     #[test]
     fn both_frequency_signs_with_bias() {
         let hz = 250000.;

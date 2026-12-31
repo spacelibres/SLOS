@@ -10,6 +10,8 @@ impl slos_rt::hal::Clock for BoardClock {
             .as_micros()
     }
 }
+#[cfg(feature = "phy-lab")]
+pub(crate) mod phy;
 pub(crate) mod pms;
 
 use crate::stop;

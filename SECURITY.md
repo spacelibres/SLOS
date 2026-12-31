@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.8 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.9 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -23,6 +23,10 @@ SLOS 0.0.8 is a lab prototype. Run only trusted firmware on an isolated developm
 ## External IQ instrument
 
 [slos-iq](probe/IQ.md) is a separate opt-in host program. Only replay-test addresses the dedicated SLOS lab image. Instrument configuration and capture commands belong to a separate receiver. They are unavailable on SLOS. No firmware, PHY library, flashing operation or raw recording is bundled. The receiver's self-reported counters cannot independently establish absence of emissions, including calibration. Use trusted equipment and authorized signals only. Treat local recordings, absolute timestamps and spectra as private. The CRC detects transport errors and is not source authentication.
+
+## Modem bootstrap
+
+Only the mutually exclusive `phy-lab` build powers and resets the modem wrapper on a dedicated board. Its initial state must indicate isolation and power-down. A reset destroys internal modem state. Only the trusted CPU 0 startup path can run the trial. The console reports cached results and accepts no addresses, calibration data, tuning or replay in this build. Failed restoration stops watchdog feeding. Serial reports are unauthenticated. The counter is independent of the RF path and cannot establish RF readiness.
 
 ## Change review
 

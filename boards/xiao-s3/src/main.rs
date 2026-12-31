@@ -13,7 +13,8 @@ mod port;
 use slos_rt::protection::{Fatal, FaultLatch, Resource};
 static FAULT: FaultLatch = FaultLatch::new();
 const _: () = assert!(
-    cfg!(feature = "iq-lab") as u8
+    cfg!(feature = "phy-lab") as u8
+        + cfg!(feature = "iq-lab") as u8
         + cfg!(feature = "capture-lab") as u8
         + cfg!(feature = "timer-lab") as u8
         + cfg!(feature = "dma-lab") as u8
@@ -26,7 +27,9 @@ const _: () = assert!(
         <= 1,
     "select one lab mode"
 );
-const MODE: &str = if cfg!(feature = "iq-lab") {
+const MODE: &str = if cfg!(feature = "phy-lab") {
+    "phy"
+} else if cfg!(feature = "iq-lab") {
     "iq"
 } else if cfg!(feature = "isolation-lab") {
     "isolation"
@@ -147,6 +150,8 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    #[cfg(feature = "phy-lab")]
+    let phy = port::phy::run();
     let mut devices = slos_rt::device::Registry::<_, 1>::new();
     let id = devices
         .register(port::dma::new(p.DMA_CH0, p.SPI2))
@@ -227,6 +232,25 @@ fn main() -> ! {
         let _ = match r {
             #[cfg(feature = "iq-lab")]
             Reply::IqTest => upload.start(&mut usb),
+            #[cfg(feature = "phy-lab")]
+            Reply::Phy => {
+                let [
+                    code,
+                    rollback,
+                    initial,
+                    clocks,
+                    active,
+                    restored,
+                    low,
+                    mid,
+                    high,
+                    hz,
+                ] = phy;
+                writeln!(
+                    usb,
+                    "PHY {code} {rollback} {initial} {clocks} {active} {restored} {low} {mid} {high} {hz}"
+                )
+            }
             Reply::Fault => writeln!(usb, "FAULT {}", FAULT.code()),
             Reply::Bench => {
                 let [calls, peak, samples, latency, over] = metrics::stats();

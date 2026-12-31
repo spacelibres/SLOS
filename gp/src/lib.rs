@@ -28,6 +28,8 @@ pub enum Reply {
     Timing,
     #[cfg(feature = "iq-lab")]
     IqTest,
+    #[cfg(feature = "phy-lab")]
+    Phy,
 }
 
 pub struct Service<'a> {
@@ -110,6 +112,14 @@ impl<'a> Service<'a> {
                     Reply::Offline
                 } else {
                     Reply::IqTest
+                }
+            }
+            #[cfg(feature = "phy-lab")]
+            b"PHY" => {
+                if self.offline {
+                    Reply::Offline
+                } else {
+                    Reply::Phy
                 }
             }
             b"HELLO" => Reply::Hello,
