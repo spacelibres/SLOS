@@ -6,11 +6,13 @@
 
 ## 中文
 
-SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.9 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
+SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.10 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
 
 SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次重启。切换任务时只开放当前实时任务的栈区。致命故障会锁定首个原因并停止喂狗。两个 CPU 仍共享权限配置和公共数据区，尚无不可信应用沙箱、任意异常的局部恢复、Linux 兼容层或最坏时延保证。D0 是原始 ADC 值。正常 RAM 镜像保持 rf=0。
 
 组帧与自检通过有界消息队列传递进度。调度器支持 8 把互斥锁、传递优先级继承、循环等待检测和限时获取。CPU 0 使用静态内存池和 GDMA 搬运待发送的 ADC 帧，逐字节比对成功后才允许输出。
+
+**0.0.10 数字快照** · XIAO ESP32-S3 的 Rust 实验镜像独立驱动数字采样引擎。五次启动、三种速率档共写入 25,600 个字，所有 I、Q 分量均为零。模拟接收链尚未打通，`rf=0`。见[分组实测与 ESP-SDR 依赖对照](verification/v10/README.md)。
 
 **0.0.9 射频上电实验** · [五次 RAM 启动](verification/v9/README.md)验证了 S3 调制解调器电源、时钟、复位、隔离和故障恢复。板内慢时钟仅相对标称晶振测量。主机新增数字 IQ 校正试验。模拟校准、独立调谐和原生 IQ 仍未通过，所有镜像保持 `rf=0`。
 
@@ -25,6 +27,8 @@ SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次
 ## English
 
 SLOS is an experimental Rust dual-core executive for time-sensitive applications. On the XIAO ESP32-S3, a timer interrupt captures ADC samples. A fixed-priority packetizer can preempt a restartable self-test on a separate stack. SRAM code is write-protected. The port revokes access to the inactive task bank on each switch. Both CPUs share the policy and common RAM. Fatal faults latch the first reported cause. The scheduler supports transitive priority inheritance across eight mutexes, cycle detection and timed waits. A driver registry arbitrates resource masks. Separate labs exercise timer-driven wakeups and 50 kS/s double-buffered input. USB telemetry remains at 1 kHz. See the [measurements](verification/README.md) for load, stack and latency limits. The other CPU supervises both and validates each GDMA-staged frame before sending it over USB. The one-slot diagnostic mailbox and eight-block data FIFO report drops separately. The RAM image has no hardware sandbox, guaranteed real-time bounds or native RF support.
+
+Version 0.0.10 adds a Rust S3 digital dump experiment. The hardware wrote all 25,600 words across five boots. Both IQ components were zero throughout. See [timing, ESP-SDR dependencies and limits](verification/v10/README.md). Native reception remains unverified.
 
 Version 0.0.9 verifies S3 modem power sequencing, register restoration and a relative RC clock measurement over [five RAM boots](verification/v9/README.md). A host experiment checks digital IQ correction on held-out samples. Analog RF calibration, tuning and native IQ capture remain open.
 
@@ -68,8 +72,10 @@ lake env lean -DwarningAsError=true SLOS.lean
 
 ## 日本語
 
+0.0.10 では Rust で S3 のデジタル記録回路を駆動し、5 回の起動で計 25,600 ワードの書き込みを確認しました。I と Q は全てゼロで、無線受信は未確認です。[実測結果](verification/v10/README.md)。
+
 0.0.9 では S3 の電源、共有クロック、リセット、絶縁と異常時の復旧を [RAM 起動 5 回](verification/v9/README.md)で確認しました。内部 RC クロックの測定は相対値です。ホストでデジタル IQ 補正を検証しました。アナログ校正、選局と自前の IQ 受信は未達です。
 
 0.0.8 は外部受信機の連続 IQ と CPU 1 での有線再生を検証しました。[測定結果](verification/v8/README.md)を参照してください。SLOS による無線回路の初期化は未実装です。
 
-SLOS は Rust で実装したデュアルコアの試作システムです。XIAO ESP32-S3 の CPU 0 が USB と進行監視を担当し、CPU 1 が D0 の ADC を周期的に読み取ります。0.0.9 では独立したスタックでフレーム化と自己診断を実行し、固定優先度でタスクを切り替えます。SRAM のコード領域を保護し、異常を自己申告した診断タスクを一度だけ再起動できます。8 個のミューテックスに対する推移的な優先度継承、循環待ちの検出、タイムアウトとドライバー資源の管理に対応します。タイマー起床と 50 kS/s の連続入力を別々の実験用イメージで検証します。USB は 1 kHz のままです。負荷、スタック使用量、遅延の[測定結果](verification/README.md)を公開します。固定長プールを使用し、GDMA 転送結果を送信前に照合します。診断スロットとフレームキューの破棄数を別々に記録します。実行中のタスクだけに対応するスタック領域を開放します。両 CPU で権限設定と共通データを共有します。致命的な異常では最初の原因を記録します。完全なメモリ分離、ハードリアルタイム保証、SLOS 固有の無線 IQ 受信は未実装です。0.0.7 の [Rust ホストツール](probe/IQ.md) と別の受信専用ファームウェアで 256 回の実測を行い、6 件の記録を SpaceXway で確認しました。共通ライブラリは Apache-2.0、ボード例は GPL-3.0-only です。
+SLOS は Rust で実装したデュアルコアの試作システムです。XIAO ESP32-S3 の CPU 0 が USB と進行監視を担当し、CPU 1 が D0 の ADC を周期的に読み取ります。0.0.10 では独立したスタックでフレーム化と自己診断を実行し、固定優先度でタスクを切り替えます。SRAM のコード領域を保護し、異常を自己申告した診断タスクを一度だけ再起動できます。8 個のミューテックスに対する推移的な優先度継承、循環待ちの検出、タイムアウトとドライバー資源の管理に対応します。タイマー起床と 50 kS/s の連続入力を別々の実験用イメージで検証します。USB は 1 kHz のままです。負荷、スタック使用量、遅延の[測定結果](verification/README.md)を公開します。固定長プールを使用し、GDMA 転送結果を送信前に照合します。診断スロットとフレームキューの破棄数を別々に記録します。実行中のタスクだけに対応するスタック領域を開放します。両 CPU で権限設定と共通データを共有します。致命的な異常では最初の原因を記録します。完全なメモリ分離、ハードリアルタイム保証、SLOS 固有の無線 IQ 受信は未実装です。0.0.7 の [Rust ホストツール](probe/IQ.md) と別の受信専用ファームウェアで 256 回の実測を行い、6 件の記録を SpaceXway で確認しました。共通ライブラリは Apache-2.0、ボード例は GPL-3.0-only です。

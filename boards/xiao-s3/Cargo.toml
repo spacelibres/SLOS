@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-s3"
-version = "0.0.9"
+version = "0.0.10"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -8,6 +8,7 @@ publish = false
 [workspace]
 
 [features]
+dump-lab = ["phy-lab", "slos-gp/dump-lab"]
 phy-lab = ["slos-gp/phy-lab"]
 iq-lab = ["slos-gp/iq-lab"]
 isolation-lab = []

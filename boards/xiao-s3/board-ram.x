@@ -48,7 +48,7 @@ SECTIONS {
 INCLUDE "rodata.x"
 INCLUDE "rtc_fast.x"
 INCLUDE "rtc_slow.x"
-INCLUDE "stack.x"
+INCLUDE "slos-stack.x"
 INCLUDE "dram2.x"
 INCLUDE "dcache_reclaimed.x"
 INCLUDE "metadata.x"

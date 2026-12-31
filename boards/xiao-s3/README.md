@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.9 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.10 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -98,3 +98,9 @@ Only load lab images on a dedicated, bare development board. These are compile-t
 Follow the RAM procedure above with `--features phy-lab` on the **board build only**. Run `slos-probe COM5 --phy` from the host. Use an otherwise idle, dedicated S3. The image pulses the modem reset lines and temporarily powers its digital domain. Do not share this hardware with other modem users. Reload the normal RAM build afterwards.
 
 The read-only `PHY` reply contains the result code, verified injected rollback, initial state, saved common clock bits, active state, final state, three sorted edge counts and estimated slow-clock Hz. The probe checks the result twice, then runs the ADC tests. See [port details](PORT.md) and [measurements](../../verification/v9/README.md). All builds retain `rf=0`.
+
+## S3 digital snapshot experiment
+
+Use the RAM procedure above with `--features dump-lab` on the board build. Verify the ELF before loading. CPU 0 stack top must be 0x3FCB0000, the NOLOAD window starts at 0x3FCD0000 and ends at 0x3FCD1040. Run `slos-probe COM5 --dump` from the host. The board performs the sequence once per boot. Repeated console reads return cached statistics. Reload the normal RAM image afterwards.
+
+This uses empirical S3 registers identified by [ESP-SDR](https://github.com/ESPARGOS/esp-sdr). Use only a dedicated XIAO ESP32-S3. The probe validates digital completion, coverage, restoration and timing. Read `changing_unclipped_iq` separately. The observed value was zero. No firmware in this repository qualifies RF reception. See [measurements](../../verification/v10/README.md).

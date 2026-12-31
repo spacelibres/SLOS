@@ -131,3 +131,34 @@ fn failed_screen_also_restores_and_retry_starts_from_idle() {
     assert!(trial(&mut port, REF).is_ok());
     assert_eq!(port.calls, "PCRINNNXPCRINNNX");
 }
+
+#[test]
+fn observation_requires_every_precondition_and_clock_check() {
+    use slos_rt::phy::trial_with;
+    for i in 0..=8 {
+        let mut port = Fake::new(i);
+        if i == 8 {
+            port.edges = 0
+        }
+        assert!(trial_with(&mut port, REF, || panic!("premature observation")).is_err());
+    }
+}
+#[test]
+fn observe_once_and_discard_on_restore_failure() {
+    use slos_rt::phy::trial_with;
+    for restore in [false, true] {
+        let mut port = Fake::new(8);
+        port.restore = restore;
+        let mut calls = 0;
+        let result = trial_with(&mut port, REF, || {
+            calls += 1;
+            17
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(port.calls, "PCRINNNX");
+        assert_eq!(
+            result.map(|(_, v)| v),
+            if restore { Ok(17) } else { Err(Restore) }
+        );
+    }
+}

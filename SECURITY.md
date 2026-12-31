@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.9 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.10 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -26,7 +26,9 @@ SLOS 0.0.9 is a lab prototype. Run only trusted firmware on an isolated developm
 
 ## Modem bootstrap
 
-Only the mutually exclusive `phy-lab` build powers and resets the modem wrapper on a dedicated board. Its initial state must indicate isolation and power-down. A reset destroys internal modem state. Only the trusted CPU 0 startup path can run the trial. The console reports cached results and accepts no addresses, calibration data, tuning or replay in this build. Failed restoration stops watchdog feeding. Serial reports are unauthenticated. The counter is independent of the RF path and cannot establish RF readiness.
+The `phy-lab` build and its `dump-lab` extension power and reset the modem wrapper on a dedicated board. Its initial state must indicate isolation and power-down. A reset destroys internal modem state. Only the trusted CPU 0 startup path can run the trial. The console reports cached results and accepts no addresses, calibration data, tuning or replay in this build. Failed restoration stops watchdog feeding. Serial reports are unauthenticated. The counter is independent of the RF path and cannot establish RF readiness.
+
+The S3 dump interface is empirical. Its register behavior and SRAM mapping may differ across chips or revisions. The lab uses a dedicated linker layout, CPU 0 only, while CPU 1 and DMA are stopped. Snapshot size, source, rates and destinations are fixed at build time. Neither raw memory nor a trigger is exposed to the console. A 16-word guard detects local overruns. It cannot contain arbitrary hardware writes. Failed restoration or guard checks stop the board through the existing fault path. A clean halt or watchdog reset cannot guarantee erasure on every failure.
 
 ## Change review
 

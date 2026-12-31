@@ -12,6 +12,7 @@ pub mod pool;
 pub mod protection;
 pub mod scheduler;
 pub mod timer;
+pub mod window;
 use core::num::NonZeroU32;
 use slos_ipc::{Publisher, Sample};
 

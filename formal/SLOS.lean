@@ -545,4 +545,53 @@ theorem iq_conjugate_inverse (x y a b s : Int) :
 
 #print axioms iq_conjugate_inverse
 
+-- S3 fixed-length, digital-only snapshot. Physical behavior is measured separately.
+theorem dump_separation (sp pc : ℕ) (stack : sp < 0x3fcb0000)
+    (code : pc < 0x403a0000) :
+    sp < 0x3fcd0000 ∧ pc < 0x3fcd0000 + 0x6f0000 := by omega
+
+theorem dump_payload (i : ℕ) (h : i < 1024) :
+    0x3fcd0000 + 4*i + 4 ≤ 0x3fcd1000 := by omega
+
+theorem dump_guard (i : ℕ) (h : i < 16) :
+    0x3fcd1000 ≤ 0x3fcd0000 + 4*(1024+i) ∧
+    0x3fcd0000 + 4*(1024+i) + 4 ≤ 0x3fcd1040 ∧
+    0x3fcd1040 ≤ 0x3fcdb700 := by omega
+
+theorem signed_ten_range (word : ℕ) :
+    let n : Int := ↑(word % 1024)
+    let q := if n ≥ 512 then n - 1024 else n
+    (-512 : Int) ≤ q ∧ q ≤ 511 := by
+  have := Nat.mod_lt word (by decide : 0 < 1024)
+  dsimp
+  split <;> omega
+
+def dumpComplete (armed done guard : Bool) (written : ℕ) :=
+  armed = true ∧ done = true ∧ guard = true ∧ written = 1024
+
+theorem dump_no_partial (a d g : Bool) (n : ℕ) (h : n < 1024) :
+    ¬ dumpComplete a d g n := by
+  unfold dumpComplete
+  omega
+
+theorem dump_no_timeout (a g : Bool) (n : ℕ) :
+    ¬ dumpComplete a false g n := by simp [dumpComplete]
+
+theorem dump_silent (nonzero ci cq rails : ℕ) (i : ci ≤ 2*nonzero)
+    (q : cq ≤ 2*nonzero) (r : rails ≤ 2*nonzero) (z : nonzero = 0) :
+    ci = 0 ∧ cq = 0 ∧ rails = 0 := by omega
+
+theorem dump_timing_order (slow mid fast : ℕ)
+    (s : 62 ≤ slow) (m : 24 ≤ mid ∧ mid ≤ 36) (f : fast ≤ 23) :
+    fast < mid ∧ mid < slow := by omega
+
+#print axioms dump_separation
+#print axioms dump_payload
+#print axioms dump_guard
+#print axioms signed_ten_range
+#print axioms dump_no_partial
+#print axioms dump_no_timeout
+#print axioms dump_silent
+#print axioms dump_timing_order
+
 end SLOS

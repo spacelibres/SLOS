@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.9 移植约定
+# XIAO ESP32-S3 · 0.0.10 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -75,6 +75,14 @@ PROFILE 以至少 100 ms 的窗口统计千分比。GP 扣除未读到字节的�
 状态字由低到高依次为 FORCE_PD、FORCE_ISO、XPD_WIFI、WIFI_ISO、FORCE_PU、FORCE_NOISO。只接受 11，要求复位组未置位、TIMG0 校准空闲、慢时钟选择为内部 RC。清除强制掉电，等待 10 µs 并要求状态 14。启用共享时钟 0x78078F，置位再清除复位组 0x2A1F，最后解除隔离并要求状态 4。写入时保留掩码外的位并核对读回。不启用通信协议或配置模拟前端。
 
 每次以 1,024 个慢时钟周期为窗口。要求观测到忙后就绪，硬件超时阈值设为 1,200,000，软件限 20 ms 或 500,000 次轮询。看门狗使用独立寄存器。恢复时对照计数配置、超时阈值、复位、共享时钟和电源隔离状态。重新隔离后才能断电。结果寄存器和只读就绪位不属于可恢复配置。恢复失败时锁定 Integrity 并停止喂狗。实验会清除调制解调器内部状态。
+
+## 数字采样引擎
+
+感谢 Florian Euchner、ESPARGOS 和 ESP-SDR 贡献者。S3 实验寄存器依据 [ESP-SDR 的说明](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/docs/how-it-works.md)和 [S3 实现](https://github.com/ESPARGOS/esp-sdr/blob/1e8715f04a7776cadf5767db8613c9cd23200b75/main/targets/esp32s3/receiver.c)独立用 Rust 实现。上游 GPL-3.0-or-later，本板示例 GPL-3.0-only。未引入上游 C 工程、设备固件或 PHY 库。地址与位义属于特定芯片的实验结果。
+
+- [链接脚本](dump-stack.x)仅在 dump-lab 启用。CPU 0 栈顶下移，限制指令别名并禁止 DRAM2 活跃分配。仅保留 1,024 个字和 16 个保护字，禁止直接使用上游完整大缓冲。预填并读回标记，再通过 SENSITIVE 的 SRAM_USAGE_3 将第 2 位交给硬件。持有期间仅访问控制寄存器和计时器。
+- 以固定通道顺序 0、1、2、3 配置 0x60033D90，0x60033D5C 控制长度与分频。触发前核对通道、内存归属、命令和旧完成位。轮询上限为 20 ms 或 500,000 次。关闭使能和触发后归还内存，恢复通道并检查控制字，完成位单独处理。标记未变按缺口处理。保护区异常或未清零时停止喂狗。
+- 每个原始字低十位为 I，接下来十位为 Q，分别按补码解释。仅统计变化和边界，不对外暴露原始值。板上未调谐，未执行 PBUS 模式切换。CKGEN、PLL 控制总线供电和前端存储器上电均在结束时恢复及核对。详见[五组对照](../../verification/v10/README.md)。
 
 ## 复核资料
 

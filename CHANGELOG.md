@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.10 · 2026-12-31
+
+- 中文 · 参考 ESP-SDR 的公开接口，以 Rust 实现 S3 固定数字快照、链接期栈区隔离、采样内存归还和清零检查。三档实测均写满，I、Q 全零。原生射频未通过。详见[实测与限制](verification/v10/README.md)。
+- English · Add S3 digital snapshots in Rust, isolate the stack at link time and verify bank release and scrubbing. All three divider settings completed. IQ was zero throughout. Native RF remains unverified.
+- 日本語 · Rust による S3 デジタル記録、リンク時のスタック分離、メモリ返却と消去の検証を追加。3 段階で書き込みを確認しました。IQ は全てゼロで、無線受信は未確認です。
+
 ## 0.0.9 · 2026-12-31
 
 - 中文 · 新增纯 Rust 调制解调器上电、复位、隔离恢复和相对时钟测量。实板验证丢弃计数后的恢复。新增离线数字 IQ 校正和独立窗口复核。尚未完成模拟校准或原生 IQ 采集。见[实测记录](verification/v9/README.md)。

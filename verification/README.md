@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.10 S3 数字快照、三档时序、零样本与 ESP-SDR 依赖](v10/README.md)
+
 [0.0.9 调制解调器上电、回滚、相对时钟与数字校正](v9/README.md)
 
 [0.0.8 连续 IQ、过载与实时核回放](v8/README.md) · [主机工具](../probe/IQ.md) · [数学模型](../formal/SLOS.lean)

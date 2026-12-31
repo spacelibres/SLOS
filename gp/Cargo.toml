@@ -12,6 +12,7 @@ workspace = true
 [features]
 iq-lab=[]
 phy-lab=[]
+dump-lab=["phy-lab"]
 
 [dependencies]
 slos-ipc = { path = "../ipc" }

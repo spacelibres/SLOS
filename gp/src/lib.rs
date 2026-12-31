@@ -30,6 +30,8 @@ pub enum Reply {
     IqTest,
     #[cfg(feature = "phy-lab")]
     Phy,
+    #[cfg(feature = "dump-lab")]
+    Dump(usize),
 }
 
 pub struct Service<'a> {
@@ -120,6 +122,20 @@ impl<'a> Service<'a> {
                     Reply::Offline
                 } else {
                     Reply::Phy
+                }
+            }
+            #[cfg(feature = "dump-lab")]
+            key @ (b"DUMP" | b"DUMPBUS" | b"DUMPMEM" | b"DUMPMID" | b"DUMPFAST") => {
+                if self.offline {
+                    Reply::Offline
+                } else {
+                    Reply::Dump(match key {
+                        b"DUMP" => 0,
+                        b"DUMPBUS" => 1,
+                        b"DUMPMEM" => 2,
+                        b"DUMPMID" => 3,
+                        _ => 4,
+                    })
                 }
             }
             b"HELLO" => Reply::Hello,

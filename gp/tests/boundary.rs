@@ -104,3 +104,43 @@ fn phy_is_read_only_and_lab_only() {
     #[cfg(not(feature = "phy-lab"))]
     assert_eq!(request(&mut service, b"PHY", 100), Denied);
 }
+
+#[test]
+fn dump_keys_are_cached_diagnostics_only() {
+    let mut bus = Channel::default();
+    let (_, rx) = bus.split();
+    let mut service = Service::new(rx, 1, 5, 0, 100);
+    let keys = [
+        b"DUMP".as_slice(),
+        b"DUMPBUS",
+        b"DUMPMEM",
+        b"DUMPMID",
+        b"DUMPFAST",
+    ];
+    for key in keys {
+        #[cfg(feature = "dump-lab")]
+        assert_eq!(
+            request(&mut service, key, 0),
+            Dump(keys.iter().position(|k| *k == key).unwrap())
+        );
+        #[cfg(not(feature = "dump-lab"))]
+        assert_eq!(request(&mut service, key, 0), Denied);
+    }
+    for key in [
+        b"DUMPSTART".as_slice(),
+        b"DUMP 1",
+        b"DUMPFASTX",
+        b"SETLO",
+        b"TRIGGER",
+        b"WRITEREG",
+    ] {
+        assert_eq!(request(&mut service, key, 1), Denied);
+    }
+    service.supervise(100);
+    for key in keys {
+        #[cfg(feature = "dump-lab")]
+        assert_eq!(request(&mut service, key, 100), Offline);
+        #[cfg(not(feature = "dump-lab"))]
+        assert_eq!(request(&mut service, key, 100), Denied);
+    }
+}

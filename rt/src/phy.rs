@@ -50,6 +50,16 @@ pub fn screen(mut edges: [u32; 3], reference_hz: u32) -> Result<Reading, Failure
 }
 
 pub fn trial(port: &mut impl Bootstrap, reference_hz: u32) -> Result<Reading, Failure> {
+    trial_with(port, reference_hz, || ()).map(|(reading, ())| reading)
+}
+
+/// Run one bounded, trusted port observation after screening. Neither reading
+/// nor observation escapes if restoring the wrapper fails.
+pub fn trial_with<T>(
+    port: &mut impl Bootstrap,
+    reference_hz: u32,
+    observe: impl FnOnce() -> T,
+) -> Result<(Reading, T), Failure> {
     if !port.idle() {
         return Err(Failure::Busy);
     }
@@ -70,7 +80,7 @@ pub fn trial(port: &mut impl Bootstrap, reference_hz: u32) -> Result<Reading, Fa
         for n in &mut edges {
             *n = port.count().ok_or(Failure::Counter)?;
         }
-        screen(edges, reference_hz)
+        screen(edges, reference_hz).map(|reading| (reading, observe()))
     })();
     if !port.restore() {
         return Err(Failure::Restore);

@@ -147,7 +147,12 @@ impl Bootstrap for Port {
     }
 }
 
-pub(crate) fn run() -> [u32; 10] {
+pub(crate) struct Report {
+    pub(crate) phy: [u32; 10],
+    #[cfg(feature = "dump-lab")]
+    pub(crate) dump: [[u32; 11]; 5],
+}
+pub(crate) fn run() -> Report {
     super::require(Resource::PhyBootstrap);
     // SAFETY: CPU0 only, before CPU1, no concurrent modem or calibration user.
     // TIMG0 watchdog remains armed and uses disjoint registers.
@@ -178,9 +183,17 @@ pub(crate) fn run() -> [u32; 10] {
         crate::stop(Fatal::Integrity);
     }
     let injected = rejected == Err(Failure::Counter) && !p.discard_first && p.state() == p.initial;
+    #[cfg(feature = "dump-lab")]
+    let mut dump = [[0; 11]; 5];
     let result = if injected {
         p.active = 0;
-        trial(&mut p, XTAL)
+        slos_rt::phy::trial_with(&mut p, XTAL, || {
+            #[cfg(feature = "dump-lab")]
+            {
+                dump = super::dump::observe();
+            }
+        })
+        .map(|(reading, ())| reading)
     } else {
         Err(rejected.err().unwrap_or(Failure::Counter))
     };
@@ -189,16 +202,20 @@ pub(crate) fn run() -> [u32; 10] {
         Err(Failure::Restore) => crate::stop(Fatal::Integrity),
         Err(e) => (e as u32, [0; 3], 0),
     };
-    [
-        code,
-        u32::from(injected),
-        p.initial,
-        p.clocks & COMMON,
-        p.active,
-        p.state(),
-        edges[0],
-        edges[1],
-        edges[2],
-        hz,
-    ]
+    Report {
+        #[cfg(feature = "dump-lab")]
+        dump,
+        phy: [
+            code,
+            u32::from(injected),
+            p.initial,
+            p.clocks & COMMON,
+            p.active,
+            p.state(),
+            edges[0],
+            edges[1],
+            edges[2],
+            hz,
+        ],
+    }
 }

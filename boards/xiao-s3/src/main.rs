@@ -27,7 +27,9 @@ const _: () = assert!(
         <= 1,
     "select one lab mode"
 );
-const MODE: &str = if cfg!(feature = "phy-lab") {
+const MODE: &str = if cfg!(feature = "dump-lab") {
+    "dump"
+} else if cfg!(feature = "phy-lab") {
     "phy"
 } else if cfg!(feature = "iq-lab") {
     "iq"
@@ -245,10 +247,31 @@ fn main() -> ! {
                     mid,
                     high,
                     hz,
-                ] = phy;
+                ] = phy.phy;
                 writeln!(
                     usb,
                     "PHY {code} {rollback} {initial} {clocks} {active} {restored} {low} {mid} {high} {hz}"
+                )
+            }
+            #[cfg(feature = "dump-lab")]
+            Reply::Dump(index) => {
+                let key = ["DUMP", "DUMPBUS", "DUMPMEM", "DUMPMID", "DUMPFAST"][index];
+                let [
+                    state,
+                    flags,
+                    ctrl,
+                    done,
+                    elapsed,
+                    written,
+                    ci,
+                    cq,
+                    rails,
+                    guard,
+                    nonzero,
+                ] = phy.dump[index];
+                writeln!(
+                    usb,
+                    "{key} {state} {flags} {ctrl} {done} {elapsed} {written} {ci} {cq} {rails} {guard} {nonzero}"
                 )
             }
             Reply::Fault => writeln!(usb, "FAULT {}", FAULT.code()),

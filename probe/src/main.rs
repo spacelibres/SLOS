@@ -327,6 +327,7 @@ fn main() -> Result<()> {
         Some("--timer") => "timer",
         Some("--iq") => "iq",
         Some("--phy") => "phy",
+        Some("--dump") => "dump",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -339,7 +340,7 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
-    if experiment == "phy" {
+    if matches!(experiment, "phy" | "dump") {
         let data = fields::<10>(&mut link, "PHY")?;
         let [
             code,
@@ -370,6 +371,57 @@ fn main() -> Result<()> {
         }
     } else if experiment == "normal" && ask(&mut link, b"PHY")? != "ERR DENIED" {
         return Err("unexpected PHY interface".into());
+    }
+    let mut durations = [0; 5];
+    let mut active = 0u32;
+    let mut valid = true;
+    for (i, key) in ["DUMP", "DUMPBUS", "DUMPMEM", "DUMPMID", "DUMPFAST"]
+        .into_iter()
+        .enumerate()
+    {
+        if experiment == "dump" {
+            let d = fields::<11>(&mut link, key)?;
+            let [
+                state,
+                flags,
+                rate,
+                done,
+                elapsed,
+                written,
+                ci,
+                cq,
+                rails,
+                guard,
+                nonzero,
+            ] = d;
+            durations[i] = elapsed;
+            active += u32::from(ci > 0 && cq > 0 && rails == 0);
+            let nominal = [64, 64, 64, 26, 13][i];
+            valid &= state == 2
+                && flags == [3, 15, 463, 463, 463][i]
+                && rate == [65536, 65536, 65536, 32768, 0][i]
+                && done == 1
+                && (nominal - 2..=nominal + 10).contains(&elapsed)
+                && written == 1024
+                && ci < 1024
+                && cq < 1024
+                && nonzero <= written
+                && rails <= 2 * nonzero
+                && ci <= 2 * nonzero
+                && cq <= 2 * nonzero
+                && guard == 1
+                && fields::<11>(&mut link, key)? == d;
+        } else if matches!(experiment, "normal" | "phy")
+            && ask(&mut link, key.as_bytes())? != "ERR DENIED"
+        {
+            return Err("unexpected dump interface".into());
+        }
+    }
+    if experiment == "dump" {
+        if !valid || durations[2] <= durations[3] || durations[3] <= durations[4] {
+            return Err("dump transaction failed".into());
+        }
+        println!("Digital windows=5 changing_unclipped_iq={active} rf=0");
     }
     let c0 = if experiment == "capture" {
         Some(capture(&mut link)?)
@@ -419,9 +471,10 @@ fn main() -> Result<()> {
     }
     let retries = match mode.as_deref() {
         None
-        | Some("--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy") => {
-            0
-        }
+        | Some(
+            "--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy"
+            | "--dump",
+        ) => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };
