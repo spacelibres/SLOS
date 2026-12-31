@@ -13,6 +13,7 @@ pub enum Role {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resource {
     Console,
+    Dma,
     Watchdog,
     Adc,
     Stream,
@@ -25,7 +26,7 @@ impl Role {
         use Resource::*;
         matches!(
             (self, r),
-            (Self::Supervisor, Console | Watchdog)
+            (Self::Supervisor, Console | Watchdog | Dma)
                 | (Self::Capture, Adc)
                 | (Self::Packet, Stream | PacketBank)
                 | (Self::Audit, AuditBank)
@@ -45,6 +46,8 @@ pub enum Fatal {
     Authority = 5,
     Progress = 6,
     Execution = 7,
+    Dma = 8,
+    Integrity = 9,
 }
 
 #[derive(Default)]
@@ -74,6 +77,7 @@ mod tests {
         let roles = [Supervisor, Capture, Packet, Audit, Idle];
         for (resource, owner) in [
             (Console, Supervisor),
+            (Dma, Supervisor),
             (Watchdog, Supervisor),
             (Adc, Capture),
             (Stream, Packet),
@@ -92,7 +96,7 @@ mod tests {
     fn original_fault_survives_escalation() {
         use Fatal::*;
         for first in [
-            Protection, Stack, Schedule, Panic, Authority, Progress, Execution,
+            Protection, Stack, Schedule, Panic, Authority, Progress, Execution, Dma, Integrity,
         ] {
             let f = FaultLatch::new();
             assert_eq!(f.code(), 0);

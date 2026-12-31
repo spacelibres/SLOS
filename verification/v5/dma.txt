@@ -1,0 +1,6 @@
+SLOS 2 0.0.5 gp=0 period=1000 rf=0 mode=dma
+OBJECTS 0 0 121 121 0 0 0
+Damaged frame rejected before BLOCK header
+OFFLINE after 0 ms
+FAULT 9 latched, six requests offline
+PASS ROM reports TG0WDT_SYS_RST 986 ms after OFFLINE

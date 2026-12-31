@@ -2,7 +2,10 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod hal;
+pub mod objects;
 pub mod packet;
+pub mod pool;
 pub mod protection;
 pub mod scheduler;
 use core::num::NonZeroU32;

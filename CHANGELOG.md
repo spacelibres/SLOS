@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.5 · 2026-12-31
+
+- 中文 · 新增静态任务查询、事件、计数信号量、消息队列、单锁优先级继承和定长内存池。抽象时钟、ADC 和 DMA 接口。XIAO S3 使用 GDMA 暂存输出帧，新增 USB v2 OBJECTS 和锁竞争、损坏帧实验。尚无 DMA 硬件沙箱或射频采集。
+- English · Add task snapshots, events, counting semaphores, queues, single-mutex priority inheritance, a fixed pool and clock, ADC and DMA contracts. Validate GDMA-staged frames before USB delivery. Add OBJECTS telemetry, contention and damaged-frame labs. No DMA sandbox or RF capture.
+- 日本語 · タスク参照、イベント、計数セマフォ、キュー、単一ロックの優先度継承、固定長プールとハードウェア抽象化を追加。GDMA 転送後の照合、OBJECTS、競合と破損フレームの試験を導入。DMA のハードウェア分離と無線受信は未実装です。
+
 ## 0.0.4 · 2026-12-31
 
 - 中文 · 增加资源所有权表、任务栈硬件访问控制、首个致命故障锁定和切换计时。USB v2 增加 FAULT 和 BENCH。实测跨区读写拒绝、运行中越权、panic 和超时复位。两核共享权限配置及公共 RAM。

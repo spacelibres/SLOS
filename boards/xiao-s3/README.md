@@ -28,11 +28,12 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.4 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.5 gp=0 period=1000 rf=0 mode=normal |
 | HEALTH | PROGRESS followed by the low 32 bits of the acquisition counter |
 | READ | DATA followed by seven unsigned decimal fields |
 | STATUS | STATUS, IRQ count, samples consumed by the background task, retries, peak ISR body µs, watchdog feeds after startup, maximum absolute inter-IRQ interval error µs |
 | KERNEL | KERNEL followed by ten decimal fields described below |
+| OBJECTS | OBJECTS, staged frames, peak staging µs, posted notices, consumed notices, rejected notices, priority boosts, direct handoffs |
 | BENCH | BENCH, stack test mask, switch callbacks, peak callback µs, samples processed, peak acquisition-to-packetizer µs, count at or above 1000 µs |
 | FAULT | FAULT followed by a single unsigned code, available even offline if GP is responsive |
 | FRAME | BLOCK 168 and LF, then exactly 168 binary bytes |
@@ -46,7 +47,9 @@ The 400 µs ADC polling budget relies on a live clock and returning HAL calls. T
 
 BENCH and FAULT were added in 0.0.4. BENCH is unavailable offline. Its mask is normally zero. In isolation-lab the low four bits record denied read and write to the packet bank, then denied read and write to the audit bank. Expect 15. Timings are cumulative maxima at microsecond resolution. The callback measurement excludes some entry and exit work. The packetizer measurement starts at the sample's ISR timestamp and ends after its step, even when the FIFO is full. It excludes USB transport.
 
-FAULT returns 0 while healthy, 1 for SRAM protection, 2 for stack or context integrity, 3 for scheduler failure, 4 for panic, 5 for resource authority, 6 for failed supervision and 7 for other execution failure. The first terminal reason wins until reset. Recoverable self-test faults remain in KERNEL. USB cannot clear the latch.
+FAULT returns 0 while healthy, 1 for SRAM protection, 2 for stack or context integrity, 3 for scheduler failure, 4 for panic, 5 for resource authority, 6 for failed supervision, 7 for other execution failure, 8 for DMA staging failure and 9 for data mismatch. The first terminal reason wins until reset. Recoverable self-test faults remain in KERNEL. USB cannot clear the latch.
+
+OBJECTS is read-only and unavailable offline. Starting in 0.0.5, valid FRAME responses go through two exclusive pool leases and a GDMA memory copy on CPU 0. The verifier checks the staged-frame counter delta against the number of accepted frames. Use one console client. Notice counts refer to the internal task queue, separate from the USB frame FIFO. Timing includes staging and byte comparison. It excludes USB transmission. Values are sampled independently and counters can wrap.
 
 ### Block format
 
@@ -73,4 +76,6 @@ Only load lab images on a dedicated, bare development board. These are compile-t
 - Build with `--features transient-lab` to skip acquisition on IRQ 256. Load into RAM, then run the already compiled host probe with `COM5 --transient`. Expect one retry and one gap.
 - Build with `--features stall-lab` to disable the interrupt on IRQ 5000. Immediately after RAM load, run the compiled probe with `COM5 --stall`. Expect FAULT 6. The verifier checks offline rejection, reads the fault twice and listens for the ROM reset reason.
 - Use the same procedure with `--features breach-lab` and `COM5 --breach` for a denied write by the self-test into reserved packet padding. Expect FAULT 1. Use `--features panic-lab` and `COM5 --panic` for an explicit self-test panic. Expect FAULT 4. Both experiments start on self-test iteration 626. Prebuild the host probe to avoid missing the reset window.
+- Build with `--features sync-lab`, load into RAM and run the probe with `COM5 --sync`. Expect one preemption with one priority boost and one direct mutex handoff. Three-task inversion is also tested on the host.
+- Build with `--features dma-lab`, load into RAM and run the probe with `COM5 --dma`. The first eligible frame has one destination bit flipped after hardware completion. Expect rejection before the BLOCK header, FAULT 9, offline responses and a watchdog reset.
 - Rebuild without features and reload the normal RAM firmware after the experiments. Do not copy binaries between modes.

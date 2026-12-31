@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-s3"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -13,6 +13,8 @@ transient-lab = []
 stall-lab = []
 breach-lab = []
 panic-lab = []
+sync-lab = []
+dma-lab = []
 
 [dependencies]
 esp32s3 = {version="=0.38.0",default-features=false}

@@ -21,6 +21,7 @@ fn fresh_counter_cannot_hide_supervision_gap() {
         b"STATUS",
         b"KERNEL",
         b"BENCH",
+        b"OBJECTS",
         b"FRAME",
         b"READ",
     ] {

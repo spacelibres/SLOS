@@ -9,7 +9,9 @@ mod port;
 use slos_rt::protection::{Fatal, FaultLatch, Resource};
 static FAULT: FaultLatch = FaultLatch::new();
 const _: () = assert!(
-    cfg!(feature = "isolation-lab") as u8
+    cfg!(feature = "dma-lab") as u8
+        + cfg!(feature = "sync-lab") as u8
+        + cfg!(feature = "isolation-lab") as u8
         + cfg!(feature = "transient-lab") as u8
         + cfg!(feature = "stall-lab") as u8
         + cfg!(feature = "panic-lab") as u8
@@ -27,6 +29,10 @@ const MODE: &str = if cfg!(feature = "isolation-lab") {
     "breach"
 } else if cfg!(feature = "panic-lab") {
     "panic"
+} else if cfg!(feature = "sync-lab") {
+    "sync"
+} else if cfg!(feature = "dma-lab") {
+    "dma"
 } else {
     "normal"
 };
@@ -36,7 +42,7 @@ use esp_hal::{
     Blocking,
     clock::CpuClock,
     system::{Cpu, CpuControl},
-    time::{Duration, Instant},
+    time::Duration,
     timer::timg::{MwdtStage, TimerGroup},
     usb::usb_serial_jtag::{Config, TxConfig, UsbSerialJtag},
 };
@@ -66,10 +72,14 @@ fn stop(cause: Fatal) -> ! {
     }
 }
 fn now() -> u64 {
-    Instant::now().duration_since_epoch().as_micros()
+    slos_rt::hal::Clock::micros(&port::BoardClock)
 }
 
-fn send_block(usb: &mut UsbSerialJtag<'_, Blocking>, source: &mut Source<'_>) -> core::fmt::Result {
+fn send_block(
+    usb: &mut UsbSerialJtag<'_, Blocking>,
+    source: &mut Source<'_>,
+    stage: &mut port::dma::Stage<impl slos_rt::hal::Dma<{ slos_ipc::stream::BYTES }>>,
+) -> core::fmt::Result {
     let b = match source.pop() {
         Err(_) => return writeln!(usb, "ERR INVALID"),
         Ok(None) => return writeln!(usb, "ERR EMPTY"),
@@ -81,7 +91,18 @@ fn send_block(usb: &mut UsbSerialJtag<'_, Blocking>, source: &mut Source<'_>) ->
     if now().wrapping_sub(b.start_us) > 300_000 {
         return writeln!(usb, "ERR STALE");
     }
-    let bytes = b.encode();
+    let lease = match stage.prepare(&b.encode()) {
+        Ok(lease) => lease,
+        Err(e) => {
+            FAULT.raise(if e == slos_rt::hal::TransferError::Corrupt {
+                Fatal::Integrity
+            } else {
+                Fatal::Dma
+            });
+            return writeln!(usb, "ERR OFFLINE");
+        }
+    };
+    let bytes = lease.bytes();
     writeln!(usb, "BLOCK {}", bytes.len())?;
     let mut tail = &bytes[..];
     while !tail.is_empty() {
@@ -113,6 +134,7 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    let mut stage = port::dma::new(p.DMA_CH0, p.SPI2);
     let _guard = port::context::start(&mut manager, move || {
         jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
     });
@@ -180,7 +202,16 @@ fn main() -> ! {
                 gp as u8,
                 PERIOD
             ),
-            Reply::Frame => send_block(&mut usb, &mut source),
+            Reply::Frame => send_block(&mut usb, &mut source, &mut stage),
+            Reply::Objects => {
+                let (n, peak) = stage.stats();
+                let [posted, received, rejected] = jobs::queue_stats();
+                let [boost, handoff] = port::context::inheritance();
+                writeln!(
+                    usb,
+                    "OBJECTS {n} {peak} {posted} {received} {rejected} {boost} {handoff}"
+                )
+            }
             Reply::Status => {
                 let [irq, packed, retries, peak, jitter] = jobs::stats();
                 writeln!(

@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.4 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.5 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -8,9 +8,11 @@ SLOS 0.0.4 is a lab prototype. Run only trusted firmware on an isolated developm
 
 - **允许** 版本查询、只读进度和调度统计、单条样本与固定帧读取。严格匹配大写 ASCII 与 LF。遇到非法字节或超过 16 字节的行，整行丢弃至 LF。未知请求没有副作用。
 - **拒绝** 写内存、改寄存器、启动射频、切换核心、修改周期、上传程序等请求。通道只传定长值。拒绝错误来源、非递增序号和未来时间戳。诊断样本时限 50 ms，帧首样本时限 300 ms。仅允许板级 ADC 格式。CRC 只检查传输错误，无法验证来源。
-- **故障** RT 停止后不伪造数据。GP 仍可返回 HELLO，故 HELLO 只能验证 GP。锁定离线后仅允许 HELLO 和 FAULT，后者只读出本次启动的首个致命故障类别，不泄露地址或寄存器。已经开始的响应可能完成。TIMG0 不再喂狗，目标约 1 s 后复位系统。RAM 固件失效后由启动环境决定后续行为。原 Flash 固件不在 SLOS 的信任评估范围内。五种实验镜像只能在编译期选择，禁止用于日常运行。
+- **故障** RT 停止后不伪造数据。GP 仍可返回 HELLO，故 HELLO 只能验证 GP。锁定离线后仅允许 HELLO 和 FAULT，后者只读出本次启动的首个致命故障类别，不泄露地址或寄存器。已经开始的响应可能完成。TIMG0 不再喂狗，目标约 1 s 后复位系统。RAM 固件失效后由启动环境决定后续行为。原 Flash 固件不在 SLOS 的信任评估范围内。七种实验镜像只能在编译期选择，禁止用于日常运行。
 - **栈监测** 固定启用 esp-hal 的两个 CPU 栈保护监测，监测字距栈底 128 字节。越过监测字的写入可能不触发。CPU 1 切换时检查栈指针范围和对齐、哨兵及现场存储区。未主动破坏任务栈。
 - **硬件权限** 启动时在两个 CPU 注册完中断处理程序后设置共享 SRAM 代码写保护和数据执行限制。GP 在喂狗前回读权限与违规记录。组帧和自检分别有专用栈区，切换时硬件撤销对非活动栈区的读写。配置未锁定，两个 CPU 共享同一掩码，公共数据、保存的上下文和 DMA 未隔离。
+- **DMA** 仅 GP 持有 GDMA 通道和相应描述符。设备端只能使用板级代码选定的缓冲区和固定长度。提交前检查对齐、加法溢出和静态公共 RAM 边界。硬件停止且交接完成前禁止复用。比对原始帧和两个副本，失败则进入离线并停喂。公开接口不接受物理地址或传输配置。权限检查由软件执行，不阻止恶意驱动重编程总线主设备。
+- **互斥与回收** 实时域仅有一个不可递归的继承互斥锁。持锁退出、递归获取和非持有者释放导致调度失败。自检仅能在无资源时主动退出。内存池不跨执行域共享，丢失租约将损失容量。
 - **局部恢复** 仅允许没有外设、锁和共享借用的固定自检任务主动报告错误。隔离后仅可重启一次。栈检查失败、关键调度错误或 panic 不尝试在原栈展开，依赖停止喂狗和硬件复位。若异常损坏执行环境，不能保证记录或输出故障。参阅[乐鑫内存保护](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/security.html#memory-protection)和[看门狗说明](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/wdts.html)。
 - **局限** 两域同权限、共享地址空间。Rust 所有权和类型限制约束正常代码的调用路径，无法防御恶意固件、越权 DMA、硬件调试器、损坏的 HAL 或直接访问寄存器的特权代码。禁止加载不受信任的应用。时延实测不能替代最坏情况分析。
 

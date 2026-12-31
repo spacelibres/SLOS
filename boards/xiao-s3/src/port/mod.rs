@@ -1,4 +1,13 @@
 pub(crate) mod context;
+pub(crate) mod dma;
+pub(crate) struct BoardClock;
+impl slos_rt::hal::Clock for BoardClock {
+    fn micros(&self) -> u64 {
+        esp_hal::time::Instant::now()
+            .duration_since_epoch()
+            .as_micros()
+    }
+}
 pub(crate) mod pms;
 
 use crate::stop;

@@ -25,7 +25,7 @@ theorem checked_deadline (d n p : ℕ) (hp : 0 < p) (fits : n+p < 2^64) :
   omega
 
 inductive Command where
-  | hello | health | read | frame | status | kernel | bench | fault | invalid
+  | hello | health | read | frame | status | kernel | bench | fault | objects | invalid
 
 -- READ consumes only the diagnostic slot. FRAME consumes a separate FIFO.
 def consumes (live : Bool) (cmd : Command) : Bool :=
@@ -182,10 +182,10 @@ inductive Owner where
   | supervisor | capture | packet | audit | idle
   deriving DecidableEq
 inductive Resource where
-  | console | watchdog | adc | stream | packetBank | auditBank
+  | console | watchdog | dma | adc | stream | packetBank | auditBank
   deriving DecidableEq
 def owner : Resource → Owner
-  | .console | .watchdog => .supervisor
+  | .console | .watchdog | .dma => .supervisor
   | .adc => .capture
   | .stream | .packetBank => .packet
   | .auditBank => .audit
@@ -236,5 +236,99 @@ theorem latency_budget (start finish : ℕ) (ordered : start ≤ finish)
 #print axioms first_fault
 #print axioms fatal_denies_feed
 #print axioms latency_budget
+
+-- 0.0.5. One nonrecursive mutex, unique, positive base priorities.
+def inherited (base : ℕ) (waiters : List ℕ) := max base (best waiters)
+theorem inheritance_prevents_inversion (low mid high : ℕ) (ws : List ℕ)
+    (waiting : high ∈ ws) (higher : mid < high) : mid < inherited low ws := by
+  exact lt_of_lt_of_le higher (le_trans (best_dominates ws high waiting) (le_max_right _ _))
+theorem inheritance_restores (base : ℕ) : inherited base [] = base := by
+  simp [inherited,best]
+theorem handoff_is_highest (ws : List ℕ) (w : ℕ) (waiting : w ∈ ws)
+    (pos : 0 < w) : best ws ∈ ws ∧ w ≤ best ws := by
+  have bound := best_dominates ws w waiting
+  exact ⟨best_is_ready ws (lt_of_lt_of_le pos bound),bound⟩
+
+-- Permit accounting and the level-triggered queue event.
+def readable (free capacity : ℕ) := free < capacity
+theorem queue_push (used free cap : ℕ) (ok : used + free = cap)
+    (room : 0 < free) : (used+1)+(free-1) = cap ∧ readable (free-1) cap := by
+  unfold readable
+  omega
+theorem queue_pop (used free cap : ℕ) (ok : used + free = cap)
+    (data : 0 < used) :
+    (used-1)+(free+1) = cap ∧ (readable (free+1) cap ↔ 1 < used) := by
+  unfold readable
+  omega
+theorem semaphore_give (permits limit : ℕ) (room : permits < limit) :
+    permits+1 ≤ limit := by omega
+theorem ring_index (i n : ℕ) (valid : i < n) : (i+1)%n < n :=
+  Nat.mod_lt _ (by omega)
+-- Model each event bit independently.
+theorem event_conservation (pending posted selected : Bool) :
+    let ready := pending || posted
+    let taken := ready && selected
+    let left := ready && !selected
+    (taken || left) = ready ∧ (taken && left) = false := by
+  cases pending <;> cases posted <;> cases selected <;> decide
+
+-- First-fit search keeps a list of available indices. A successful removal
+-- preserves uniqueness and no other outstanding slot is made available.
+def reserve (free : List ℕ) (slot : ℕ) := free.filter (· != slot)
+theorem pool_exclusive (free : List ℕ) (slot next : ℕ)
+    (available : next ∈ reserve free slot) : next ∈ free ∧ next ≠ slot := by
+  simpa [reserve] using available
+theorem pool_reuse (free : List ℕ) (slot : ℕ) (unique : free.Nodup) :
+    (slot :: reserve free slot).Nodup := by
+  apply List.nodup_cons.mpr
+  exact ⟨fun h => (pool_exclusive free slot slot h).2 rfl, unique.filter _⟩
+theorem borrower_regions_disjoint (i j stride x : ℕ) (ordered : i < j)
+    (inside : x < i * stride + stride) : x < j * stride := by
+  have h := Nat.mul_le_mul_right stride (Nat.succ_le_of_lt ordered)
+  rw [Nat.succ_mul] at h
+  exact lt_of_lt_of_le inside h
+
+-- DMA ranges use unbounded naturals after checked addition has succeeded.
+def inWindow (lo hi addr len : ℕ) := lo ≤ addr ∧ 0 < len ∧ addr + len ≤ hi
+theorem dma_bytes_in_window (lo hi addr len i : ℕ)
+    (ok : inWindow lo hi addr len) (offset : i < len) :
+    lo ≤ addr+i ∧ addr+i < hi := by
+  unfold inWindow at ok
+  omega
+theorem dma_rejects_overflow (lo hi addr len : ℕ)
+    (bound : hi < 2^32) (overflow : 2^32 ≤ addr+len) :
+    ¬ inWindow lo hi addr len := by
+  unfold inWindow
+  omega
+
+def publishable (done : Bool) (input tx rx : Fin 168 → ℕ) :=
+  done = true ∧ tx = input ∧ rx = input
+theorem dma_damage_denied (done : Bool) (input tx rx : Fin 168 → ℕ)
+    (i : Fin 168) (bad : rx i ≠ input i) :
+    ¬ publishable done input tx rx := by
+  intro ok
+  exact bad (congrFun ok.2.2 i)
+theorem dma_failure_denied (input tx rx : Fin 168 → ℕ) :
+    ¬ publishable false input tx rx := by simp [publishable]
+theorem adc_budget (start finish : ℕ) (valid : start ≤ finish)
+    (before : finish < start + 400) :
+    start ≤ finish ∧ finish - start < 400 := by omega
+
+#print axioms inheritance_prevents_inversion
+#print axioms inheritance_restores
+#print axioms handoff_is_highest
+#print axioms queue_push
+#print axioms queue_pop
+#print axioms semaphore_give
+#print axioms ring_index
+#print axioms event_conservation
+#print axioms pool_exclusive
+#print axioms pool_reuse
+#print axioms borrower_regions_disjoint
+#print axioms dma_bytes_in_window
+#print axioms dma_rejects_overflow
+#print axioms dma_damage_denied
+#print axioms dma_failure_denied
+#print axioms adc_budget
 
 end SLOS

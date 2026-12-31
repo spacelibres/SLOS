@@ -117,6 +117,7 @@ fn observe_reset(io: &mut (impl Read + Write), expected: u32) -> Result<()> {
     for command in [
         b"FAULT".as_slice(),
         b"BENCH",
+        b"OBJECTS",
         b"FRAME",
         b"READ",
         b"KERNEL",
@@ -133,7 +134,7 @@ fn observe_reset(io: &mut (impl Read + Write), expected: u32) -> Result<()> {
             return Err(format!("unexpected offline response {response:?}").into());
         }
     }
-    println!("FAULT {expected} latched, five requests offline");
+    println!("FAULT {expected} latched, six requests offline");
     let mut data = [0; 2048];
     let mut pos = 0;
     while pos < data.len() && offline.elapsed() < Duration::from_secs(3) {
@@ -211,6 +212,28 @@ fn bench(line: &str, lab: bool) -> Result<[u32; 6]> {
     Ok(b)
 }
 
+fn objects(line: &str, sync: bool) -> Result<[u32; 7]> {
+    let fields = line
+        .strip_prefix("OBJECTS ")
+        .ok_or("no objects")?
+        .split(' ')
+        .map(str::parse::<u32>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let s: [u32; 7] = fields.try_into().map_err(|_| "objects width")?;
+    let [copies, peak, sent, received, drops, boost, handoff] = s;
+    if (copies > 0 && peak == 0)
+        || peak >= 1000
+        || sent == 0
+        || received == 0
+        || drops != 0
+        || boost != u32::from(sync)
+        || handoff != boost
+    {
+        return Err(format!("object or DMA counters {s:?}").into());
+    }
+    Ok(s)
+}
+
 fn main() -> Result<()> {
     let port = std::env::args().nth(1).ok_or("usage: slos-probe PORT")?;
     let mut link = serialport::new(port, 921600)
@@ -231,6 +254,8 @@ fn main() -> Result<()> {
         Some("--isolation") => "isolation",
         Some("--stall") => "stall",
         Some("--breach") => "breach",
+        Some("--sync") => "sync",
+        Some("--dma") => "dma",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
     };
@@ -247,7 +272,25 @@ fn main() -> Result<()> {
         return Err("initial fault".into());
     }
     let lab = experiment == "isolation";
+    let sync = experiment == "sync";
+    let initial_objects = ask(&mut link, b"OBJECTS")?;
+    println!("{initial_objects}");
+    let o0 = objects(&initial_objects, sync)?;
     let b0 = bench(&ask(&mut link, b"BENCH")?, lab)?;
+    if experiment == "dma" {
+        let start = Instant::now();
+        loop {
+            match ask(&mut link, b"FRAME")?.as_str() {
+                "ERR STALE" | "ERR EMPTY" if start.elapsed() < Duration::from_secs(2) => {
+                    sleep(Duration::from_millis(2))
+                }
+                "ERR OFFLINE" => break,
+                _ => return Err("damaged DMA frame not rejected".into()),
+            }
+        }
+        println!("Damaged frame rejected before BLOCK header");
+        return observe_reset(&mut link, 9);
+    }
     if let Some(code) = match experiment {
         "stall" => Some(6),
         "panic" => Some(4),
@@ -260,7 +303,7 @@ fn main() -> Result<()> {
         return observe_reset(&mut link, code);
     }
     let retries = match mode.as_deref() {
-        None | Some("--soak" | "--isolation") => 0,
+        None | Some("--soak" | "--isolation" | "--sync") => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };
@@ -338,6 +381,16 @@ fn main() -> Result<()> {
         frame = next;
     }
     let host_us = first_received.elapsed().as_micros();
+    let line = ask(&mut link, b"OBJECTS")?;
+    println!("{line}");
+    let o1 = objects(&line, sync)?;
+    if o1[0].wrapping_sub(o0[0]) != blocks as u32
+        || [2, 3]
+            .iter()
+            .any(|&i| !(1..=i32::MAX as u32).contains(&o1[i].wrapping_sub(o0[i])))
+    {
+        return Err("DMA or queue progress mismatch".into());
+    }
     let end = status(&mut link)?;
     let line = ask(&mut link, b"BENCH")?;
     println!("{line}");
@@ -352,6 +405,9 @@ fn main() -> Result<()> {
     let final_kernel = ask(&mut link, b"KERNEL")?;
     println!("{final_kernel}");
     let k1 = kernel(&final_kernel, lab)?;
+    if sync && k1[3] == 0 {
+        return Err("missing preemption".into());
+    }
     for i in [2, 4, 7] {
         let diff = k1[i].wrapping_sub(k0[i]);
         if diff == 0 || diff > i32::MAX as u32 {
@@ -442,5 +498,19 @@ fn reject_partial_or_expired_benchmarks() {
         "ERR OFFLINE",
     ] {
         assert!(bench(bad, true).is_err());
+    }
+}
+#[test]
+fn require_dma_and_handoff_evidence() {
+    assert!(objects("OBJECTS 16 10 30 29 0 1 1", true).is_ok());
+    for s in [
+        "OBJECTS 16 0 30 29 0 1 1",
+        "OBJECTS 16 1000 30 29 0 1 1",
+        "OBJECTS 16 10 30 29 0 1 0",
+        "OBJECTS 16 10 30 29 1 1 1",
+        "OBJECTS 16 10 30 29 0 0 0",
+        "ERR OFFLINE",
+    ] {
+        assert!(objects(s, true).is_err())
     }
 }

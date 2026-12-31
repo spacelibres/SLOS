@@ -13,6 +13,10 @@ pub enum Action {
     Tick,
     Complete,
     Fault,
+    /// Acquire the scheduler's single nonrecursive priority-inheritance mutex.
+    Lock,
+    /// Release with direct handoff to the highest priority waiter.
+    Unlock,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Failure {
@@ -22,6 +26,7 @@ pub enum Failure {
     Critical,
     NoTask,
     Deadline,
+    LockProtocol,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Selection {
@@ -45,10 +50,21 @@ struct Job {
     next: u64,
     state: State,
     reset: bool,
+    blocked: bool,
+}
+
+/// Read-only task metadata. Indices name static slots for this scheduler's lifetime.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct Task {
+    pub base: u8,
+    pub effective: u8,
+    pub blocked: bool,
+    pub owns_mutex: bool,
 }
 
 pub struct Scheduler<const N: usize> {
     jobs: [Job; N],
+    owner: Option<usize>,
     active: Option<usize>,
     last: u64,
     failed: Option<Failure>,
@@ -71,11 +87,55 @@ impl<const N: usize> Scheduler<N> {
                 next: 1,
                 state: State::Waiting,
                 reset: false,
+                blocked: false,
             }),
+            owner: None,
             active: None,
             last: 0,
             failed: None,
         })
+    }
+
+    fn waiter(&self) -> Option<usize> {
+        self.jobs
+            .iter()
+            .enumerate()
+            .filter(|(_, j)| j.blocked)
+            .max_by_key(|(_, j)| j.spec.priority)
+            .map(|(i, _)| i)
+    }
+
+    pub fn task(&self, i: usize) -> Option<Task> {
+        let job = self.jobs.get(i)?;
+        let base = job.spec.priority;
+        let owns_mutex = self.owner == Some(i);
+        let effective = if owns_mutex {
+            base.max(self.waiter().map_or(0, |w| self.jobs[w].spec.priority))
+        } else {
+            base
+        };
+        Some(Task {
+            base,
+            effective,
+            blocked: job.blocked,
+            owns_mutex,
+        })
+    }
+
+    fn mutex(&mut self, action: Action) -> Result<(), Failure> {
+        let current = self.active.ok_or(Failure::NoTask)?;
+        match action {
+            Action::Lock if self.owner.is_none() => self.owner = Some(current),
+            Action::Lock if self.owner != Some(current) => self.jobs[current].blocked = true,
+            Action::Unlock if self.owner == Some(current) => {
+                self.owner = self.waiter();
+                if let Some(next) = self.owner {
+                    self.jobs[next].blocked = false;
+                }
+            }
+            _ => return Err(Failure::LockProtocol),
+        }
+        Ok(())
     }
 
     pub fn select(&mut self, tick: u64, action: Action) -> Result<Selection, Failure> {
@@ -94,7 +154,12 @@ impl<const N: usize> Scheduler<N> {
             return Err(Failure::Clock);
         }
         self.last = tick;
-        if action != Action::Tick {
+        if matches!(action, Action::Lock | Action::Unlock) {
+            self.mutex(action)?;
+        } else if action != Action::Tick {
+            if self.owner.is_some() && self.active == self.owner {
+                return Err(Failure::LockProtocol);
+            }
             let job = &mut self.jobs[self.active.ok_or(Failure::NoTask)?];
             if action == Action::Fault {
                 if job.spec.critical {
@@ -114,6 +179,9 @@ impl<const N: usize> Scheduler<N> {
                 job.state = State::Waiting
             }
         }
+        // One mutex rules out nested wait chains. A blocked job remains
+        // Ready for its deadline check, but never runs before handoff.
+        let inherited = self.waiter().map_or(0, |w| self.jobs[w].spec.priority);
         let mut best = None;
         let mut priority = 0;
         for (i, job) in self.jobs.iter_mut().enumerate() {
@@ -129,9 +197,14 @@ impl<const N: usize> Scheduler<N> {
                 job.next = tick.checked_add(p - late % p).ok_or(Failure::Overflow)?;
                 job.state = State::Ready;
             }
-            if job.state == State::Ready && job.spec.priority > priority {
+            let rank = if self.owner == Some(i) {
+                job.spec.priority.max(inherited)
+            } else {
+                job.spec.priority
+            };
+            if job.state == State::Ready && !job.blocked && rank > priority {
                 best = Some(i);
-                priority = job.spec.priority;
+                priority = rank;
             }
         }
         let preempted = action == Action::Tick && self.active.is_some() && self.active != best;

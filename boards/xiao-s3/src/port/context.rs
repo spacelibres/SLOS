@@ -36,6 +36,8 @@ static CHANGES: AtomicU32 = AtomicU32::new(0);
 static PREEMPT: AtomicU32 = AtomicU32::new(0);
 static FAULTS: AtomicU32 = AtomicU32::new(0);
 static RESTARTS: AtomicU32 = AtomicU32::new(0);
+static BOOST: AtomicU32 = AtomicU32::new(0);
+static HANDOFF: AtomicU32 = AtomicU32::new(0);
 static CHECKS: AtomicU32 = AtomicU32::new(0);
 
 type Entry = extern "C" fn() -> !;
@@ -225,6 +227,10 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
                 increment(&FAULTS);
                 Action::Fault
             }
+            #[cfg(feature = "sync-lab")]
+            3 => Action::Lock,
+            #[cfg(feature = "sync-lab")]
+            4 => Action::Unlock,
             _ => stop(Fatal::Stack),
         };
         let chosen = port
@@ -232,6 +238,26 @@ extern "C" fn switch(saved: *mut TrapFrame, next: *mut TrapFrame) -> *mut TrapFr
             .select(port.epoch, reason)
             .unwrap_or_else(|_| stop(Fatal::Schedule));
         let dest = chosen.task.unwrap_or(IDLE);
+        #[cfg(feature = "sync-lab")]
+        if reason == Action::Lock && old == 0 && dest == 1 {
+            let low = port.policy.task(1).unwrap();
+            let high = port.policy.task(0).unwrap();
+            if !high.blocked
+                || !low.owns_mutex
+                || low.effective != high.base
+                || low.effective <= low.base
+            {
+                stop(Fatal::Schedule)
+            }
+            increment(&BOOST)
+        } else if reason == Action::Unlock && old == 1 && dest == 0 {
+            let low = port.policy.task(1).unwrap();
+            let high = port.policy.task(0).unwrap();
+            if high.blocked || !high.owns_mutex || low.owns_mutex || low.effective != low.base {
+                stop(Fatal::Schedule)
+            }
+            increment(&HANDOFF)
+        }
         if dest == old {
             return saved;
         }
@@ -280,8 +306,23 @@ pub(crate) fn tick(n: u32) {
     TICK.store(n, Release);
     hal::request_context_switch(Cpu::AppCpu);
 }
+pub(crate) fn inheritance() -> [u32; 2] {
+    [BOOST.load(Relaxed), HANDOFF.load(Relaxed)]
+}
+
+#[cfg(feature = "sync-lab")]
+pub(crate) fn lock() {
+    request(3)
+}
+#[cfg(feature = "sync-lab")]
+pub(crate) fn unlock() {
+    request(4)
+}
 pub(crate) fn complete() {
-    ACTION.store(1, Release);
+    request(1)
+}
+fn request(action: u32) {
+    ACTION.store(action, Release);
     hal::request_context_switch(Cpu::AppCpu);
     while ACTION.load(Acquire) != 0 {
         core::hint::spin_loop()

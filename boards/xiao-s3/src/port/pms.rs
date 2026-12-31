@@ -6,6 +6,8 @@ use esp32s3::sensitive::RegisterBlock;
 use slos_rt::protection::{Fatal, Resource, Role};
 
 unsafe extern "C" {
+    static _slos_common: u8;
+    static _stack_end: u8;
     static _slos_split: u8;
     static mut _slos_pack: [core::mem::MaybeUninit<u8>; 0x4100];
     static mut _slos_audit: [core::mem::MaybeUninit<u8>; 0x4100];
@@ -16,6 +18,12 @@ unsafe extern "C" {
 static EXPECTED: AtomicU32 = AtomicU32::new(0);
 static DENIED: AtomicU32 = AtomicU32::new(0);
 
+pub(super) fn common_end() -> usize {
+    (&raw const _stack_end).addr()
+}
+pub(super) fn common() -> usize {
+    (&raw const _slos_common).addr()
+}
 fn regs() -> &'static RegisterBlock {
     // SAFETY: This board's PAC defines the MMIO base and widths. GP sets the
     // initial policy. CPU 1 alone updates the bank mask after the barrier.

@@ -35,6 +35,17 @@ static JOB: NonReentrantMutex<Option<Packetizer<'static>>> = NonReentrantMutex::
 static AUDITS: AtomicU32 = AtomicU32::new(0);
 static STARTS: AtomicU32 = AtomicU32::new(0);
 static RESUMED: AtomicU32 = AtomicU32::new(0);
+static NOTICES: NonReentrantMutex<slos_rt::objects::Queue<u32, 8>> =
+    NonReentrantMutex::new(slos_rt::objects::Queue::new());
+static POSTED: AtomicU32 = AtomicU32::new(0);
+static RECEIVED: AtomicU32 = AtomicU32::new(0);
+static REJECTED: AtomicU32 = AtomicU32::new(0);
+pub fn queue_stats() -> [u32; 3] {
+    [&POSTED, &RECEIVED, &REJECTED].map(|c| c.load(Relaxed))
+}
+fn inc(c: &AtomicU32) {
+    c.store(c.load(Relaxed).wrapping_add(1), Relaxed)
+}
 static PACKETS: AtomicU32 = AtomicU32::new(0);
 static RETRIES: AtomicU32 = AtomicU32::new(0);
 static IRQ: AtomicU32 = AtomicU32::new(0);
@@ -86,17 +97,22 @@ fn sample() {
             task.timer.unlisten();
             return;
         }
+        struct Input<'a>(
+            &'a mut Adc<'static, ADC1<'static>, Blocking>,
+            &'a mut AdcPin<GPIO1<'static>, ADC1<'static>>,
+        );
+        impl slos_rt::hal::Adc12 for Input<'_> {
+            fn try_read(&mut self) -> Option<u16> {
+                self.0.read_oneshot(self.1).ok()
+            }
+        }
+        let mut input = Input(&mut task.adc, &mut task.pin);
         let event = task.exec.on_interrupt(start, || {
             #[cfg(feature = "transient-lab")]
             if tick == 256 {
                 return None;
             }
-            while now().wrapping_sub(start) < 400 {
-                if let Ok(value) = task.adc.read_oneshot(&mut task.pin) {
-                    return (value <= 4095 && now().wrapping_sub(start) < 400).then_some(value);
-                }
-            }
-            None
+            slos_rt::hal::acquire(&crate::port::BoardClock, &mut input, start, 400)
         });
         match event {
             Event::Halted(_) => task.timer.unlisten(),
@@ -183,15 +199,26 @@ pub(crate) extern "C" fn pack() -> ! {
     let mut processed = 0u32;
     loop {
         crate::port::require(Resource::PacketBank);
+        #[cfg(feature = "sync-lab")]
+        context::lock();
         match job.step() {
             Ok(true) => {
                 crate::metrics::packed(job.last_start_us().unwrap());
                 processed = processed.wrapping_add(1);
                 PACKETS.store(processed, Relaxed);
+                if processed.is_multiple_of(8) {
+                    if NOTICES.with(|q| q.send(processed)).is_ok() {
+                        inc(&POSTED)
+                    } else {
+                        inc(&REJECTED)
+                    }
+                }
             }
             Ok(false) => core::hint::spin_loop(),
             Err(_) => halt(),
         }
+        #[cfg(feature = "sync-lab")]
+        context::unlock();
         context::complete();
     }
 }
@@ -211,6 +238,25 @@ pub(crate) extern "C" fn audit() -> ! {
         #[cfg(feature = "panic-lab")]
         if count == 626 {
             panic!("audit exception experiment")
+        }
+        #[cfg(feature = "sync-lab")]
+        if count == 3 {
+            context::lock();
+            let start = now();
+            // The packet task must block and boost us before handoff.
+            while context::inheritance()[0] == 0 {
+                if now().wrapping_sub(start) > 1500 {
+                    crate::stop(slos_rt::protection::Fatal::Schedule)
+                }
+                core::hint::spin_loop()
+            }
+            context::unlock();
+        }
+        if let Some(value) = NOTICES.with(|q| q.receive()) {
+            if !value.is_multiple_of(8) {
+                halt()
+            }
+            inc(&RECEIVED)
         }
         let pattern = core::hint::black_box([count ^ generation; 32]);
         let before = PACKETS.load(Relaxed);
