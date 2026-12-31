@@ -1,0 +1,5 @@
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 39878, us: 40332405, max_late: 0, missed: 0, drops: 39468 }
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 41544, us: 41998404, max_late: 0, missed: 0, drops: 40928 }
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 43174, us: 43628404, max_late: 0, missed: 0, drops: 42352 }
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 44804, us: 45258404, max_late: 0, missed: 0, drops: 43776 }
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 46428, us: 46882404, max_late: 0, missed: 0, drops: 45194 }

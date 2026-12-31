@@ -94,3 +94,7 @@ S3 stages a single bounded reply, including a validated frame when requested. A 
 ### 0.0.25
 
 The C6 `bus-lab` image owns the modem exclusively during startup. It uses experimental RX fields, fixed commands and local timeouts. The host has no command to choose registers or values. A failed assertion invalidates the run. A watchdog reset may leave modem clocks active. If the ownership check fails, disconnect power and establish a clean baseline before retrying. No claim of RF silence can be established without an independent monitor. Only window aggregates leave the board.
+
+### 0.0.26
+
+The experimental C6 cycle mode drives GPIO3 and GPIO14 on the XIAO board only. Keep these pins dedicated. The external port may be unconnected. The image does not initiate transmission or accept host-selected registers. Its watch timer advances only after a completed window during the sweep. A failure invalidates the whole trial. The S3 ticket is an ordering check within one connection. It does not provide authentication or authorize any additional device access.

@@ -6,6 +6,15 @@ use std::{
     thread::sleep,
     time::{Duration, Instant},
 };
+fn request(mut index: usize) -> [u8; 8] {
+    assert!(index < 26usize.pow(4));
+    let mut req = *b"TAGAAAA\n";
+    for digit in req[3..7].iter_mut().rev() {
+        *digit += (index % 26) as u8;
+        index /= 26;
+    }
+    req
+}
 const GROUP: usize = 17;
 const WINDOW: usize = 8 * GROUP;
 
@@ -20,7 +29,7 @@ impl Window {
     fn grant(&self, total: usize) -> usize {
         (WINDOW - (self.sent - self.ack)).min(total - self.sent) / GROUP
     }
-    fn accept(&mut self, bytes: &[u8], id: &str) -> Result<()> {
+    fn accept(&mut self, bytes: &[u8]) -> Result<()> {
         for &b in bytes {
             if self.ack >= self.sent {
                 return Err("unsolicited byte".into());
@@ -32,17 +41,19 @@ impl Window {
                 self.partial.push(b);
                 continue;
             }
-            if (self.ack + 1).is_multiple_of(GROUP) {
-                let line = std::str::from_utf8(&self.partial)?;
-                let n = line.strip_prefix("PROGRESS ").ok_or("missing barrier")?;
-                let seen = n.parse::<u32>()?;
-                if n != seen.to_string() || self.progress.is_some_and(|last| seen < last) {
-                    return Err("invalid progress".into());
-                }
-                self.progress = Some(seen);
-            } else if self.partial != id.as_bytes() {
-                return Err("wrong hello or early barrier".into());
+            let line = std::str::from_utf8(&self.partial)?;
+            let (tag, n) = line
+                .strip_prefix("TAG ")
+                .and_then(|s| s.split_once(' '))
+                .ok_or("missing ticket")?;
+            let seen = n.parse::<u32>()?;
+            if tag != self.ack.to_string()
+                || n != seen.to_string()
+                || self.progress.is_some_and(|last| seen < last)
+            {
+                return Err(format!("ticket mismatch or regression at {}", self.ack).into());
             }
+            self.progress = Some(seen);
             self.partial.clear();
             self.ack += 1;
         }
@@ -58,8 +69,6 @@ pub(super) fn trial(
     let groups = if long { 2048 } else { 32 };
     let total = groups * GROUP;
     let before = status(&mut link)?;
-    let mut batch = b"HELLO\n".repeat(GROUP - 1);
-    batch.extend_from_slice(b"HEALTH\n");
     let mut state = Window::default();
     let start = Instant::now();
     let mut drained = start;
@@ -74,7 +83,10 @@ pub(super) fn trial(
         }
         let grant = state.grant(total);
         if grant > 0 {
-            link.write_all(&batch.repeat(grant))?;
+            let bytes: Vec<u8> = (state.sent..state.sent + grant * GROUP)
+                .flat_map(request)
+                .collect();
+            link.write_all(&bytes)?;
             state.sent += grant * GROUP;
             peak = peak.max(state.sent - state.ack);
         }
@@ -89,7 +101,7 @@ pub(super) fn trial(
             return Err("disconnected".into());
         }
         let prev = state.ack;
-        state.accept(&buf[..n], &id)?;
+        state.accept(&buf[..n])?;
         if state.ack != prev {
             drained = Instant::now();
         }
@@ -106,8 +118,7 @@ pub(super) fn trial(
         return Err("flow liveness".into());
     }
     println!(
-        "FLOW hello={} barriers={groups} sent={} ack={} peak={peak} pauses={pauses} pause_ms=320 elapsed_us={} irq={irq} feeds={feeds} rf=0",
-        groups * 16,
+        "FLOW tagged={total} groups={groups} sent={} ack={} peak={peak} pauses={pauses} pause_ms=320 elapsed_us={} irq={irq} feeds={feeds} rf=0",
         state.sent,
         state.ack,
         start.elapsed().as_micros()
@@ -120,36 +131,49 @@ fn fragmented_barriers_and_credits() {
     let mut w = Window::default();
     assert_eq!(w.grant(2048 * GROUP), 8);
     w.sent = WINDOW;
-    w.accept(&b"id\n".repeat(16), "id").unwrap();
-    w.accept(b"PROGRESS 1", "id").unwrap();
+    for i in 0..16 {
+        w.accept(format!("TAG {i} 10\n").as_bytes()).unwrap();
+    }
+    w.accept(b"TAG 16 1").unwrap();
     assert_eq!(w.grant(2 * WINDOW), 0);
-    w.accept(b"2\n", "id").unwrap();
+    w.accept(b"2\n").unwrap();
     assert_eq!(w.grant(2 * WINDOW), 1);
     assert_eq!(w.grant(WINDOW), 0);
     assert_eq!(w.progress, Some(12));
-    assert!(w.accept(b"PROGRESS 15\n", "id").is_err());
+    assert!(w.accept(b"TAG 16 12\n").is_err());
 }
+
 #[test]
 fn reject_invalid_or_excess_replies() {
     for bad in [
         "id",
-        "PROGRESS 1",
-        "PROGRESS +2",
-        "PROGRESS 02",
-        "PROGRESS 4294967296",
-        "PROGRESS 2\nx",
+        "TAG 0 1",
+        "TAG 1 +2",
+        "TAG 1 02",
+        "TAG 1 4294967296",
+        "TAG 1 2\nx",
+        "TAG 2 2",
+        "TAG 1 1",
+        "TAG 01 2",
     ] {
         let mut w = Window {
-            sent: GROUP,
-            ack: GROUP - 1,
+            sent: 2,
+            ack: 1,
             progress: Some(2),
             partial: Vec::new(),
         };
-        assert!(w.accept(format!("{bad}\n").as_bytes(), "id").is_err());
+        assert!(w.accept(format!("{bad}\n").as_bytes()).is_err());
     }
     let mut w = Window {
         sent: GROUP,
         ..Default::default()
     };
-    assert!(w.accept(&[b'x'; 129], "id").is_err());
+    assert!(w.accept(&[b'x'; 129]).is_err());
+}
+#[test]
+fn unique_ticket_range() {
+    assert_eq!(request(0), *b"TAGAAAA\n");
+    assert_eq!(request(26), *b"TAGAABA\n");
+    assert_eq!(request(456975), *b"TAGZZZZ\n");
+    assert!((1..34816).all(|i| request(i - 1) < request(i)));
 }

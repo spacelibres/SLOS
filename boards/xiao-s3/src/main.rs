@@ -415,6 +415,7 @@ fn main() -> ! {
                 "DATA {} {} {} {} {} {} {}",
                 s.core, s.number, s.start_us, s.adc, s.max_late_us, s.missed, s.dropped
             ),
+            Reply::Ticket(t,n)=>writeln!(reply,"TAG {t} {n}"),
             Reply::Progress(n) => writeln!(reply, "PROGRESS {n}"),
             Reply::Offline => writeln!(reply, "ERR OFFLINE"),
             Reply::Empty => writeln!(reply, "ERR EMPTY"),

@@ -104,6 +104,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
 } else if cfg!(feature = "usb-lab") {
     "usb"
+} else if cfg!(feature = "cycle-lab") {
+    "cycle"
 } else if cfg!(feature = "bus-lab") {
     "bus"
 } else if cfg!(feature = "gate-lab") {
@@ -202,7 +204,36 @@ fn main() -> ! {
     };
     #[cfg(feature = "clock-lab")]
     let clock_report = port::dump::clocks();
-    #[cfg(feature = "bus-lab")]
+    #[cfg(feature = "cycle-lab")]
+    let sense_report = {
+        use esp_hal::gpio::{Level, Output, OutputConfig};
+        // Static report avoids four captures' worth of stack storage.
+        static REPORT: StaticCell<[[u32; 17]; 84]> = StaticCell::new();
+        let rows = REPORT.init_with(|| [[0; 17]; 84]);
+        let enable = Output::new(p.GPIO3, Level::Low, OutputConfig::default());
+        let delay = |us: u64| {
+            let t = now();
+            while now() - t < us {
+                core::hint::spin_loop()
+            }
+        };
+        delay(100000);
+        let mut select = Output::new(p.GPIO14, Level::Low, OutputConfig::default());
+        for (phase, dst) in rows.as_chunks_mut::<21>().0.iter_mut().enumerate() {
+            let external = matches!(phase, 1 | 2);
+            select.set_level(if external { Level::High } else { Level::Low });
+            delay(5000);
+            assert!(enable.is_set_low() && select.is_set_high() == external);
+            port::dump::cycles(dst, || wdt.feed());
+            assert!(enable.is_set_low() && select.is_set_high() == external);
+            // Hundreds digit marks the ABBA phase, not another selector.
+            for row in dst {
+                row[0] += 100 * phase as u32;
+            }
+        }
+        rows
+    };
+    #[cfg(all(feature = "bus-lab", not(feature = "cycle-lab")))]
     let sense_report = port::dump::buses();
     #[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
     let sense_report = port::dump::gates();
@@ -297,7 +328,9 @@ fn main() -> ! {
             let (tag, row, last) = ("C6C", &clock_report[index][..], clock_report.len());
             #[cfg(feature = "sense-lab")]
             let (tag, row, last) = (
-                if cfg!(feature = "bus-lab") {
+                if cfg!(feature = "cycle-lab") {
+                    "C6Y"
+                } else if cfg!(feature = "bus-lab") {
                     "C6B"
                 } else if cfg!(feature = "gate-lab") {
                     "C6G"

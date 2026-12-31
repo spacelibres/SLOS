@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.26 · 2027-01-01
+
+- 中文 · 修正 C6 接收选择项的回读位置，保留 ROM 位置对照。新增三档环形写入、天线开关 ABBA 对照、方差与相关性核验。S3 使用逐条编号的状态回复，交付压力试验扩至六次暂停。MCP、Skill 与 9 项 Lean 证明同步更新。[实测和失败记录](verification/v26/README.md)
+- English · Verified the alternate C6 RX field mapping, circular cursor speeds and an ABBA antenna switch comparison. Added tagged S3 progress replies, six backpressure episodes and updated evidence tools. RF remains unverified.
+- 日本語 · C6 の受信設定の読み戻し先を修正し、循環バッファとアンテナ切替を比較しました。S3 の応答に番号を付け、6 回の中断を検証しました。RF 由来かは未確認です。
+
 ## 0.0.25 · 2027-01-01
 
 - 中文 · C6 新增 16 组接收对照、两种窗口长度和 MCP 复核。S3 加入控制台限流和长测，补充插值波形与分阶段误差分析。新增 6 项 Lean 证明。[实测与失败记录](verification/v25/README.md)

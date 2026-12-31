@@ -25,6 +25,11 @@ fn idle() {
         assert!(now() - start < 50, "RX bus busy")
     }
 }
+// The newer C6 RAM table routes selector 1 to FE[17:9] and FE[8:0].
+// Keep the older ROM mapping above as an independent negative control.
+fn mapped() -> u32 {
+    read(FE) & 0x3ffff
+}
 fn pair(values: [u32; 2]) {
     let saved = read(BUS);
     for (index, value) in values.into_iter().enumerate() {
@@ -68,6 +73,7 @@ impl Receiver {
         assert_eq!(bus & 3, 0);
         assert_eq!(auto >> 27 & 1, 1);
         assert_eq!(fe & TEST, 0);
+        assert_eq!(mapped(), 0, "initial RX state");
         assert_eq!(observe(), [0, 0]);
         let rx = if matches!(mode, 71..=84) { 0xc000 } else { 0 };
         let adc = match mode {
@@ -111,12 +117,24 @@ impl Receiver {
                 row[15] |= 1 << (slot + 16);
             }
         }
+        assert_eq!(row[15], 0, "estimator or alternate slots changed");
+        row[15] = mapped();
+        if forced {
+            let expected = match mode {
+                76 | 79 => 0x189 << 9,
+                77 | 80..=82 => (0x189 << 9) | 0x100,
+                83 => 0x100,
+                _ => 0,
+            };
+            assert_eq!(row[15], expected, "RX selection mismatch");
+        }
         state
     }
     pub(super) fn restore(self) {
         if self.forced {
             if self.pulse {
                 pair([0, 0]);
+                assert_eq!(mapped(), 0, "RX fields retained");
             }
             write(BUS, self.bus);
             write(AUTO, self.auto);

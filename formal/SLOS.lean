@@ -1407,4 +1407,49 @@ theorem rx_bus_fields (slot : ℕ) (h : slot < 12) :
 #print axioms interpolation_round
 #print axioms rx_bus_fields
 
+-- C6 selector 1 uses two nine-bit fields, independent of the FE control bit.
+theorem rx_selector_roundtrip (a b : ℕ) (ha : a < 512) (hb : b < 512) :
+    let w := 512*a+b;
+    w / 512 = a ∧ w % 512 = b ∧ w < 2^18 := by
+  dsimp
+  omega
+
+theorem rx_cursor_delta (p q k : ℕ) (hp : p < 16384)
+    (hk : k < 16384) (h : (p+k) % 16384 = q) :
+    (q+16384-p) % 16384 = k ∧ (q < p ↔ 16384 ≤ p+k) := by omega
+
+theorem rx_poll_window (us words : ℕ) (h : us ≤ 10) (w : words ≤ (us+1)*80) :
+    words ≤ 880 ∧ words < 16384 := by omega
+
+theorem rx_cycle_accounting (first last advance : ℕ)
+    (a : first < 16384) (b : last < 16384) (c : advance+first = 8*16384+last) :
+    advance = 8*16384+last-first ∧ 7*16384 < advance ∧ advance < 9*16384 := by omega
+
+theorem rx_stats_center (s xy : ℤ) (hs : -4294967296 ≤ s ∧ s ≤ 4294967296)
+    (hp : -70368744177664 ≤ xy ∧ xy ≤ 70368744177664) :
+    -9223372036854775808 < s*16384-xy ∧ s*16384-xy < 9223372036854775807 := by omega
+
+theorem rx_lag_limit (x y : ℤ) (hx : -512 ≤ x ∧ x ≤ 511)
+    (hy : -512 ≤ y ∧ y ≤ 511) :
+    -1023 ≤ x-y ∧ x-y ≤ 1023 := by omega
+
+theorem rx_lag_storage : 16384*2*1023*1023 < 9223372036854775807 ∧
+    16384*2*1023*1023/4 > 4294967295 := by decide
+
+theorem ticket_radix (n : ℕ) (hn : n < 456976) :
+    n/17576 < 26 ∧ (n/676)%26 < 26 ∧ (n/26)%26 < 26 ∧ n%26 < 26 ∧
+    17576*(n/17576) + 676*((n/676)%26) + 26*((n/26)%26) + n%26 = n := by omega
+
+theorem ticket_long_trial : 2048*17 = 34816 ∧ 34816 < 456976 ∧ 8*17*8 = 1088 := by decide
+
+#print axioms rx_selector_roundtrip
+#print axioms rx_cursor_delta
+#print axioms rx_poll_window
+#print axioms rx_cycle_accounting
+#print axioms rx_stats_center
+#print axioms rx_lag_limit
+#print axioms rx_lag_storage
+#print axioms ticket_radix
+#print axioms ticket_long_trial
+
 end SLOS

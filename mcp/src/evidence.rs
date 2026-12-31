@@ -14,7 +14,53 @@ const PRESSURE: &[&str] = &[
 ];
 const CLOSED: &str = include_str!("../../verification/v19/rate-closed.txt");
 
+const CURRENT: &str = include_str!("../../verification/v26/rate.txt");
+const PAUSED: &str = include_str!("../../verification/v26/rate-pressure.txt");
+const TAGGED: &str = include_str!("../../verification/v26/s3-long.txt");
+
+fn tickets(log: &str) -> Result<Value> {
+    let mut rows = log.lines();
+    if rows.next() != Some("SLOS 2 0.0.26 gp=0 period=1000 rf=0 mode=normal") {
+        return Err("tagged header");
+    }
+    let mut fields=rows.next().and_then(|s|s.strip_prefix("FLOW tagged=34816 groups=2048 sent=34816 ack=34816 peak=136 pauses=64 pause_ms=320 ")).ok_or("ticket totals")?.split_ascii_whitespace();
+    let mut read = |prefix: &str| fields.next()?.strip_prefix(prefix)?.parse::<u64>().ok();
+    let elapsed = read("elapsed_us=").ok_or("duration")?;
+    let irq = read("irq=").ok_or("IRQ")?;
+    let feeds = read("feeds=").ok_or("feeds")?;
+    if !(20480000..=300000000).contains(&elapsed)
+        || irq < 19200
+        || feeds == 0
+        || feeds > irq
+        || fields.next() != Some("rf=0")
+        || fields.next().is_some()
+        || rows.next().is_some()
+    {
+        return Err("ticket liveness");
+    }
+    Ok(
+        json!({"tagged":34816,"peak_outstanding":136,"pauses":64,"elapsed_us":elapsed,"irq":irq,"feeds":feeds}),
+    )
+}
+
 fn report(log: &str, pressure: bool) -> Result<Value> {
+    check(log, pressure, false)
+}
+fn check(log: &str, pressure: bool, current: bool) -> Result<Value> {
+    let header = if current {
+        "SLOS 2 0.0.26 gp=0 period=1000 rf=0 mode=rate"
+    } else {
+        "SLOS 2 0.0.19 gp=0 period=1000 rf=0 mode=rate"
+    };
+    let schedule = [
+        (256, 65),
+        (1536, 41),
+        (3072, 89),
+        (3328, 57),
+        (3584, 49),
+        (3840, 65),
+    ];
+    let pauses = &schedule[..if current { 6 } else { 3 }];
     let line = |key: &str| {
         let mut rows = log.lines().filter_map(|s| s.strip_prefix(key));
         let row = rows.next().ok_or("missing row")?;
@@ -72,7 +118,7 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
     let start = v("first_drop")?;
     let last = v("last_drop")?;
     let resumed = v("resumed")?;
-    if !log.starts_with("SLOS 2 0.0.19 gp=0 period=1000 rf=0 mode=rate")
+    if log.lines().next() != Some(header)
         || line("PASS ")?.is_empty()
         || run[..2] != [16384, 16382]
         || run[6..] != [0, 0, 1, 16384, 31]
@@ -114,9 +160,7 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
     let mut episodes = Vec::new();
     let mut missing = 0;
     for row in log.lines().filter_map(|s| s.strip_prefix("GAP ")) {
-        let &(target, ms) = [(256, 65), (1536, 41), (3072, 89)]
-            .get(episodes.len())
-            .ok_or("unexpected pause")?;
+        let &(target, ms) = pauses.get(episodes.len()).ok_or("unexpected pause")?;
         let first = field(row, "first")?;
         let resume = field(row, "resumed")?;
         if field(row, "after")? != target
@@ -142,8 +186,8 @@ fn report(log: &str, pressure: bool) -> Result<Value> {
             || resumed != last + 1
             || resumed <= start
             || resumed >= u64::from(RATE_FRAMES) - 128
-            || episodes.len() != 3
-            || episodes[2]["resumed"] != resumed
+            || episodes.len() != pauses.len()
+            || episodes[pauses.len() - 1]["resumed"] != resumed
             || v("blocked_steps")? == 0
         {
             return Err("invalid recovery");
@@ -175,13 +219,29 @@ pub fn verify() -> Result<Value> {
     }
     Ok(
         json!({"source":"embedded verification/v19","trials":rows,"closed_unsolicited_bytes":0,
-        "rf_verified":false,"verified":"aggregate counters only"}),
+        "rf_verified":false,"verified":"aggregate counters only",
+        "s3_v26":{"source":"embedded verification/v26","trials":[check(CURRENT,false,true)?,check(PAUSED,true,true)?],"console":tickets(TAGGED)?,"rf_verified":false}}),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extended_recoveries() {
+        assert!(check(&PAUSED.replace("after=3840", "after=3856"), true, true).is_err());
+        assert!(check(PRESSURE[0], true, true).is_err());
+        for key in [
+            "ack=34816",
+            "peak=136",
+            "pauses=64",
+            "feeds=",
+            "elapsed_us=",
+            "rf=0",
+        ] {
+            assert!(tickets(&TAGGED.replace(key, "missing")).is_err());
+        }
+    }
     #[test]
     fn reject_bad_accounting() {
         verify().unwrap();

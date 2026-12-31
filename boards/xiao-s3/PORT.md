@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.25 移植约定
+# XIAO ESP32-S3 · 0.0.26 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 
@@ -185,3 +185,7 @@ rate-lab 中前段改为 3,584 − (起始位置 mod 512)，中段 5,632 个字�
 ## 0.0.25
 
 The control probe reads up to 512 bytes per iteration, returns credit only at a validated LF and admits complete groups within a 136-request limit. It uses the existing staged GP transmitter. No new RT allocation or wait is introduced. Synthetic cases 93–97 change input generation outside the measured filter interval.
+
+## 0.0.26
+
+TAG is read-only. The existing GP line parser rejects lowercase, digits, oversized and partial fields. Four base-26 digits give 456,976 serials. Up to eight groups of 17 commands cost 1,088 bytes on the host. No new RT queue or hardware operation is involved. The six-pause streaming test checks every new gap against the additive prior losses and the eight-frame queue.

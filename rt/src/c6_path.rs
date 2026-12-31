@@ -241,7 +241,15 @@ pub struct BusReport {
     pub written: u32,
     pub varying_words: u32,
 }
-pub fn bus_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<BusReport> {
+/// Historical v25 reports record the old ROM slots and activity mask.
+pub fn bus_controls<'a>(rows: impl Iterator<Item = &'a str>) -> Option<BusReport> {
+    check_bus(rows, false)
+}
+/// v26 checks the active selector readback as well as the old ROM slots.
+pub fn mapped_controls<'a>(rows: impl Iterator<Item = &'a str>) -> Option<BusReport> {
+    check_bus(rows, true)
+}
+fn check_bus<'a>(mut rows: impl Iterator<Item = &'a str>, mapped: bool) -> Option<BusReport> {
     let mut report = BusReport::default();
     for n in [1024u32, 4096] {
         for profile in 70..=85 {
@@ -286,7 +294,11 @@ pub fn bus_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<BusRe
                     profile,
                     flags,
                     r[14],
-                    0,
+                    if mapped {
+                        crate::c6_signal::selector(profile)?
+                    } else {
+                        0
+                    },
                     r[16],
                 ]
             {

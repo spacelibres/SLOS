@@ -286,12 +286,111 @@ fn gate(log: &str) -> Result<Value> {
 const BUS: &str = include_str!("../../verification/v25/c6-bus.txt");
 const REPEAT: &str = include_str!("../../verification/v25/c6-repeat.txt");
 
-fn bus(log: &str) -> Result<Value> {
+const MAPPED: &str = include_str!("../../verification/v26/c6-bus.txt");
+const CYCLE: &str = include_str!("../../verification/v26/c6-cycle.txt");
+const AGAIN: &str = include_str!("../../verification/v26/c6-repeat.txt");
+
+fn cycle(log: &str) -> Result<Value> {
     let mut lines = log.lines();
-    if lines.next() != Some("SLOS C6 0.0.25 bus 1000 rf=0") {
+    if lines.next() != Some("SLOS C6 0.0.26 cycle 1000 rf=0") {
+        return Err("cycle header");
+    }
+    let r = slos_rt::c6_signal::verify(lines.by_ref().take(84)).ok_or("invalid ring evidence")?;
+    let [a, b, c] = r.positions;
+    let [x, y, z] = r.elapsed;
+    let totals = format!(
+        "CYCLE windows=84 varying=24 wraps=672 positions={a},{b},{c} elapsed_us={x},{y},{z} rf=0"
+    );
+    if lines.next() != Some(totals.as_str()) {
+        return Err("cursor accounting");
+    }
+    let (expiry, gap, adc) = timing(lines)?;
+    let mut comparisons = Vec::new();
+    for rate in [16, 40, 80] {
+        for mode in [79, 80] {
+            let mut power = [0.; 4];
+            let mut lag = [0.; 4];
+            let mut cross = 0.0_f64;
+            for v in r.active.iter().filter(|v| v.rate == rate && v.mode == mode) {
+                let [i, q] = v.var.map(f64::from);
+                power[v.phase as usize] = (i + q) / 4096.;
+                cross = cross.max((f64::from(v.covariance) / (i * q).sqrt()).abs());
+                for (s, d) in lag.iter_mut().zip(v.difference) {
+                    *s += (1. - f64::from(d) / (2. * (i + q))) / 4.;
+                }
+            }
+            let relative = (power[1] + power[2]) / (power[0] + power[3]) - 1.;
+            comparisons.push(
+                json!({"mode":mode,"nominal_mwords_s":rate,"abba_power_codes_squared":power,
+                "external_relative_to_onboard":relative,"max_abs_iq_correlation":cross,
+                "mean_real_autocorrelation_lags_1_2_4_16":lag}),
+            );
+        }
+    }
+    let rates: [f64; 3] =
+        std::array::from_fn(|n| f64::from(r.positions[n]) / f64::from(r.elapsed[n]));
+    Ok(
+        json!({"windows":84,"wraps":672,"varying_windows":24,"retained_words":84*16384,
+        "cursor_mwords_s":rates,"max_step":r.peak,"comparisons":comparisons,"fragment_us":expiry,
+        "max_host_gap_us":gap,"after_cycle":adc,"rf_verified":false}),
+    )
+}
+
+#[test]
+fn reject_altered_cycles() {
+    for log in [CYCLE, AGAIN] {
+        cycle(log).unwrap();
+        for (row, col, token) in [
+            (1, 1, "170"),
+            (2, 3, "0"),
+            (4, 4, "7"),
+            (5, 5, "1"),
+            (5, 6, "0"),
+            (6, 7, "999"),
+            (7, 8, "1"),
+            (4, 9, "0"),
+            (4, 11, "4294967295"),
+            (5, 13, "2147483647"),
+            (5, 14, "4294967295"),
+            (84, 17, "1"),
+        ] {
+            let mut lines = log.lines().collect::<Vec<_>>();
+            let mut fields = lines[row].split_ascii_whitespace().collect::<Vec<_>>();
+            assert_ne!(fields[col], token);
+            fields[col] = token;
+            let line = fields.join(" ");
+            lines[row] = &line;
+            assert!(cycle(&lines.join("\n")).is_err());
+        }
+        for bad in [
+            log.replace("wraps=672", "wraps=671"),
+            log.replace("rf=0", "rf=1"),
+            format!("{log}extra"),
+        ] {
+            assert!(cycle(&bad).is_err());
+        }
+    }
+    assert!(bus(&MAPPED.replace(" 201472 ", " 0 "), true).is_err());
+    assert!(bus(MAPPED, false).is_err());
+}
+fn bus(log: &str, mapped: bool) -> Result<Value> {
+    let mut lines = log.lines();
+    let header = if mapped {
+        "SLOS C6 0.0.26 bus 1000 rf=0"
+    } else {
+        "SLOS C6 0.0.25 bus 1000 rf=0"
+    };
+    if lines.next() != Some(header) {
         return Err("bus header");
     }
-    let r = slos_rt::c6_path::bus_controls(lines.by_ref().take(32)).ok_or("RX bus controls")?;
+    let rows = lines.by_ref().take(32);
+    let r = if mapped {
+        slos_rt::c6_path::mapped_controls(rows)
+    } else {
+        slos_rt::c6_path::bus_controls(rows)
+    }
+    .ok_or("RX bus controls")?;
+    let readback = if mapped { [393, 256] } else { [0, 0] };
     let totals = format!(
         "BUS estimator_timeouts=32 written={} varying_windows=8 varying_words={} i_changes={} q_changes={} i_span={} q_span={} rf=0",
         r.written, r.varying_words, r.changes[0], r.changes[1], r.max_span[0], r.max_span[1]
@@ -303,7 +402,7 @@ fn bus(log: &str) -> Result<Value> {
     Ok(
         json!({"written":r.written,"varying_windows":8,"varying_words":r.varying_words,
         "changes":r.changes,"max_span_codes_capped_255":r.max_span,
-        "estimator_timeouts":32,"selector_readback":[0,0],"rf_verified":false,
+        "estimator_timeouts":32,"selector_readback":readback,"rom_slots":[0,0],"alternate_mapping_checked":mapped,"rf_verified":false,
         "fragment_us":expiry,"max_host_gap_us":gap,"after_bus":adc}),
     )
 }
@@ -311,7 +410,7 @@ fn bus(log: &str) -> Result<Value> {
 #[test]
 fn reject_changed_bus_controls() {
     for log in [BUS, REPEAT] {
-        bus(log).unwrap();
+        bus(log, false).unwrap();
         for (from, to) in [
             ("70 16 ", "70 112 "),
             ("79 402653296", "79 402653808"),
@@ -322,7 +421,7 @@ fn reject_changed_bus_controls() {
         ] {
             let bad = log.replacen(from, to, 1);
             assert_ne!(bad, log);
-            assert!(bus(&bad).is_err());
+            assert!(bus(&bad, false).is_err());
         }
         for (row, col, val) in [
             (10, 7, "0"),
@@ -340,15 +439,18 @@ fn reject_changed_bus_controls() {
             fields[col] = val;
             let bad = fields.join(" ");
             lines[row] = &bad;
-            assert!(bus(&lines.join("\n")).is_err());
+            assert!(bus(&lines.join("\n"), false).is_err());
         }
-        assert!(bus(&format!("{log}extra")).is_err());
+        assert!(bus(&format!("{log}extra"), false).is_err());
     }
 }
 
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
-    report["bus_v25"] = json!({"source":"embedded verification/v25/c6-bus.txt and c6-repeat.txt","trials":[bus(BUS)?,bus(REPEAT)?],"rf_verified":false});
+    report["rx_v26"] = json!({"source":"embedded verification/v26 c6-bus, c6-cycle and c6-repeat",
+        "bus":bus(MAPPED,true)?,"selector_profile_80":[393,256],"trials":[cycle(CYCLE)?,cycle(AGAIN)?],
+        "rf_verified":false});
+    report["bus_v25"] = json!({"source":"embedded verification/v25/c6-bus.txt and c6-repeat.txt","trials":[bus(BUS,false)?,bus(REPEAT,false)?],"rf_verified":false});
     report["gate_v24"] = gate(GATE)?;
     report["usb_v23"] = usb(USB)?;
     report["sense_v23"] = sense(SENSE)?;

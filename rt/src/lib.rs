@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod c6_path;
+pub mod c6_signal;
 pub mod dc;
 pub mod decimate;
 pub mod device;

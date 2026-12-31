@@ -54,6 +54,21 @@ fn real_stdio_all_tools() {
     ]);
     let r = exchange(&inputs);
     assert_eq!(r.len(), 9);
+    let s3 = result(&r[6]);
+    assert_eq!(
+        s3["s3_v26"]["trials"][1]["episodes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        6
+    );
+    assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
+    let rx = result(&r[8]);
+    let v = &rx["rx_v26"];
+    assert_eq!(v["bus"]["selector_readback"], json!([393, 256]));
+    assert_eq!(v["trials"][1]["wraps"], 672);
+    assert_eq!(v["trials"][0]["comparisons"].as_array().unwrap().len(), 6);
+    assert_eq!(v["rf_verified"], false);
     assert_eq!(result(&r[8])["gate_v24"]["constant_nonzero"], 5120);
     assert_eq!(result(&r[8])["gate_v24"]["changes"], 0);
     assert_eq!(

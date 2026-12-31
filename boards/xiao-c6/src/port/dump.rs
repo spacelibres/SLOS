@@ -71,7 +71,19 @@ pub fn clocks() -> [[u32; 17]; 36] {
 }
 #[cfg(feature = "bus-lab")]
 mod bus;
-#[cfg(feature = "bus-lab")]
+#[cfg(feature = "cycle-lab")]
+mod cycle;
+#[cfg(feature = "cycle-lab")]
+pub fn cycles(rows: &mut [[u32; 17]], mut feed: impl FnMut()) {
+    assert_eq!(rows.len(), 21);
+    for (index, dst) in rows.iter_mut().enumerate() {
+        let mode = [70, 77, 78, 79, 80, 83, 85][index % 7];
+        let row = capture(WORDS, [3, 1, 0][index / 7], true, 15, mode);
+        *dst = row;
+        feed();
+    }
+}
+#[cfg(all(feature = "bus-lab", not(feature = "cycle-lab")))]
 pub fn buses() -> [[u32; 17]; 32] {
     core::array::from_fn(|i| {
         capture(
@@ -254,14 +266,20 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     }
     write(LANES, order);
     write(SOURCE, route);
-    let config = count as u32 | (divider << 15);
+    let circular = cfg!(feature = "cycle-lab");
+    let config = count as u32 | (divider << 15) | (u32::from(circular) << 17);
+    #[cfg(feature = "cycle-lab")]
+    let mut advance = [0; 4];
     write(CTRL, config | DONE);
     let ready = read(CTRL);
     row[0] = 1;
     row[1] = ready;
     row[2] = read(LANES);
     row[3] = read(SOURCE);
-    if ready & 0x7ffff == config && row[2] == order && row[3] == route {
+    if ready & 0x7ffff == config
+        && row[2] == order
+        && (row[3] ^ route) & (if circular { !0x3fff } else { u32::MAX }) == 0
+    {
         fence(SeqCst);
         // SAFETY: only bank 2, no RAM access until the owner is returned.
         bank.modify(|_, w| unsafe { w.sram_usage().bits(4) });
@@ -269,14 +287,29 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         assert_eq!(bank.read().bits(), owner | 0x400);
         let t = now();
         write(CTRL, config | ENABLE);
-        write(CTRL, config | ENABLE | TRIGGER);
-        write(CTRL, config | ENABLE);
-        let done = loop {
-            if read(CTRL) & DONE != 0 {
-                break true;
+        let done = if circular {
+            #[cfg(feature = "cycle-lab")]
+            {
+                advance = cycle::track(t);
             }
-            if now() - t >= 2000 {
-                break false;
+            #[cfg(feature = "cycle-lab")]
+            {
+                advance[0] == 8
+            }
+            #[cfg(not(feature = "cycle-lab"))]
+            {
+                unreachable!()
+            }
+        } else {
+            write(CTRL, config | ENABLE | TRIGGER);
+            write(CTRL, config | ENABLE);
+            loop {
+                if read(CTRL) & DONE != 0 {
+                    break true;
+                }
+                if now() - t >= 2000 {
+                    break false;
+                }
             }
         };
         row[4] = (now() - t) as u32;
@@ -292,7 +325,8 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     write(CTRL, prev & !DONE);
     write(SOURCE, src);
     write(LANES, lanes);
-    assert_eq!(read(SOURCE), src);
+    let mask = if circular { !0x3fff } else { u32::MAX };
+    assert_eq!(read(SOURCE) & mask, src & mask);
     assert_eq!(read(LANES), lanes);
     assert_eq!(read(CTRL) & !DONE, prev & !DONE);
     #[cfg(feature = "gate-lab")]
@@ -328,6 +362,12 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     #[cfg(feature = "bus-lab")]
     let mut spans = [(511_i32, -512_i32); 2];
     let mut summary = Window::default();
+    #[cfg(feature = "cycle-lab")]
+    let stats = {
+        // SAFETY: engine stopped, HP owns the entire bank again, no concurrent access.
+        let words = unsafe { &*ptr.add(2 * WORDS).cast::<[u32; WORDS]>() };
+        slos_rt::c6_signal::moments(words)
+    };
     for i in 0..4 * WORDS {
         // SAFETY: HP owns all four banks again. Discard every raw word.
         let word = unsafe { ptr.add(i).read_volatile() };
@@ -369,6 +409,23 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         2 => assert_eq!(row[5], 0, "partial write on timeout"),
         3 => assert_eq!(row[5], count as u32, "short window"),
         _ => panic!("invalid route configuration"),
+    }
+    #[cfg(feature = "cycle-lab")]
+    {
+        assert_eq!(row[8], 0);
+        assert_eq!(row[11], 0);
+        let flags = 16
+            | (u32::from(!matches!(mode, 70 | 85)) * 96)
+            | (u32::from(matches!(mode, 77..=83)) << 28)
+            | (u32::from(matches!(mode, 78..=83)) << 27);
+        assert_eq!(row[13], flags);
+        assert!(advance[3] < 1024, "unobserved cursor interval");
+        assert_eq!(row[16] & 65535, 0x7f7f);
+        assert!((2000..=2010).contains(&row[14]));
+        row = [
+            mode, divider, row[15], advance[0], advance[1], advance[2], advance[3], row[9], row[6],
+            row[7], stats[0], stats[1], stats[2], stats[3], stats[4], stats[5], stats[6],
+        ];
     }
     row
 }

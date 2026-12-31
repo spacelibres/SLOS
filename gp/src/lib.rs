@@ -120,6 +120,8 @@ pub const RX_KEYS: [&str; 47] = [
 #[derive(Debug, Eq, PartialEq, Clone, Copy)]
 pub enum Reply {
     Hello,
+    /// Fixed 4-digit base-26 ticket and current GP progress.
+    Ticket(u32, u32),
     Data(Sample),
     Empty,
     Denied,
@@ -264,6 +266,15 @@ impl<'a> Service<'a> {
                 None => Reply::Denied,
             },
             b"HELLO" => Reply::Hello,
+            [b'T', b'A', b'G', code @ ..] if code.len() == 4 => {
+                if self.offline {
+                    Reply::Offline
+                } else {
+                    // Only A-Z can reach this point. 26^4 fits u32.
+                    let tag = code.iter().fold(0u32, |n, b| n * 26 + u32::from(*b - b'A'));
+                    Reply::Ticket(tag, self.seen)
+                }
+            }
             b"FAULT" => Reply::Fault,
             b"READ" | b"HEALTH" | b"FRAME" | b"KERNEL" | b"BENCH" | b"OBJECTS" | b"CAPTURE"
             | b"PROFILE" | b"TIMING" | b"STATUS"

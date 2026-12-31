@@ -32,13 +32,13 @@ pub fn list() -> Vec<Value> {
         ),
         (
             "slos_c6_verify",
-            "Verify C6 HP and LP telemetry, digital windows, clock, path, RX clock/reset, estimator, USB backpressure and watchdog evidence. No live device access.",
+            "Verify C6 HP and LP telemetry, digital windows, clock, path, RX selectors, circular cursor, ABBA, estimator, USB backpressure and watchdog evidence. No live device access.",
             json!({}),
             json!([]),
         ),
         (
             "slos_verify",
-            "Recalculate counters from the embedded 0.0.19 hardware logs. No live device access.",
+            "Recalculate counters from the embedded 0.0.19 and 0.0.26 S3 hardware logs. No live device access.",
             json!({}),
             json!([]),
         ),

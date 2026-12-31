@@ -28,10 +28,11 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.25 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.26 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
+| TAGAAAA … TAGZZZZ | TAG followed by the decimal ticket and progress counter. Four uppercase letters are required |
 | HEALTH | PROGRESS followed by the low 32 bits of the acquisition counter |
 | READ | DATA followed by seven unsigned decimal fields |
 | STATUS | STATUS, IRQ count, samples consumed by the background task, retries, peak ISR body µs, watchdog feeds after startup, maximum absolute inter-IRQ interval error µs |
@@ -189,7 +190,7 @@ The probe checks 864 selected frames and reports input pairs, generated filtered
 
 ### Extended rate-lab in 0.0.19
 
-The same three probe options now cover 16,384 segments and 4,416 filtered frames. Allow at least 12 seconds for a trial. Start the probe immediately after the RAM load as before. Each pressure trial pauses credit replenishment after 256, 1,536 and 3,072 received frames for 65, 41 and 89 ms respectively. GAP records identify individual loss intervals. IQF1 retains the first loss across the run and the last loss and recovery across all pauses. The closed test observes 11.2 seconds after HELLO. Both the host version and image mode must match.
+The same three probe options now cover 16,384 segments and 4,416 filtered frames. Allow at least 12 seconds for a trial. Start the probe immediately after the RAM load as before. As of 0.0.26, rate pressure trials pause credit replenishment after 256, 1,536, 3,072, 3,328, 3,584 and 3,840 received frames for 65, 41, 89, 57, 49 and 65 ms respectively. GAP records identify individual loss intervals. IQF1 retains the first loss across the run and the last loss and recovery across all pauses. The closed test observes 11.2 seconds after HELLO. Both the host version and image mode must match.
 
 For the separate RF-free synthetic benchmark see [vector reproduction](../../vectors/README.md). The [0.0.19 report](../../verification/v19/README.md) distinguishes processing deadlines from USB arrival timing.
 
@@ -214,4 +215,8 @@ The [synthetic benchmark](../../vectors/README.md) now covers 92 cases including
 
 ### 0.0.25
 
-With the ordinary RAM image and verified port, run `slos-probe PORT --flow` or `slos-probe PORT --flow-soak`. Each group ends in HEALTH after 16 HELLO requests. The probe checks every reply boundary, nondecreasing progress and post-run liveness. The long trial requests 64 pauses of 320 ms. A missing or unexpected barrier invalidates the run. The firmware and the radio transport have no new host commands. [Measurements](../../verification/v25/README.md)
+In 0.0.25, with the ordinary RAM image and verified port, run `slos-probe PORT --flow` or `slos-probe PORT --flow-soak`. Each group ends in HEALTH after 16 HELLO requests. The probe checks every reply boundary, nondecreasing progress and post-run liveness. The long trial requests 64 pauses of 320 ms. A missing or unexpected barrier invalidates the run. The firmware and the radio transport have no new host commands. [Measurements](../../verification/v25/README.md)
+
+### 0.0.26
+
+With a verified ordinary RAM session, `slos-probe PORT --flow` sends 544 tagged progress queries and `--flow-soak` sends 34,816. Each response must echo its expected zero-based serial in canonical decimal and the progress counter must not regress. The fixed ticket range covers each run without wrap. The probe still checks STATUS and HELLO for post-run service. The legacy `--usb-pressure` test keeps identical HELLO replies for comparison. [Trial details](../../verification/v26/README.md)

@@ -333,21 +333,38 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
-fn bus(p: &mut (impl Read + Write)) -> Result<()> {
+fn cycle(p: &mut (impl Read + Write)) -> Result<()> {
+    let rows = frozen(p, 84)?;
+    let report = slos_rt::c6_signal::verify(rows.iter().map(String::as_str))
+        .ok_or("invalid circular evidence")?;
+    let [a, b, c] = report.positions;
+    let [x, y, z] = report.elapsed;
+    println!(
+        "CYCLE windows=84 varying=24 wraps=672 positions={a},{b},{c} elapsed_us={x},{y},{z} rf=0"
+    );
+    Ok(())
+}
+
+fn frozen(p: &mut (impl Read + Write), count: usize) -> Result<Vec<String>> {
     let mut frozen = Vec::new();
     for pass in 0..2 {
         p.write_all(b"SLOSR")?;
-        for i in 0..32 {
+        for i in 0..count {
             let row = line(p)?;
             if pass == 0 {
                 println!("{row}");
                 frozen.push(row);
             } else if frozen[i] != row {
-                return Err("unstable bus evidence".into());
+                return Err("unstable receive evidence".into());
             }
         }
     }
-    let report = slos_rt::c6_path::bus_controls(frozen.iter().map(String::as_str))
+    Ok(frozen)
+}
+
+fn bus(p: &mut (impl Read + Write)) -> Result<()> {
+    let frozen = frozen(p, 32)?;
+    let report = slos_rt::c6_path::mapped_controls(frozen.iter().map(String::as_str))
         .ok_or("changed RX bus evidence")?;
     println!(
         "BUS estimator_timeouts=32 written={} varying_windows=8 varying_words={} i_changes={} q_changes={} i_span={} q_span={} rf=0",
@@ -434,6 +451,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--usb") => "usb",
+        Some("--cycle") => "cycle",
         Some("--bus") => "bus",
         Some("--gate") => "gate",
         Some("--sense") => "sense",
@@ -456,6 +474,9 @@ fn main() -> Result<()> {
     println!("{hello}");
     if mode == "usb" {
         pause_trial(p)?;
+    }
+    if mode == "cycle" {
+        cycle(p)?;
     }
     if mode == "bus" {
         bus(p)?;
@@ -485,7 +506,11 @@ fn main() -> Result<()> {
         if request(p, b"SLOS?")? != hello {
             return Err("expired prefix retained".into());
         }
-        if (mode != "bus" && mode != "sense" && mode != "gate" && request(p, b"SLOSR")? != "DENY")
+        if (mode != "cycle"
+            && mode != "bus"
+            && mode != "sense"
+            && mode != "gate"
+            && request(p, b"SLOSR")? != "DENY")
             || (mode != "usb" && request(p, b"SLOSQ")? != "DENY")
             || (mode != "clock" && request(p, b"SLOSC")? != "DENY")
             || (mode != "path" && request(p, b"SLOSP")? != "DENY")

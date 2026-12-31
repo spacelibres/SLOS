@@ -4,7 +4,14 @@ use slos_ipc::delivery::{
     BYTES, CAPACITY, FRAMES, Frame, PAIRS, Packet, RATE_FRAMES, RATE_SEGMENTS, STRIDE, WIDTH,
 };
 
-const PAUSES: [(u32, u64); 3] = [(256, 65), (1536, 41), (3072, 89)];
+const PAUSES: [(u32, u64); 6] = [
+    (256, 65),
+    (1536, 41),
+    (3072, 89),
+    (3328, 57),
+    (3584, 49),
+    (3840, 65),
+];
 #[derive(Default)]
 struct Consumer {
     rate: bool,
@@ -174,7 +181,7 @@ pub(super) fn receive(
     let mut started = None;
     let mut span = Duration::ZERO;
     let mut first_cut = 0;
-    let mut pauses = PAUSES[..if filtered { 3 } else { 1 }]
+    let mut pauses = PAUSES[..if filtered { PAUSES.len() } else { 1 }]
         .iter()
         .copied()
         .peekable();
@@ -503,14 +510,20 @@ mod tests {
     }
 
     #[test]
-    fn three_independent_stalls_need_three_correct_recoveries() {
+    fn six_independent_stalls_need_six_correct_recoveries() {
         let mut c = Consumer {
             rate: true,
             ..Consumer::default()
         };
         let mut lost = 0;
         for k in 1..=RATE_FRAMES {
-            if (265..289).contains(&k) || (1569..1581).contains(&k) || (3117..3153).contains(&k) {
+            if (265..289).contains(&k)
+                || (1569..1581).contains(&k)
+                || (3117..3153).contains(&k)
+                || (3409..3429).contains(&k)
+                || (3685..3701).contains(&k)
+                || (3957..3981).contains(&k)
+            {
                 lost += 1;
                 continue;
             }
@@ -530,13 +543,13 @@ mod tests {
             167772160,
             10485760,
             RATE_FRAMES,
-            72,
+            132,
             0,
             8,
             265,
-            3152,
-            3153,
-            RATE_FRAMES - 72,
+            3980,
+            3981,
+            RATE_FRAMES - 132,
             300,
             8,
             8,
