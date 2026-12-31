@@ -25,8 +25,9 @@ theorem checked_deadline (d n p : ℕ) (hp : 0 < p) (fits : n+p < 2^64) :
   omega
 
 inductive Command where
-  | hello | health | read | invalid
+  | hello | health | read | frame | status | invalid
 
+-- READ consumes only the diagnostic slot. FRAME consumes a separate FIFO.
 def consumes (live : Bool) (cmd : Command) : Bool :=
   match cmd with
   | .read => live
@@ -68,5 +69,58 @@ theorem replay_denied (prev seq stamp now ttl : ℕ) (h : seq ≤ prev) :
 #print axioms publish_empty
 #print axioms freshness
 #print axioms replay_denied
+
+-- Feed authority expires at 100 ms, even when fresh counts arrive late.
+def feed (active alive : Bool) (observed last now oldA oldB a b : ℕ) :=
+  active = true ∧ alive = true ∧ observed ≤ now ∧ last + 20000 ≤ now ∧
+  now < last + 100000 ∧ oldA ≠ a ∧ oldB ≠ b
+
+theorem stale_denies_feed (active alive : Bool) (obs last now oldA oldB a b : ℕ)
+    (h : last + 100000 ≤ now) : ¬ feed active alive obs last now oldA oldB a b := by
+  intro f
+  exact Nat.not_lt.mpr h f.2.2.2.2.1
+
+theorem both_jobs_required (active alive : Bool) (obs last now oldA oldB a b : ℕ)
+    (h : feed active alive obs last now oldA oldB a b) : oldA ≠ a ∧ oldB ≠ b :=
+  h.2.2.2.2.2
+
+theorem trip_latched (alive : Bool) (obs last now oldA oldB a b : ℕ) :
+    ¬ feed false alive obs last now oldA oldB a b := by
+  simp [feed]
+
+theorem bounded_retry (remaining : ℕ) (ok : 0 < remaining) :
+    remaining - 1 < remaining := by omega
+
+-- Late interrupt case. In the early case due + p is strictly after now.
+def irqAdvance (due now p : ℕ) :=
+  advance due now p + if (now-due)%p > p/2 then p else 0
+
+theorem irq_future (d n p : ℕ) (hp : 0 < p) :
+    n < irqAdvance d n p ∧ irqAdvance d n p ≤ n + 2*p := by
+  have := strictly_next d n p hp
+  unfold irqAdvance
+  split <;> omega
+
+theorem irq_phase (d n p : ℕ) (hp : 0 < p) (ready : d ≤ n) :
+    ∃ k, irqAdvance d n p = d + p * (k + 1) := by
+  unfold irqAdvance
+  rw [phase d n p hp ready]
+  split
+  · exact ⟨(n-d)/p+1, by rw [Nat.mul_add p ((n-d)/p+1) 1, Nat.mul_one, Nat.add_assoc]⟩
+  · exact ⟨(n-d)/p, by omega⟩
+
+theorem fifo_cursor (index : ℕ) : (index+1)%8 < 8 :=
+  Nat.mod_lt _ (by decide)
+
+theorem frame_length : (9 + 32 + 1) * 4 = 168 := by decide
+
+#print axioms stale_denies_feed
+#print axioms both_jobs_required
+#print axioms trip_latched
+#print axioms bounded_retry
+#print axioms irq_future
+#print axioms irq_phase
+#print axioms fifo_cursor
+#print axioms frame_length
 
 end SLOS

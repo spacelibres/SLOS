@@ -1,0 +1,3 @@
+SLOS 2 0.0.2 gp=0 period=1000 rf=0 mode=stall
+OFFLINE after 4202 ms
+PASS ROM reports TG0WDT_SYS_RST 898 ms after OFFLINE

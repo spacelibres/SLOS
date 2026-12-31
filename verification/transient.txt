@@ -1,0 +1,6 @@
+SLOS 2 0.0.2 gp=0 period=1000 rf=0 mode=transient
+RT core 1: Reading { number: 1003, us: 1325327, max_late: 0, missed: 1, drops: 1001 }
+acquisitions during host stall: 151
+16 ADC frames OK first=1984 span_us=480000 dropped_blocks=53 gaps=1 IRQ=2497 packed=2496 retries=1 peak_us=40 feeds=124
+max interval error_us=0 missed=1
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 1990, us: 2312327, max_late: 0, missed: 1, drops: 1786 }

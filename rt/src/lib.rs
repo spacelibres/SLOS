@@ -1,7 +1,8 @@
-//! Periodic real-time executive. One statically bound job, no USB or allocator.
+//! Periodic executive. Independent diagnostic and background consumers.
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod packet;
 use core::num::NonZeroU32;
 use slos_ipc::{Publisher, Sample};
 
@@ -16,11 +17,16 @@ pub enum Event {
     Idle,
     Published,
     Full,
+    Retry,
     Halted(Fault),
 }
 
 pub struct Executive<'a> {
     tx: Publisher<'a>,
+    tap: Option<Publisher<'a>>,
+    retries: u8,
+    remaining: u8,
+    started: bool,
     core: u8,
     period: NonZeroU32,
     next: u64,
@@ -40,6 +46,10 @@ impl<'a> Executive<'a> {
     pub fn new(tx: Publisher<'a>, core: u8, first: u64, period_us: NonZeroU32) -> Self {
         Self {
             tx,
+            tap: None,
+            retries: 0,
+            remaining: 0,
+            started: false,
             core,
             period: period_us,
             next: first,
@@ -52,6 +62,23 @@ impl<'a> Executive<'a> {
         }
     }
 
+    /// The first hardware edge establishes phase. Only this path allows a
+    /// bounded recovery on the next tick. A failed tick produces no sample.
+    pub fn with_background(mut self, tap: Publisher<'a>, retries: u8) -> Self {
+        self.tap = Some(tap);
+        self.retries = retries;
+        self.remaining = retries;
+        self
+    }
+
+    pub fn on_interrupt(&mut self, now: u64, acquire: impl FnOnce() -> Option<u16>) -> Event {
+        if !self.started {
+            self.next = now;
+            self.started = true;
+        }
+        self.dispatch(now, true, acquire)
+    }
+
     fn halt(&mut self, why: Fault) -> Event {
         self.fault = Some(why);
         Event::Halted(why)
@@ -60,6 +87,10 @@ impl<'a> Executive<'a> {
     /// Run at most once. The BSP must bound the duration of its acquisition callback.
     /// Missed periods are counted and skipped without changing the original phase.
     pub fn poll(&mut self, now: u64, acquire: impl FnOnce() -> Option<u16>) -> Event {
+        self.dispatch(now, false, acquire)
+    }
+
+    fn dispatch(&mut self, now: u64, edge: bool, acquire: impl FnOnce() -> Option<u16>) -> Event {
         if let Some(f) = self.fault {
             return Event::Halted(f);
         }
@@ -67,23 +98,39 @@ impl<'a> Executive<'a> {
             return self.halt(Fault::Clock);
         }
         self.last = now;
-        let Some(late) = now.checked_sub(self.next) else {
-            return Event::Idle;
-        };
         let p = u64::from(self.period.get());
-        let Some(next) = now.checked_add(p - late % p) else {
+        // An early interrupt can follow a late first edge. Accept at most
+        // half a period of lead. Skip missed slots without catch-up bursts.
+        if now < self.next && (!edge || self.next - now > p / 2) {
+            return Event::Idle;
+        }
+        let late = now.saturating_sub(self.next);
+        // Interrupt delivery jitter may put a missing edge just short of a
+        // whole period. Match hardware edges to the nearest slot. Polling
+        // keeps its original floor rule and never runs ahead of a deadline.
+        let round_up = u64::from(edge && late % p > p / 2);
+        let skipped = late / p + round_up;
+        let advance = (p - late % p) + p * round_up;
+        let Some(next) = now.max(self.next).checked_add(advance) else {
             return self.halt(Fault::Exhausted);
         };
         let Some(number) = self.number.checked_add(1) else {
             return self.halt(Fault::Exhausted);
         };
-        let Some(adc) = acquire() else {
-            return self.halt(Fault::Acquisition);
-        };
-        self.number = number;
         self.next = next;
         self.max_late = self.max_late.max(saturate(late));
-        self.missed = self.missed.saturating_add(saturate(late / p));
+        self.missed = self.missed.saturating_add(saturate(skipped));
+        let Some(adc) = acquire() else {
+            self.missed = self.missed.saturating_add(1);
+            if edge && self.remaining > 0 {
+                self.remaining -= 1;
+                return Event::Retry;
+            }
+            return self.halt(Fault::Acquisition);
+        };
+        self.remaining = self.retries;
+        self.number = number;
+
         let s = Sample {
             core: self.core,
             number,
@@ -93,6 +140,9 @@ impl<'a> Executive<'a> {
             missed: self.missed,
             dropped: self.dropped,
         };
+        if let Some(tap) = self.tap.as_mut() {
+            let _ = tap.try_publish(s);
+        }
         if self.tx.try_publish(s) {
             Event::Published
         } else {

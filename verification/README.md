@@ -1,20 +1,40 @@
-# SLOS 0.0.1 · 实板验证记录
+# SLOS 0.0.2 · 实机与模型验证
 
-2026-12-31 · Seeed XIAO ESP32-S3 rev 0.2 · native USB · Windows x86-64
+2026-12-31 · Seeed XIAO ESP32-S3 rev 0.2 · 原生 USB · Windows x86-64
 
-[20 轮原始探测输出](xiao-s3.txt) · [主机测试源码](../probe/src/main.rs) · [复现步骤](../boards/xiao-s3/README.md)
+[实板操作步骤](../boards/xiao-s3/README.md) · [验证程序](../probe/src/main.rs) · [历史 0.0.1 基线](baseline-0.0.1.md)
 
-| 检查 | 本次观测 |
+## 验收条件与结果
+
+USB 以 921600 8N1 配置，目标采样周期 1,000 µs，D0 悬空。正常版先连续读取 2,048 帧，随后在同一次 RAM 启动中运行 20 轮短测。两个故障模式使用独立编译的镜像。所有输出均来自主机读取板上固件的回答，日志保存统计摘要。
+
+| 试验 | 判定依据 | 实测 |
+| --- | --- | --- |
+| [长测](soak.txt) | 每帧 CRC、格式、12 位值域正确，相邻帧序号差 32，窗口内丢帧与缺口计数不增加 | 2,048 帧，65,536 个 ADC 样本，首末帧首样本相差 65,504,000 µs |
+| [重复短测](normal.txt) | 每轮拒绝 7 个非法输入并恢复，暂停读取 150 ms 后拒绝过期数据，读取 200 条递增诊断和 16 个连续帧 | 20/20 通过，140 次拒绝，4,000 条递增诊断，320 帧，暂停期间进度增量 150–153 |
+| [瞬时失败](transient.txt) | 第 256 个中断内模拟转换失败。不得伪造样本，后续中断继续工作 | 1 次失败，1 次重试，1 处组帧缺口，后续 16 帧连续 |
+| [持续停机](stall.txt) | 第 5,000 个中断停用采集，监督离线，串口捕获硬件复位原因 | 探测开始后 4,202 ms 离线，约 898 ms 后 ROM 报告 TG0WDT_SYS_RST |
+
+单帧含 32 个样本。首末帧起点的目标跨度为 (2048 − 1) × 32 × 1000 µs。长测窗口开始前，主机先做诊断和停读试验，队列已拒绝 51 个完整帧。20 轮短测最后一次读数的累计丢帧数为 525。诊断槽另有独立丢弃计数，不能用来推断采样中断丢失。持续接收时必须及时取数，不能保证任意主机负载下的无损传输。
+
+## 时间与安全边界
+
+早期开发镜像用 TIMG1 驱动周期中断，约 18 秒时观察到 2 个漏周期。最终镜像改用 SYSTIMER Alarm 0，时间戳同源。20 轮末次 STATUS 记录 97,954 次中断，97,954 个组帧输入，0 次漏周期，中断内部测得的峰值为 41 µs。相邻中断间隔最大偏差在微秒分辨率下读作 0。计时点在处理程序内部，排除了入口前的延迟和尾部开销。同源测量无法验证绝对频率或亚微秒抖动。无外部时间基准、硬实时上界或长期可靠性认证。
+
+正常 ELF 的 LOAD 段分别为 RW、R E、R E，GNU_STACK 为 RW。反汇编中有两处 DBREAKA0 / DBREAKC0 配置。静态检查无法证明物理内存隔离，也没有主动破坏栈。未配置跨域 PMS 或 DMA 防护。复位后 RAM 中的 SLOS 不再持续运行，测试结束后已重新装入正常镜像。
+
+## 软件验证
+
+- 22 项宿主测试含编译拒绝测试、跨线程完整性、看门狗门限、重试上限、FIFO 回绕及溢出。CRC 实验遍历 168 字节帧的全部 1,344 个单比特翻转。双线程传递 100,000 个合成 IQ 块，共 3,200,000 对。未实测无线电或硬件 IQ 吞吐率。
+- [Lean 4.19 / mathlib4](../formal/SLOS.lean) 检查 16 项抽象性质，覆盖期限、相位、访问、重试、看门狗条件及帧边界。未证明 Rust 实现等价、弱内存序正确性或最坏执行时间。
+- 目标编译仅覆盖可移植库的 WASM、Cortex-M、Linux x64、macOS ARM64，以及完整 Xtensa 板级镜像。其余硬件平台尚未验证。
+
+## RAM ELF SHA-256
+
+Rust 1.99.1 host, Espressif Rust 1.100.0.0, esp-hal 1.3.0, espflash 4.7.0. These hashes identify the actual lab images. Build paths and metadata may change them.
+
+| Build | SHA-256 |
 | --- | --- |
-| 运行核心 | HELLO 报告 GP 0，采集记录报告 RT 1，两侧均用实际 Cpu::current() |
-| 20 轮串口检查 | 每轮 7 次拒绝，再次查询 HELLO 成功，共 140 次拒绝 |
-| 主机暂停读取 150 ms | 每轮进度差 150 至 151 次，过期记录均被拒绝 |
-| 恢复后采集 | 每轮检查 200 条递增记录，共 4,000 条，允许序号缺口 |
-| 固件统计 | 最后一条记录的峰值调度迟到 1 µs，漏调度周期数 0 |
-| 单槽丢弃 | 最后一条序号 43,239，累计丢弃 38,974 次，包括主机空闲时间 |
-
-调度迟到由固件对微秒时钟轮询计算，包含本轮测试前的开机时间。未使用外部逻辑分析仪，不能据此推断中断响应上限或硬实时保证。单槽只供低频抽查。满槽时仍执行 ADC 转换，丢弃新发布的数据并计数。D0 悬空，未验证电压精度、射频或无损传输。20 轮使用同一次 RAM 启动，记录为每轮摘要。
-
-Rust 1.99.1 host, Espressif Rust 1.100.0.0, esp-hal 1.3.0, espflash 4.7.0. The measured RAM ELF had SHA-256 `112b05f8c2bfbe69166955ece066885f1f628c22b976436b507dfc4de32891cc`. Build metadata and paths may change that digest. The binary and device IDs are excluded.
-
-The [Lean model](../formal/SLOS.lean) checks eight properties of scheduling, admission, single-slot publication and freshness over abstract values. It does not establish Rust equivalence, weak-memory correctness, timing or physical isolation. Host tests include a 50,000-record two-thread exercise, fault injection, API compile failures and a Cargo dependency check. Only the XIAO ESP32-S3 was tested on actual target hardware.
+| normal | C131FAC1385D808C21423158808B11A0BF9E73DC7777830524F795C82C54F844 |
+| transient-lab | D61D0FA782F8D1B9366B848A2970C7F9D735D63AD578E2A004886EAF12AF5B06 |
+| stall-lab | 65CF8B342B5E1E571512DB813B9A23B9BF35C6E3004E3421A50040BC2C8D9A7D |

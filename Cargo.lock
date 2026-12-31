@@ -116,25 +116,26 @@ dependencies = [
 
 [[package]]
 name = "slos-gp"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "slos-probe"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serialport",
+ "slos-ipc",
 ]
 
 [[package]]
 name = "slos-rt"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "slos-ipc",
 ]

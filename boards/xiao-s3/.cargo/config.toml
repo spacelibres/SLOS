@@ -1,3 +1,8 @@
+[env]
+ESP_HAL_CONFIG_STACK_GUARD_MONITORING = { value = "true", force = true }
+ESP_HAL_CONFIG_STACK_GUARD_MONITORING_WITH_DEBUGGER_CONNECTED = { value = "true", force = true }
+ESP_HAL_CONFIG_STACK_GUARD_OFFSET = { value = "128", force = true }
+
 [build]
 target = "xtensa-esp32s3-none-elf"
 

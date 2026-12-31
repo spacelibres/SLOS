@@ -1,24 +1,38 @@
-//! Trusted board composition root. The USB parser never receives an ADC or a transmitter.
+//! Trusted board composition root. No external command can feed or configure the watchdog.
 #![no_std]
 #![no_main]
 #![forbid(unsafe_code)]
+mod jobs;
+#[cfg(all(feature = "transient-lab", feature = "stall-lab"))]
+compile_error!("Choose exactly one fault experiment");
+const MODE: &str = if cfg!(feature = "transient-lab") {
+    "transient"
+} else if cfg!(feature = "stall-lab") {
+    "stall"
+} else {
+    "normal"
+};
 
 use core::{fmt::Write, num::NonZeroU32};
 use esp_hal::{
-    analog::adc::{Adc, AdcConfig, Attenuation},
+    Blocking,
     clock::CpuClock,
     system::{Cpu, CpuControl, Stack},
-    time::Instant,
-    usb::usb_serial_jtag::{Config, UsbSerialJtag},
+    time::{Duration, Instant},
+    timer::timg::{MwdtStage, TimerGroup},
+    usb::usb_serial_jtag::{Config, TxConfig, UsbSerialJtag},
 };
-use slos_gp::{Reply, Service};
-use slos_ipc::Channel;
-use slos_rt::{Event, Executive};
+use slos_gp::{Reply, Service, watchdog::FeedGate};
+use slos_ipc::{
+    Channel,
+    stream::{Format, Pipe, Source},
+};
 use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 static STACK: StaticCell<Stack<16384>> = StaticCell::new();
 static IPC: StaticCell<Channel> = StaticCell::new();
+static STREAM: StaticCell<Pipe> = StaticCell::new();
 const PERIOD: NonZeroU32 = NonZeroU32::new(1000).unwrap();
 
 #[panic_handler]
@@ -34,6 +48,31 @@ fn now() -> u64 {
     Instant::now().duration_since_epoch().as_micros()
 }
 
+fn send_block(usb: &mut UsbSerialJtag<'_, Blocking>, source: &mut Source<'_>) -> core::fmt::Result {
+    let b = match source.pop() {
+        Err(_) => return writeln!(usb, "ERR INVALID"),
+        Ok(None) => return writeln!(usb, "ERR EMPTY"),
+        Ok(Some(b)) => b,
+    };
+    if b.format != Format::Adc12 || b.period_ns != PERIOD.get() * 1000 {
+        return writeln!(usb, "ERR INVALID");
+    }
+    if now().wrapping_sub(b.start_us) > 300_000 {
+        return writeln!(usb, "ERR STALE");
+    }
+    let bytes = b.encode();
+    writeln!(usb, "BLOCK {}", bytes.len())?;
+    let mut tail = &bytes[..];
+    while !tail.is_empty() {
+        let n = usb.write(tail).map_err(|_| core::fmt::Error)?;
+        if n == 0 {
+            return Err(core::fmt::Error);
+        }
+        tail = &tail[n..];
+    }
+    usb.flush().map_err(|_| core::fmt::Error)
+}
+
 #[esp_hal::main]
 fn main() -> ! {
     let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
@@ -41,67 +80,76 @@ fn main() -> ! {
     if gp != Cpu::ProCpu {
         halt()
     }
-    let mut usb = UsbSerialJtag::new(p.USB_DEVICE, p.GPIO20, p.GPIO19, Config::default()).unwrap();
+    let config =
+        Config::default().with_tx(TxConfig::default().with_timeout(Duration::from_millis(5)));
+    let mut usb = UsbSerialJtag::new(p.USB_DEVICE, p.GPIO20, p.GPIO19, config).unwrap();
     let mut manager = CpuControl::new(p.CPU_CTRL);
     let (tx, rx) = IPC.init_with(Channel::default).split();
+    let (sink, mut source) = STREAM.init_with(Pipe::default).split();
+    let mut wdt = TimerGroup::new(p.TIMG0).wdt;
+    wdt.enable();
+    wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
+    wdt.feed();
     let _guard = manager
         .start_app_core(STACK.init_with(Stack::new), move || {
-            let rt = Cpu::current();
-            if rt != Cpu::AppCpu {
-                halt()
-            }
-            let mut cfg = AdcConfig::new();
-            let mut d0 = cfg.enable_pin(p.GPIO1, Attenuation::_11dB);
-            let mut adc = Adc::new(p.ADC1, cfg).unwrap();
-            let mut exec = Executive::new(tx, rt as u8, now(), PERIOD);
-            loop {
-                if let Event::Halted(_) = exec.poll(now(), || {
-                    let start = now();
-                    while now().wrapping_sub(start) < 500 {
-                        if let Ok(value) = adc.read_oneshot(&mut d0) {
-                            return (value <= 4095).then_some(value);
-                        }
-                    }
-                    None
-                }) {
-                    halt()
-                }
-            }
+            jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
         })
         .unwrap();
-    let mut gp_service = Service::new(rx, Cpu::AppCpu as u8, 50_000, now(), 100_000);
+    let mut service = Service::new(rx, Cpu::AppCpu as u8, 50_000, now(), 100_000);
+    let mut gate = FeedGate::new(now());
     let mut buf = [0u8; 64];
+    let mut feeds = 0u32;
+    let (mut pos, mut n) = (0usize, 0usize);
     loop {
-        gp_service.supervise(now());
-        let Ok(n) = usb.read_buffered(&mut buf) else {
+        let t = now();
+        service.supervise(t);
+        if gate.allow(t, service.live(), jobs::progress()) {
+            wdt.feed();
+            feeds = feeds.wrapping_add(1);
+        }
+        if pos == n {
+            pos = 0;
+            n = usb.read_buffered(&mut buf).unwrap_or(0);
+            if n == 0 {
+                continue;
+            }
+        }
+        let b = buf[pos];
+        pos += 1;
+        let Some(mut r) = service.dispatch(b, now) else {
             continue;
         };
-        for &b in &buf[..n] {
-            gp_service.supervise(now());
-            let Some(r) = gp_service.dispatch(b, now) else {
-                continue;
-            };
-            let _ = match r {
-                Reply::Hello => writeln!(
-                    usb,
-                    "SLOS {} {} gp={} period={} rf=0",
-                    slos_gp::ABI,
-                    env!("CARGO_PKG_VERSION"),
-                    gp as u8,
-                    PERIOD
-                ),
-                Reply::Data(s) => writeln!(
-                    usb,
-                    "DATA {} {} {} {} {} {} {}",
-                    s.core, s.number, s.start_us, s.adc, s.max_late_us, s.missed, s.dropped
-                ),
-                Reply::Progress(n) => writeln!(usb, "PROGRESS {n}"),
-                Reply::Offline => writeln!(usb, "ERR OFFLINE"),
-                Reply::Empty => writeln!(usb, "ERR EMPTY"),
-                Reply::Denied => writeln!(usb, "ERR DENIED"),
-                Reply::Stale => writeln!(usb, "ERR STALE"),
-                Reply::Invalid => writeln!(usb, "ERR INVALID"),
-            };
+        if gate.tripped() && !matches!(r, Reply::Hello | Reply::Denied) {
+            r = Reply::Offline;
         }
+        let _ = match r {
+            Reply::Hello => writeln!(
+                usb,
+                "SLOS {} {} gp={} period={} rf=0 mode={MODE}",
+                slos_gp::ABI,
+                env!("CARGO_PKG_VERSION"),
+                gp as u8,
+                PERIOD
+            ),
+            Reply::Frame => send_block(&mut usb, &mut source),
+            Reply::Status => {
+                let [irq, packed, retries, peak, jitter] = jobs::stats();
+                writeln!(
+                    usb,
+                    "STATUS {irq} {packed} {retries} {peak} {feeds} {jitter}"
+                )
+            }
+            Reply::Data(s) => writeln!(
+                usb,
+                "DATA {} {} {} {} {} {} {}",
+                s.core, s.number, s.start_us, s.adc, s.max_late_us, s.missed, s.dropped
+            ),
+            Reply::Progress(n) => writeln!(usb, "PROGRESS {n}"),
+            Reply::Offline => writeln!(usb, "ERR OFFLINE"),
+            Reply::Empty => writeln!(usb, "ERR EMPTY"),
+            Reply::Denied => writeln!(usb, "ERR DENIED"),
+            Reply::Stale => writeln!(usb, "ERR STALE"),
+            Reply::Invalid => writeln!(usb, "ERR INVALID"),
+        };
     }
 }

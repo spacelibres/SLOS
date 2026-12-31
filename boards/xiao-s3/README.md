@@ -20,17 +20,44 @@ cargo run --release --locked -p slos-probe -- COM5
 
 The board workspace uses esp-hal 1.3.0 and Rust linker support from esp-bootloader-esp-idf. The ROM loads the RAM image. No second-stage flash bootloader, Linux kernel, FreeRTOS or radio firmware is installed.
 
-## USB v1
+## USB v2
 
 Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The decimal fields in DATA are core, acquisition sequence, acquisition start in microseconds since boot, raw 12-bit ADC, peak dispatch lateness in microseconds, missed periods and discarded publications.
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 1 0.0.1 gp=0 period=1000 rf=0 |
+| HELLO | SLOS 2 0.0.2 gp=0 period=1000 rf=0 mode=normal |
 | HEALTH | PROGRESS followed by the low 32 bits of the acquisition counter |
 | READ | DATA followed by seven unsigned decimal fields |
+| STATUS | STATUS, IRQ count, samples consumed by the background task, retries, peak ISR body µs, watchdog feeds after startup, maximum absolute inter-IRQ interval error µs |
+| FRAME | BLOCK 168 and LF, then exactly 168 binary bytes |
 | Other | ERR DENIED |
 
 An idle console typically receives ERR STALE on the first READ. This removes the expired sample. Retry after the next period. ERR EMPTY means no pending sample. ERR INVALID rejects inconsistent metadata. ERR OFFLINE means the supervisor latched a fault. HELLO alone does not certify that the second core is running. Check HEALTH and advancing records with the probe.
 
-The 500 µs ADC polling budget relies on a live clock and returning HAL calls. The sample timestamp is taken before conversion. No input voltage calibration or RF demodulation is performed.
+The 400 µs ADC polling budget relies on a live clock and returning HAL calls. The sample timestamp is taken before conversion. No input voltage calibration or RF demodulation is performed.
+
+### Block format
+
+All integers are little-endian. Reject unknown formats, truncated transfers, invalid ADC values or CRC mismatches. Reopen the serial link and re-establish HELLO after framing loss. The probe stops on errors. Each valid FRAME request removes at most one block. A block older than 300 ms is consumed and rejected. READ has its own 50 ms limit.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | ASCII SLB2 |
+| 4 | 4 | 1 for ADC12, 2 for signed I/Q pairs in the portable library only |
+| 8 | 8 | First successful sample number, from 1 |
+| 16 | 8 | First ISR timestamp in µs |
+| 24 | 4 | Nominal period in ns, 1000000 on this board |
+| 28 | 4 | Cumulative rejected complete frames at publication |
+| 32 | 4 | Cumulative discontinuity events at assembly |
+| 36 | 128 | 32 little-endian words. ADC occupies bits 0–11. I/Q packs I low, Q high, both signed i16 |
+| 164 | 4 | CRC-32/ISO-HDLC of bytes 0–163 |
+
+### Experiments
+
+Only load lab images on a dedicated, bare development board. These are compile-time experiments. The USB console cannot inject a fault. The watchdog resets the MCU and can start the pre-existing flash application. Ensure that application is safe to boot. Only a normal, feature-free build should be left running.
+
+- Normal firmware uses the build commands above. Append `--soak` after the probe's port to check 2048 frames in one run.
+- Build with `--features transient-lab` to skip acquisition on IRQ 256. Load into RAM, then run the already compiled host probe with `COM5 --transient`. Expect one retry and one gap.
+- Build with `--features stall-lab` to disable the interrupt on IRQ 5000. Immediately after RAM load, run the compiled probe with `COM5 --stall`. It checks OFFLINE and listens for the ROM reset reason. No more commands are sent after OFFLINE.
+- Rebuild without features and reload the normal RAM firmware after the experiments. Do not copy binaries between modes.

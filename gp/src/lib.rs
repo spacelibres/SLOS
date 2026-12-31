@@ -3,7 +3,8 @@
 #![forbid(unsafe_code)]
 use slos_ipc::{Sample, Subscriber};
 
-pub const ABI: u8 = 1;
+pub mod watchdog;
+pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;
 
 #[derive(Debug, Eq, PartialEq, Clone, Copy)]
@@ -16,6 +17,8 @@ pub enum Reply {
     Invalid,
     Progress(u32),
     Offline,
+    Frame,
+    Status,
 }
 
 pub struct Service<'a> {
@@ -62,7 +65,7 @@ impl<'a> Service<'a> {
         if self.offline {
             return;
         }
-        if now < self.last_poll {
+        if now < self.last_poll || now - self.last_progress >= u64::from(self.timeout_us) {
             self.offline = true;
             return;
         }
@@ -72,9 +75,9 @@ impl<'a> Service<'a> {
             self.seen = progress;
             self.last_progress = now;
         }
-        if now - self.last_progress >= u64::from(self.timeout_us) {
-            self.offline = true
-        }
+    }
+    pub fn live(&self) -> bool {
+        !self.offline
     }
     /// One bounded work unit. Reject the entire line until LF after any error.
     pub fn dispatch(&mut self, b: u8, clock: impl FnOnce() -> u64) -> Option<Reply> {
@@ -93,7 +96,9 @@ impl<'a> Service<'a> {
         }
         Some(match &self.buf[..len] {
             b"HELLO" => Reply::Hello,
-            b"READ" | b"HEALTH" if self.offline => Reply::Offline,
+            b"READ" | b"HEALTH" | b"FRAME" | b"STATUS" if self.offline => Reply::Offline,
+            b"FRAME" => Reply::Frame,
+            b"STATUS" => Reply::Status,
             b"HEALTH" => Reply::Progress(self.seen),
             b"READ" => self.read(clock),
             _ => Reply::Denied,

@@ -63,6 +63,76 @@ fn fresh(io: &mut (impl Read + Write)) -> Result<Reading> {
     Err("RT sample timeout".into())
 }
 
+fn status(io: &mut (impl Read + Write)) -> Result<[u32; 6]> {
+    let response = ask(io, b"STATUS")?;
+    let fields = response.strip_prefix("STATUS ").ok_or("no status")?;
+    let values = fields
+        .split(' ')
+        .map(str::parse::<u32>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    values.try_into().map_err(|_| "status count".into())
+}
+
+fn block(io: &mut (impl Read + Write)) -> Result<slos_ipc::stream::Block> {
+    use slos_ipc::stream::*;
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(2) {
+        let header = ask(io, b"FRAME")?;
+        if header == "ERR EMPTY" || header == "ERR STALE" {
+            sleep(Duration::from_millis(2));
+            continue;
+        }
+        if header != format!("BLOCK {BYTES}") {
+            return Err(format!("bad frame response {header:?}").into());
+        }
+        let mut raw = [0; BYTES];
+        io.read_exact(&mut raw)?;
+        let b = Block::decode(&raw).ok_or("invalid frame or CRC")?;
+        if b.format != Format::Adc12 || b.period_ns != 1_000_000 {
+            return Err("source or nominal period".into());
+        }
+        return Ok(b);
+    }
+    Err("frame timeout".into())
+}
+
+// The lab firmware stops its own acquisition timer. No injection command exists.
+fn observe_reset(io: &mut (impl Read + Write)) -> Result<()> {
+    let start = Instant::now();
+    loop {
+        if start.elapsed() > Duration::from_secs(7) {
+            return Err("no offline transition".into());
+        }
+        let reply = ask(io, b"HEALTH")?;
+        if reply == "ERR OFFLINE" {
+            break;
+        }
+        if !reply.starts_with("PROGRESS ") {
+            return Err("bad progress".into());
+        }
+        sleep(Duration::from_millis(10));
+    }
+    println!("OFFLINE after {} ms", start.elapsed().as_millis());
+    let offline = Instant::now();
+    let mut data = [0; 2048];
+    let mut pos = 0;
+    while pos < data.len() && offline.elapsed() < Duration::from_secs(3) {
+        let n = io.read(&mut data[pos..])?;
+        pos += n;
+        if data[..pos]
+            .windows(b"TG0WDT_SYS_RST".len())
+            .any(|w| w == b"TG0WDT_SYS_RST")
+        {
+            println!(
+                "PASS ROM reports TG0WDT_SYS_RST {} ms after OFFLINE",
+                offline.elapsed().as_millis()
+            );
+            return Ok(());
+        }
+    }
+    Err("watchdog reset reason unconfirmed".into())
+}
+
 fn main() -> Result<()> {
     let port = std::env::args().nth(1).ok_or("usage: slos-probe PORT")?;
     let mut link = serialport::new(port, 921600)
@@ -71,8 +141,38 @@ fn main() -> Result<()> {
     link.clear(serialport::ClearBuffer::Input)?;
     let id = ask(&mut link, b"HELLO")?;
     println!("{id}");
-    if id != format!("SLOS 1 {} gp=0 period=1000 rf=0", env!("CARGO_PKG_VERSION")) {
+    let mode = std::env::args().nth(2);
+    let blocks = if mode.as_deref() == Some("--soak") {
+        2048u64
+    } else {
+        16u64
+    };
+    let experiment = match mode.as_deref() {
+        None | Some("--soak") => "normal",
+        Some("--transient") => "transient",
+        Some("--stall") => "stall",
+        _ => return Err("unknown experiment".into()),
+    };
+    if id
+        != format!(
+            "SLOS 2 {} gp=0 period=1000 rf=0 mode={experiment}",
+            env!("CARGO_PKG_VERSION")
+        )
+    {
         return Err("unexpected device or protocol".into());
+    }
+
+    if mode.as_deref() == Some("--stall") {
+        return observe_reset(&mut link);
+    }
+    let retries = match mode.as_deref() {
+        None | Some("--soak") => 0,
+        Some("--transient") => 1,
+        _ => return Err("unexpected probe mode".into()),
+    };
+    let initial = status(&mut link)?;
+    if initial[2] != retries {
+        return Err(format!("unexpected retry count {initial:?}").into());
     }
     let first = fresh(&mut link)?;
     println!("RT core 1: {first:?}");
@@ -125,6 +225,50 @@ fn main() -> Result<()> {
         }
         prev = next;
     }
+    let mut frame = block(&mut link)?;
+    let begin = frame;
+    for _ in 1..blocks {
+        let next = block(&mut link)?;
+        if frame.first.checked_add(32) != Some(next.first)
+            || next.start_us <= frame.start_us
+            || next.gaps != begin.gaps
+            || next.dropped_blocks != begin.dropped_blocks
+        {
+            return Err(format!("stream gap at {} to {}", frame.first, next.first).into());
+        }
+        frame = next;
+    }
+    let end = status(&mut link)?;
+    for i in [0, 1, 4] {
+        if end[i].wrapping_sub(initial[i]) == 0 {
+            return Err("stalled job or watchdog".into());
+        }
+    }
+    if end[2] != retries || end[3] == 0 || end[3] >= 1000 {
+        return Err("retry or ISR timing fault".into());
+    }
+    let span = frame.start_us - begin.start_us;
+    if span.abs_diff((blocks - 1) * 32_000) > 500 {
+        return Err("stream phase drift".into());
+    }
+    let final_sample = fresh(&mut link)?;
+    if end[5] >= 500
+        || frame.gaps != retries
+        || final_sample.missed != retries
+        || final_sample.max_late >= 500
+        || prev.missed != u32::from(retries != 0)
+        || prev.max_late >= 500
+    {
+        return Err("missed deadline".into());
+    }
+    println!(
+        "{blocks} ADC frames OK first={} span_us={} dropped_blocks={} gaps={} IRQ={} packed={} retries={} peak_us={} feeds={}",
+        begin.first, span, frame.dropped_blocks, frame.gaps, end[0], end[1], end[2], end[3], end[4]
+    );
+    println!(
+        "max interval error_us={} missed={}",
+        end[5], final_sample.missed
+    );
     println!(
         "PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: {prev:?}"
     );
