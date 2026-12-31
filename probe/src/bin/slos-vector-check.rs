@@ -1,5 +1,5 @@
 //! Receive the synthetic RAM harness transcript. Never send a command.
-use slos_vectors::{OUTPUTS, SEGMENTS, TONES, run};
+use slos_vectors::{CASES, OUTPUTS, SEGMENTS, run};
 use std::io::{self, BufRead, Read};
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ fn verify(mut reader: impl BufRead) -> Result<(), Box<dyn std::error::Error>> {
     let mut bank = [0; 16384];
     let mut maximum = 0;
     let mut misses = 0;
-    for tick in 1..=TONES {
+    for tick in 1..=CASES {
         let record = line(&mut reader)?;
         let mut fields = record.split_whitespace();
         if fields.next() != Some("VECTOR") || fields.next() != Some(&tick.to_string()) {
@@ -49,7 +49,7 @@ fn verify(mut reader: impl BufRead) -> Result<(), Box<dyn std::error::Error>> {
         misses += late;
         println!("{record}\n{cost}");
     }
-    let total = TONES as usize * SEGMENTS;
+    let total = CASES as usize * SEGMENTS;
     if line(&mut reader)? != format!("END segments={total}") {
         return Err("missing terminal".into());
     }
@@ -57,8 +57,8 @@ fn verify(mut reader: impl BufRead) -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("late segments={misses} peak_us={maximum}").into());
     }
     println!(
-        "PASS synthetic tones={TONES} pairs={} segments={total} peak_us={maximum} late={misses} rf=0",
-        TONES as usize * OUTPUTS
+        "PASS synthetic cases={CASES} pairs={} segments={total} peak_us={maximum} late={misses} rf=0",
+        CASES as usize * OUTPUTS
     );
     Ok(())
 }

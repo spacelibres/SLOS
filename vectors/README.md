@@ -1,14 +1,16 @@
-# 0.0.19 · 合成定点向量
+# 0.0.21 · 合成定点向量
 
-固定测试使用 64 个复数单音，频率依次为输出速率的 1/16、2/16 至 64/16。相位取 16 位整周，每个输入位置推进 tick。查表采用四分之一周期 257 个数，表值为 `round(480 × sin(kπ/512))`，按最近的 1,024 相位点量化。每个频点 16 段，每段 10,240 对。丢弃预热阶段后保留 37 对，以八位小写十六进制表示打包的 Q5 结果。所有公开 VECTOR 行都是合成数据。
+前 64 例使用复数单音，频率依次为输出速率的 1/16、2/16 至 64/16。相位取 16 位整周，每个输入位置推进 tick。查表采用四分之一周期 257 个数，表值为 `round(480 × sin(kπ/512))`，按最近的 1,024 相位点量化。每个频点 16 段，每段 10,240 对。丢弃预热阶段后保留 37 对，以八位小写十六进制表示打包的 Q5 结果。所有公开 VECTOR 行都是合成数据。
+
+第 65–69 例对应 tick 126–130，第 70–73 例分别为零、固定反向满量程、仅 I 变化、仅 Q 变化。后三类非零对照与零输入都只核对整数结果与时限。每个平台产生 73 × 37 对输出。
 
 [测试](tests/direct.rs)使用直接 i64 卷积核对每个结果，并检查与理想幅频响应之间的绝对偏差低于 0.001。取 x = π × f / Fout，幅度响应是下式的绝对值。
 
 ```text
-sin(x/8) / (512 sin(x/4096)) × (sin(x) / (8 sin(x/8)))^4
+sin(x/8) / (512 sin(x/4096)) × (sin(x) / (8 sin(x/8)))^4 × cos(x/16)
 ```
 
-低频样点定义为 tick 1、2，幅度比至少 0.90。折叠区样点选取 16、32、48、64 各自 ±2 tick 内的已测点，幅度比低于 0.001。该局部指标不覆盖更高折叠带。表格量化、输出量化和有限样本都会影响结果。
+低频样点定义为 tick 1、2，幅度比至少 0.90。折叠区样点选取 16、32、48、64、128 各自 ±2 tick 内的已测点，幅度比低于 0.001。该局部指标不覆盖更高折叠带。表格量化、输出量化和有限样本都会影响结果。
 
 ## Reproduce on Windows
 
@@ -42,4 +44,4 @@ try {
 } finally { Pop-Location }
 ```
 
-Restore the ordinary RAM image after testing. The [record](../verification/v19/README.md) uses LF and a final newline to compare the 64 VECTOR lines. No live IQ is written by this example.
+Restore the ordinary RAM image after testing. The [record](../verification/v21/README.md) uses LF and a final newline to compare the 73 VECTOR lines. No live IQ is written by this example.

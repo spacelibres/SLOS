@@ -6,11 +6,13 @@
 
 ## 中文
 
-SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.20 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
+SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.21 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
 
 SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次重启。切换任务时只开放当前实时任务的栈区。致命故障会锁定首个原因并停止喂狗。两个 CPU 仍共享权限配置和公共数据区，尚无不可信应用沙箱、任意异常的局部恢复、Linux 兼容层或最坏时延保证。D0 是原始 ADC 值。正常 RAM 镜像保持 rf=0。
 
 组帧与自检通过有界消息队列传递进度。调度器支持 8 把互斥锁、传递优先级继承、循环等待检测和限时获取。CPU 0 使用静态内存池和 GDMA 搬运待发送的 ADC 帧，逐字节比对成功后才允许输出。
+
+**[0.0.21 实测](verification/v21/README.md)** · C6 的 16 路对照仅来源 15 写满，内容全零。S3 新滤波器通过 73 组跨平台向量与实机时限测试。射频来源仍待独立验证。
 
 **0.0.20 新增 [XIAO ESP32-C6](boards/xiao-c6/README.md)** · HP 核定时采集 D0，LP 核逐笔核验。常规与实验模式各交付 65,536 个 ADC 样本。[实机记录](verification/v20/README.md)中的五个数字采样窗口均为零，天线信号待验证。可用本地 `slos_c6_verify` 复核汇总。
 
@@ -47,6 +49,8 @@ SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次
 ## English
 
 SLOS is an experimental Rust dual-core executive for time-sensitive applications. On the XIAO ESP32-S3, a timer interrupt captures ADC samples. A fixed-priority packetizer can preempt a restartable self-test on a separate stack. SRAM code is write-protected. The port revokes access to the inactive task bank on each switch. Both CPUs share the policy and common RAM. Fatal faults latch the first reported cause. The scheduler supports transitive priority inheritance across eight mutexes, cycle detection and timed waits. A driver registry arbitrates resource masks. Separate labs exercise timer-driven wakeups and 50 kS/s double-buffered input. USB telemetry remains at 1 kHz. See the [measurements](verification/README.md) for load, stack and latency limits. The other CPU supervises both and validates each GDMA-staged frame before sending it over USB. The one-slot diagnostic mailbox and eight-block data FIFO report drops separately. The RAM image has no hardware sandbox, guaranteed real-time bounds or native RF support.
+
+[Version 0.0.21](verification/v21/README.md) tests 16 C6 routes and 73 S3 filter cases. Only C6 route 15 completed, with zero words throughout the window. RF reception remains unverified.
 
 Version 0.0.20 adds a [XIAO ESP32-C6 RAM port](boards/xiao-c6/README.md) with HP interrupt sampling and LP checks. Both long runs passed. The digital capture engine completed five windows with zero I and Q. [Results](verification/v20/README.md) do not establish RF reception.
 
@@ -113,6 +117,8 @@ lake env lean -DwarningAsError=true SLOS.lean
 [Apache-2.0](LICENSE) covers the portable workspace, MCP server, Skill, verifier, model and root documentation. [XIAO S3](boards/xiao-s3/LICENSE) and [XIAO C6](boards/xiao-c6/LICENSE) are separate GPL-3.0-only examples. Third-party components retain their licenses. See [NOTICE](NOTICE).
 
 ## 日本語
+
+[0.0.21 の実測](verification/v21/README.md)では C6 の 16 経路中、経路 15 だけが完了し、値はすべてゼロでした。S3 のフィルターは 73 ケースを検証しました。RF 受信は未確認です。
 
 0.0.20 で [XIAO ESP32-C6](boards/xiao-c6/README.md) に対応しました。HP コアで D0 を取得し、LP コアで毎回検査します。二つの長時間試験で各 65,536 サンプルを受信しました。デジタル取得の 5 区間はすべてゼロでした。[実測記録](verification/v20/README.md)では RF 受信は未確認です。
 

@@ -17,7 +17,7 @@ use esp_hal::{
     usb::usb_serial_jtag::{Config, UsbSerialJtag},
 };
 use slos_rt::decimate::{Filter, Layout, SUMMARY, middle};
-use slos_vectors::{LEN, MARK, OUTPUTS, SEGMENTS, TONES, word};
+use slos_vectors::{CASES, LEN, MARK, OUTPUTS, SEGMENTS, word};
 use static_cell::{ConstStaticCell, StaticCell};
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -27,8 +27,8 @@ static JOIN: AtomicU32 = AtomicU32::new(0);
 static DONE: AtomicU32 = AtomicU32::new(0);
 static SUMS: [AtomicU32; SUMMARY] = [const { AtomicU32::new(0) }; SUMMARY];
 static OUTPUT: [AtomicU32; OUTPUTS] = [const { AtomicU32::new(0) }; OUTPUTS];
-const MID: usize = 5120;
-const PREFIX: usize = 4096;
+const MID: usize = 5632;
+const PREFIX: usize = 3584;
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -58,7 +58,7 @@ fn worker() {
     let tail = TAIL.take();
     let guard = GUARD.take();
     let mut seq = 0;
-    for tick in 1..=TONES {
+    for tick in 1..=CASES {
         let mut filter = Filter::default();
         let mut n = 0;
         for k in 0..SEGMENTS {
@@ -96,7 +96,7 @@ fn worker() {
                 assert_eq!(n, OUTPUTS);
             }
             DONE.store(seq, Release);
-            if tick == TONES && k + 1 == SEGMENTS {
+            if tick == CASES && k + 1 == SEGMENTS {
                 wait(&GO, seq + 1);
             }
         }
@@ -131,7 +131,7 @@ fn main() -> ! {
     writeln!(usb, "SLOS {} synthetic rf=0", env!("CARGO_PKG_VERSION")).unwrap();
     usb.flush().unwrap();
     let mut seq = 0;
-    for tick in 1..=TONES {
+    for tick in 1..=CASES {
         let mut peak = 0;
         let mut late = 0;
         for k in 0..SEGMENTS {

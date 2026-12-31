@@ -11,6 +11,7 @@ const DONE: u32 = 1 << 18;
 const TRIGGER: u32 = 1 << 19;
 const ENABLE: u32 = 1 << 31;
 const MARK: u32 = 0xd96a99c3;
+#[cfg(not(feature = "path-lab"))]
 const PLAN: [(usize, u32, bool); 5] = [
     (1024, 3, false),
     (1024, 3, true),
@@ -31,14 +32,33 @@ fn write(reg: usize, value: u32) {
     unsafe { core::ptr::without_provenance_mut::<u32>(reg).write_volatile(value) }
 }
 
-pub fn run() -> [[u32; 11]; 5] {
+#[cfg(not(feature = "path-lab"))]
+pub fn run() -> [[u32; 17]; 5] {
     PLAN.map(|(count, divider, fe)| {
-        let row = capture(count, divider, fe);
+        let row = capture(count, divider, fe, 15, 0);
         assert!(row[0] == 3 && row[5] == count as u32 && row[10] == 0);
         row
     })
 }
-fn capture(count: usize, divider: u32, fe: bool) -> [u32; 11] {
+#[cfg(feature = "path-lab")]
+pub fn controls() -> [[u32; 17]; 2] {
+    [false, true].map(|fe| capture(1024, 3, fe, 15, 0))
+}
+#[cfg(feature = "path-lab")]
+pub fn paths() -> [[u32; 17]; 20] {
+    core::array::from_fn(|i| {
+        // Route 15, clock-only intervention, RX-bus gate on and back off.
+        // Then slots 0..15 under the same digital clock configuration.
+        let src = if i < 4 { 15 } else { i as u32 - 4 };
+        let mode = match i {
+            0 => 0,
+            2 => 2,
+            _ => 1,
+        };
+        capture(1024, 3, true, src, mode)
+    })
+}
+fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32; 17] {
     // SAFETY: startup in an exclusive RAM image. This board owns all
     // four banks and no modem driver, LP task or ADC runs yet.
     let (hp, sys) = unsafe { (&*esp32c6::HP_SYS::ptr(), &*esp32c6::MODEM_SYSCON::ptr()) };
@@ -57,7 +77,7 @@ fn capture(count: usize, divider: u32, fe: bool) -> [u32; 11] {
         || base & ENABLE != 0
         || sys.modem_rst_conf().read().rst_data_dump().bit()
     {
-        return [0, owner, base, old, states, 0, 0, 0, 0, 0, 0];
+        panic!("bank or clocks already in use");
     }
     let ptr = core::ptr::addr_of_mut!(_reserve_start).cast::<u32>();
     // SAFETY: exclusive bank ownership checked above and linker enforced.
@@ -82,12 +102,40 @@ fn capture(count: usize, divider: u32, fe: bool) -> [u32; 11] {
     assert_eq!(map.read().bits(), states | MAP);
     assert_eq!(aux.read().bits(), old | extra);
     assert_eq!(clocks.read().bits(), base | CLK);
+    // SAFETY: HP startup only. RFRX_PBUS is the only changed analog bus gate.
+    let pmu = unsafe { &*esp32c6::PMU::ptr() };
+    let rf = pmu.rf_pwc();
+    let power = rf.read().bits();
+    let force = sys.clk_conf1_force_on();
+    let fo = force.read().bits();
+    if mode != 0 {
+        assert_eq!(power & (1 << 28), 0, "TX bus in use");
+        force.modify(|_, w| unsafe { w.bits(fo | extra) });
+        assert_eq!(force.read().bits(), fo | extra);
+    }
+    if mode == 2 {
+        assert_eq!(power & (1 << 29), 0, "RX gate already active");
+        rf.modify(|_, w| w.xpd_rfrx_pbus().set_bit());
+        assert_eq!(rf.read().bits(), power | (1 << 29));
+        let t = now();
+        while now() - t < 50 {
+            core::hint::spin_loop()
+        }
+    }
     let prev = read(CTRL);
     let lanes = read(LANES);
     let src = read(SOURCE);
-    let mut row = [0; 11];
+    let mut row = [0; 17];
+    #[cfg(feature = "path-lab")]
+    {
+        row[12] = read(0x600a_20b4) & 1;
+        row[13] = u32::from(fe) + mode;
+        row[14] = rf.read().bits() >> 28;
+        row[15] = u32::from(pmu.clk_state0().read().icg_modem_code_state().bits());
+        row[16] = sys.modem_rst_conf().read().bits() & 0x4100;
+    }
     let order = (lanes & !0x1ffffff) | (1 << 6) | (2 << 12) | (3 << 18);
-    let route = (src & !0x78000) | (15 << 15);
+    let route = (src & !0x78000) | (source << 15);
     if prev & (ENABLE | TRIGGER | DONE) != 0 {
         panic!("dump already running")
     }
@@ -134,6 +182,14 @@ fn capture(count: usize, divider: u32, fe: bool) -> [u32; 11] {
     assert_eq!(read(SOURCE), src);
     assert_eq!(read(LANES), lanes);
     assert_eq!(read(CTRL) & !DONE, prev & !DONE);
+    if mode == 2 {
+        rf.modify(|_, w| w.xpd_rfrx_pbus().clear_bit());
+    }
+    if mode != 0 {
+        force.modify(|_, w| unsafe { w.bits(fo) });
+    }
+    assert_eq!(rf.read().bits(), power);
+    assert_eq!(force.read().bits(), fo);
     // SAFETY: restore just the digital clocks used during this startup.
     unsafe {
         clocks.modify(|_, w| w.bits(base));
@@ -154,6 +210,7 @@ fn capture(count: usize, divider: u32, fe: bool) -> [u32; 11] {
         // SAFETY: HP owns all four banks again. Discard every raw word.
         let word = unsafe { ptr.add(i).read_volatile() };
         if (2 * WORDS..2 * WORDS + count).contains(&i) {
+            row[11] += u32::from(word != MARK && word >> 20 != 0);
             summary.push(
                 (word != MARK).then(|| (signed10(word), signed10(word >> 10))),
                 -512,
@@ -174,5 +231,11 @@ fn capture(count: usize, divider: u32, fe: bool) -> [u32; 11] {
         summary.rails,
         summary.nonzero,
     ]);
+    assert_eq!(row[10], 0, "write outside requested window");
+    match row[0] {
+        2 => assert_eq!(row[5], 0, "partial write on timeout"),
+        3 => assert_eq!(row[5], count as u32, "short window"),
+        _ => panic!("invalid route configuration"),
+    }
     row
 }

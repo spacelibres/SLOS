@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.20"
+version = "0.0.21"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -10,6 +10,7 @@ publish = false
 [features]
 stall-lab = []
 dump-lab = []
+path-lab = ["dump-lab"]
 
 [dependencies]
 esp32c6 = {version="=0.26.0",default-features=false}

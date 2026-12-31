@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.21 · 2027-01-01
+
+- 中文 · 增加 C6 天线选择、时钟、接收控制总线与 16 路对照。S3 交错双窗滤波降低第八倍附近残留，修复过期命令尾部残留，增加 73 组合成向量及 MCP 复核。[实测记录](verification/v21/README.md)保留失败与射频归因限制。
+- English · Added C6 path controls, staggered S3 filtering, expired-command handling, 73 vector cases and read-only MCP checks. All completed C6 windows were zero. RF unverified.
+- 日本語 · C6 の経路比較、S3 のずらした二つの窓によるフィルター、期限切れの処理、73 ケースと MCP 検証を追加しました。RF 受信は未確認です。
+
 ## 0.0.20 · 2027-01-01
 
 - 中文 · 新增 XIAO ESP32-C6 双核 RAM 移植、定时 ADC、LP 回执、看门狗、数字采样实验和 MCP 复核。修正 RAM 启动时的 ADC 复位状态与 USB 诊断造成的采样缺口。[实测](verification/v20/README.md)含高阶折叠频带与 S3 回归，尚无射频归因。

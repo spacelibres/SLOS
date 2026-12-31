@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.20 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.21 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -192,3 +192,8 @@ The probe checks 864 selected frames and reports input pairs, generated filtered
 The same three probe options now cover 16,384 segments and 4,416 filtered frames. Allow at least 12 seconds for a trial. Start the probe immediately after the RAM load as before. Each pressure trial pauses credit replenishment after 256, 1,536 and 3,072 received frames for 65, 41 and 89 ms respectively. GAP records identify individual loss intervals. IQF1 retains the first loss across the run and the last loss and recovery across all pauses. The closed test observes 11.2 seconds after HELLO. Both the host version and image mode must match.
 
 For the separate RF-free synthetic benchmark see [vector reproduction](../../vectors/README.md). The [0.0.19 report](../../verification/v19/README.md) distinguishes processing deadlines from USB arrival timing.
+
+
+### 0.0.21
+
+In a fresh rate-lab RAM boot for each case, run the same probe with `--rate-early` (credit before opening), `--rate-duplicate` (double open), `--rate-timeout` (split IQOPEN with 120 ms delay) or `--rate-late` (open after 900 ms). Expect no data and explicit denial of a new subscription after the run. Commands must complete within 64 segments of the first byte. The first valid subscription remains opt-in and ends with that run. See [timing and filter tests](../../verification/v21/README.md).

@@ -1098,4 +1098,55 @@ theorem c6_host_chain (n : ℕ) (pos : 1 ≤ n) :
 #print axioms c6_audit_budget
 #print axioms c6_host_chain
 
+-- v21 bounds for both the asynchronous cut and the aligned worker.
+theorem split_eleven (a n : ℕ) (h : 9600 ≤ n ∧ n ≤ 11000) :
+    let p := 3584 - a%512
+    3073 ≤ p ∧ p ≤ 3584 ∧ (a+p)%512 = 0 ∧ p+5632 < n ∧
+    p+5632+(n-p-5632)+(16384-n) = 16384 := by
+  dsimp
+  omega
+
+theorem split_eleven_disjoint (p k : ℕ) :
+    (p ≤ k ∧ k < p+5632) ↔ ¬(k < p ∨ p+5632 ≤ k) := by omega
+
+theorem half_lane (k s x : ℕ) (count : k < 256) (sum : s ≤ 1023*k) (lane : x ≤ 1023) :
+    s+x ≤ 1023*(k+1) ∧ s+x ≤ 261888 := by omega
+
+theorem shifted_pair (a b c : ℤ)
+    (ha : 0 ≤ a ∧ a ≤ 261888) (hb : 0 ≤ b ∧ b ≤ 261888)
+    (hc : 0 ≤ c ∧ c ≤ 261888) :
+    a + 2*b + c = (a+b)+(b+c) ∧
+    -524288 ≤ a+2*b+c-524288 ∧ a+2*b+c-524288 ≤ 523264 := by omega
+
+theorem shifted_peak (seven sample : ℤ)
+    (rest : 7*(-524288*512) ≤ seven ∧ seven ≤ 7*(523264*512))
+    (x : -524288*512 ≤ sample ∧ sample ≤ 523264*512) :
+    -2147483648 ≤ seven ∧ seven < 2147483648 ∧
+    -2147483648 ≤ seven+sample ∧ seven+sample ≤ 2143289344 := by omega
+
+theorem shifted_q5 (v : ℤ) (bound : -2147483648 ≤ v ∧ v ≤ 2143289344) :
+    let q := (v+65536)/131072;
+    -2147483648 ≤ v+65536 ∧ v+65536 < 2147483648 ∧
+    -16384 ≤ q ∧ q ≤ 16352 ∧ -65536 ≤ v-q*131072 ∧ v-q*131072 < 65536 := by
+  dsimp
+  omega
+
+theorem shifted_support : (1+4*7)*512+256 = 15104 ∧ 15104 ≤ 16384 := by decide
+
+theorem c6_path_bounds (i : ℕ) (lo : 6 ≤ i) (hi : i < 22) :
+    i-6 < 16 ∧ (i-6)*32768 ≤ 491520 ∧ (i-6 = 15 ↔ i = 21) := by omega
+
+theorem stale_fragment (a b : ℕ) (expired : a + 64 ≤ b) :
+    ¬ b - a < 64 := by omega
+
+#print axioms split_eleven
+#print axioms split_eleven_disjoint
+#print axioms half_lane
+#print axioms shifted_pair
+#print axioms shifted_peak
+#print axioms shifted_q5
+#print axioms shifted_support
+#print axioms c6_path_bounds
+#print axioms stale_fragment
+
 end SLOS

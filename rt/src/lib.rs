@@ -2,6 +2,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod c6_path;
 pub mod dc;
 pub mod decimate;
 pub mod device;

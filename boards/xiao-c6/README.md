@@ -1,8 +1,8 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.20
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.21
 
-[实测与边界](../../verification/v20/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v21/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
-高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个实验窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
+高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
 ## RAM-only procedure
 
@@ -36,6 +36,7 @@ try {
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
 | `--features dump-lab` | `--dump` | Five boot-only digital windows, stable double read and 2,048 ADC frames |
+| `--features path-lab` | `--path` | XIAO only. Reserve GPIO3 and GPIO14 for the onboard antenna switch. Recheck 22 controls twice and 2,048 ADC frames |
 | `--features stall-lab` | `--stall` | Invoke immediately after RAM load. LP withholds acknowledgement 4,000. Require OFFLINE and ROM watchdog reset |
 
 Use a fresh boot after a failed trial. Never count a timeout, partial transfer or absent terminal check as a pass. Regular and dump long runs need about 66 seconds each. The [host program](../../probe/src/bin/slos-c6.rs) keeps sample words in memory for verification and emits aggregate metrics.
@@ -49,10 +50,11 @@ USB commands are five ASCII bytes without LF. A partial command expires after 50
 | `SLOS?` | Board, version, mode, period in µs and RF status |
 | `SLOS!` | STAT with LP sequence, digest, interrupt peak µs, maximum observed interval error µs, drained blocks and last watchdog-qualified sample index |
 | `SLOS+` | Next complete [SLB2](../../ipc/src/stream.rs) ADC block including CRC, followed by a little-endian u32 LP digest for its last sample. 172 bytes in total |
-| `SLOSD` | Only in dump-lab. Five read-only summaries. Never retriggers acquisition |
+| `SLOSP` | Only in path-lab. Frozen negative controls. No host-specified register, route or clock setting |
+| `SLOSD` | Only in standalone dump-lab. Five read-only summaries. Never retriggers acquisition |
 
 The next frame can begin before the request. The host uses the first frame's trailing digest as a seed and recomputes subsequent digests from received ADC values. CRC and the running digest detect errors without authenticating the source. The digest does not prove independent analogue conversion.
 
 ## 日本語
 
-XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。通常モードは無線信号を取得しません。試験用イメージで取得したデジタル値はすべてゼロでした。
+XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サンプルを検査します。通常モードは無線信号を取得しません。16 経路のうち経路 15 だけが完了し、デジタル値はすべてゼロでした。

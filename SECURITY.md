@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.20 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.21 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -71,3 +71,8 @@ In rate-lab the detached bank has two trusted owners of disjoint subranges. CPU 
 The local slos-mcp binary is a read-only stdio service. Inputs are bounded numeric simulation parameters or empty objects. No network listener, arbitrary file paths, serial commands or subprocess execution are supported. Rebuild from a trusted checkout. A successful log check concerns the aggregates compiled into that binary. It does not authenticate the board or attest to the current state of attached hardware. The companion Skill confers no device privileges.
 
 The standalone vectors example uses deterministic synthetic inputs and no RF or ADC capture. It emits the fixed transcript over local USB. USB does not control its inputs or timing. During the test its watchdog is serviced after each complete tone. After the final record CPU 0 checks CPU 1 liveness before servicing the watchdog. This is a measurement harness with its own startup path. Never use its timing as the end-to-end hardware acquisition budget.
+
+
+### 0.0.21 laboratory boundaries
+
+The C6 path image controls the XIAO antenna switch and briefly opens the receive-side peripheral bus gate during startup. It requires a dedicated board with GPIO3 and GPIO14 free. No runtime route selection is exposed. An expired S3 subscription fragment closes the session. While failed, at most 32 bytes per segment are discarded until the lab ends. This is framing and flow control, without host authentication.

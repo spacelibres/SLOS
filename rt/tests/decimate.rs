@@ -33,14 +33,17 @@ fn stream(lengths: &[usize], source: impl Fn(usize) -> u32) -> Vec<[i16; 2]> {
             .enumerate()
             {
                 let stop = at as usize - 512 * k;
-                for &v in &input[stop - 512..stop] {
+                for &v in input[stop - 512..stop]
+                    .iter()
+                    .chain(&input[stop - 768..stop - 256])
+                {
                     reference[0] += i64::from(signed10(v)) * c;
                     reference[1] += i64::from(signed10(v >> 10)) * c;
                 }
             }
             assert_eq!(
                 actual,
-                reference.map(|v| (v + 32768).div_euclid(65536) as i16)
+                reference.map(|v| (v + 65536).div_euclid(131072) as i16)
             );
             out.push(actual);
         });
@@ -71,8 +74,8 @@ fn rails_and_ties() {
         );
     }
     let ties = stream(&[10240; 4], |k| {
-        if (15872..16384).contains(&k) {
-            pack(64, -64)
+        if (16128..16384).contains(&k) {
+            pack(256, -256)
         } else {
             0
         }
@@ -148,9 +151,9 @@ fn every_rotation_disjoint_and_complete() {
 }
 #[test]
 fn invalid_or_absent_peer_latches_failure() {
-    for result in [None, Some([u32::MAX; 21])] {
+    for result in [None, Some([u32::MAX; slos_rt::decimate::SUMMARY])] {
         let mut filter = Filter::default();
-        let mut a = vec![0; 4096];
+        let mut a = vec![0; 3584];
         let mut b = vec![0; 1024];
         let mut guard = vec![MARK; 6144];
         let parts = [
@@ -177,7 +180,7 @@ fn invalid_or_absent_peer_latches_failure() {
 #[test]
 fn higher_folding_neighborhoods() {
     // Test both sides. At multiples of 8 the rolling sums have unity
-    // response, so a single boxcar zero limits suppression nearby.
+    // response, so also check the extra half-block zero at odd multiples of 8.
     for harmonic in [5, 6, 7, 8, 9, 12, 16, 24, 32, 64] {
         let mut peak = 0.0f64;
         for offset in -2..=2 {
@@ -197,13 +200,14 @@ fn higher_folding_neighborhoods() {
             } else {
                 (x.sin() / (8. * (x / 8.).sin())).powi(4)
             };
-            let ideal = ((x / 8.).sin() / (512. * (x / 4096.).sin()) * comb).abs();
+            let ideal =
+                ((x / 8.).sin() / (512. * (x / 4096.).sin()) * comb * (x / 16.).cos()).abs();
             assert!((gain - ideal).abs() < 0.001);
             peak = peak.max(gain);
         }
         println!("FOLD harmonic={harmonic} peak={peak:.8}");
-        if harmonic == 8 {
-            assert!((0.01..0.02).contains(&peak));
+        if harmonic == 8 || harmonic == 24 {
+            assert!(peak < 0.001);
         }
     }
 }

@@ -113,13 +113,42 @@ fn check(adc: &str, lab: &str, stall: &str) -> Result<Value> {
         "nonzero_iq":0,"rf_verified":false,"device_access":false}),
     )
 }
+fn paths(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.21 path 1000 rf=0") {
+        return Err("wrong path version");
+    }
+    for i in 0..22 {
+        slos_rt::c6_path::negative_control(lines.next().ok_or("missing path")?, i)
+            .ok_or("changed path evidence")?;
+    }
+    if lines.next()
+        != Some("PATH trials=22 completed=7 timeouts=15 written=7168 nonzero=0 outside=0 rf=0")
+    {
+        return Err("wrong path totals");
+    }
+    let adc = telemetry(lines.next().ok_or("missing path audit")?)?;
+    if lines.next().is_some() {
+        return Err("extra path data");
+    }
+    Ok(
+        json!({"source":"embedded verification/v21/c6-path.txt","routes":16,"completed_route":15,
+        "completed_windows":7,"timeouts":15,"written":7168,"nonzero_words":0,"after_path":adc,"rf_verified":false}),
+    )
+}
+const PATHS: &str = include_str!("../../verification/v21/c6-path.txt");
 pub fn verify() -> Result<Value> {
-    check(ADC, LAB, STALL)
+    let mut report = check(ADC, LAB, STALL)?;
+    report["path_v21"] = paths(PATHS)?;
+    Ok(report)
 }
 
 #[test]
 fn reject_altered_c6_reports() {
     verify().unwrap();
+    assert!(paths(&PATHS.replace("491520", "0")).is_err());
+    assert!(paths(&PATHS.replace("timeouts=15", "timeouts=14")).is_err());
+    assert!(paths(&format!("{PATHS}extra")).is_err());
     for (key, value) in [
         ("samples=65536", "samples=65535"),
         ("gaps=0", "gaps=1"),

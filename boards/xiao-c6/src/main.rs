@@ -92,6 +92,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "path-lab") {
+    "path"
 } else if cfg!(feature = "dump-lab") {
     "dump"
 } else {
@@ -118,8 +120,26 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
-    #[cfg(feature = "dump-lab")]
+    #[cfg(all(feature = "dump-lab", not(feature = "path-lab")))]
     let report = port::dump::run();
+    #[cfg(feature = "path-lab")]
+    let report = {
+        use esp_hal::gpio::{Level, Output, OutputConfig};
+        let before = port::dump::controls();
+        let enable = Output::new(p.GPIO3, Level::Low, OutputConfig::default());
+        let start = now();
+        while now() - start < 100_000 {
+            core::hint::spin_loop()
+        }
+        let onboard = Output::new(p.GPIO14, Level::Low, OutputConfig::default());
+        assert!(enable.is_set_low() && onboard.is_set_low());
+        let settle = now();
+        while now() - settle < 1000 {
+            core::hint::spin_loop()
+        }
+        let after = port::dump::paths();
+        (before, after)
+    };
     let peer = port::Peer::start(p.LP_CORE);
     port::prepare_adc();
     let mut cfg = AdcConfig::new();
@@ -205,11 +225,21 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
-            #[cfg(feature = "dump-lab")]
+            #[cfg(feature = "path-lab")]
+            b"SLOSP" => {
+                for row in report.0.iter().chain(&report.1) {
+                    let _ = write!(usb, "C6P");
+                    for value in row {
+                        let _ = write!(usb, " {value}");
+                    }
+                    let _ = writeln!(usb, " rf=0");
+                }
+            }
+            #[cfg(all(feature = "dump-lab", not(feature = "path-lab")))]
             b"SLOSD" => {
                 for row in report {
                     let _ = write!(usb, "C6D");
-                    for value in row {
+                    for value in &row[..11] {
                         let _ = write!(usb, " {value}");
                     }
                     let _ = writeln!(usb, " rf=0");

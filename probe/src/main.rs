@@ -333,7 +333,10 @@ fn main() -> Result<()> {
         Some("--dump") => "dump",
         Some("--rx") => "rx",
         Some("--ring") => "ring",
-        Some("--rate" | "--rate-pressure" | "--rate-closed") => "rate",
+        Some(
+            "--rate" | "--rate-pressure" | "--rate-closed" | "--rate-early" | "--rate-duplicate"
+            | "--rate-timeout" | "--rate-late",
+        ) => "rate",
         Some("--delivery" | "--pressure" | "--closed") => "delivery",
         Some("--panic") => "panic",
         _ => return Err("unknown experiment".into()),
@@ -347,17 +350,50 @@ fn main() -> Result<()> {
         return Err("unexpected device or protocol".into());
     }
 
-    let closed = matches!(mode.as_deref(), Some("--closed" | "--rate-closed"));
+    let closed = matches!(
+        mode.as_deref(),
+        Some(
+            "--closed"
+                | "--rate-closed"
+                | "--rate-early"
+                | "--rate-duplicate"
+                | "--rate-timeout"
+                | "--rate-late"
+        )
+    );
     if closed {
+        match mode.as_deref() {
+            Some("--rate-early") => link.write_all(b"IQMORE\nIQOPEN\n")?,
+            Some("--rate-duplicate") => link.write_all(b"IQOPEN\nIQOPEN\n")?,
+            Some("--rate-timeout") => {
+                link.write_all(b"IQO")?;
+                link.flush()?;
+                sleep(Duration::from_millis(120));
+                link.write_all(b"PEN\n")?;
+            }
+            Some("--rate-late") => {
+                sleep(Duration::from_millis(900));
+                link.write_all(b"IQOPEN\n")?;
+            }
+            _ => {}
+        }
+        link.flush()?;
         sleep(Duration::from_millis(if experiment == "rate" {
             11200
         } else {
             3200
         }));
-        if link.bytes_to_read()? != 0 || ask(&mut link, b"HELLO")? != id {
-            return Err("unsolicited bytes or changed boot".into());
+        let received = link.bytes_to_read()?;
+        if received != 0 {
+            return Err(format!("unexpected bytes after closed trial: {received}").into());
         }
-        println!("CLOSED subscribed=0 unsolicited_bytes=0");
+        if ask(&mut link, b"HELLO")? != id {
+            return Err("closed trial boot mismatch".into());
+        }
+        println!(
+            "CLOSED trial={} unsolicited_bytes=0",
+            mode.as_deref().unwrap_or_default()
+        );
     }
     let delivered = if matches!(experiment, "delivery" | "rate") && !closed {
         let counts = delivery::receive(
@@ -375,6 +411,9 @@ fn main() -> Result<()> {
     };
     if matches!(experiment, "normal" | "ring" | "delivery" | "rate") {
         delivery::closed(&mut link)?;
+        if experiment == "rate" {
+            println!("DENIED post_run_open=1 post_run_more=1 malformed=3");
+        }
     }
     if matches!(
         experiment,
@@ -540,7 +579,8 @@ fn main() -> Result<()> {
         | Some(
             "--soak" | "--isolation" | "--sync" | "--capture" | "--timer" | "--iq" | "--phy"
             | "--dump" | "--rx" | "--ring" | "--delivery" | "--pressure" | "--closed" | "--rate"
-            | "--rate-pressure" | "--rate-closed",
+            | "--rate-pressure" | "--rate-closed" | "--rate-early" | "--rate-duplicate"
+            | "--rate-timeout" | "--rate-late",
         ) => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),

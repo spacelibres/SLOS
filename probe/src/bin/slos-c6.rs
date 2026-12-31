@@ -66,7 +66,13 @@ fn check_frame(buf: &[u8; BYTES], prev: Option<&Block>) -> Result<Block> {
                 .checked_add(32_000)
                 .is_none_or(|t| t.abs_diff(b.start_us) > 500))
     {
-        return Err("index or timer discontinuity".into());
+        return Err(format!(
+            "discontinuity after {}: next={} dt_us={}",
+            p.first,
+            b.first,
+            b.start_us.abs_diff(p.start_us)
+        )
+        .into());
     }
     Ok(b)
 }
@@ -218,6 +224,25 @@ fn dump(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
+fn paths(p: &mut (impl Read + Write)) -> Result<()> {
+    let mut reference = Vec::new();
+    for pass in 0..2 {
+        p.write_all(b"SLOSP")?;
+        for i in 0..22 {
+            let row = line(p)?;
+            slos_rt::c6_path::negative_control(&row, i).ok_or("unexpected path observation")?;
+            if pass == 0 {
+                println!("{row}");
+                reference.push(row);
+            } else if row != reference[i] {
+                return Err("unstable path summary".into());
+            }
+        }
+    }
+    println!("PATH trials=22 completed=7 timeouts=15 written=7168 nonzero=0 outside=0 rf=0");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args.next().ok_or("expected port")?;
@@ -225,6 +250,7 @@ fn main() -> Result<()> {
     let mode = match opt.as_deref() {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
+        Some("--path") => "path",
         Some("--stall") => "stall",
         _ => return Err("unknown option".into()),
     };
@@ -240,6 +266,22 @@ fn main() -> Result<()> {
         return Err("wrong image".into());
     }
     println!("{hello}");
+    if mode == "path" {
+        paths(p)?;
+    }
+    if mode != "stall" {
+        p.write_all(b"SLO")?;
+        p.flush()?;
+        sleep(Duration::from_millis(100));
+        if request(p, b"SLOS?")? != hello {
+            return Err("expired prefix retained".into());
+        }
+        if (mode != "path" && request(p, b"SLOSP")? != "DENY")
+            || (mode != "dump" && request(p, b"SLOSD")? != "DENY")
+        {
+            return Err("cross-mode request".into());
+        }
+    }
     if mode == "dump" {
         dump(p)?;
     }

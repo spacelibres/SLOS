@@ -9,6 +9,8 @@ pub const LEN: usize = 10240;
 pub const SEGMENTS: usize = 16;
 pub const OUTPUTS: usize = LEN * SEGMENTS / (STEP as usize) - 3;
 pub const TONES: u32 = 64;
+/// Cases 65..69 cover the 8th folding band, 70..73 exercise steady lanes.
+pub const CASES: u32 = 73;
 pub type Trace = [u32; OUTPUTS];
 
 /// Nearest entry from a 1024-phase sinusoid of amplitude 480.
@@ -20,11 +22,19 @@ fn sine(phase: u32) -> u32 {
     signed as u32 & 1023
 }
 pub fn word(tick: u32, index: usize) -> u32 {
+    let tick = match tick {
+        65..=69 => tick + 61,
+        70 => return 0,
+        71 => return 0x7fe00,
+        72 => return (index as u32) & 1023,
+        73 => return ((index as u32) & 1023) << 10,
+        other => other,
+    };
     let phase = (index as u32).wrapping_mul(tick) & 65535;
     sine(phase + 16384) | (sine(phase) << 10)
 }
 pub fn run(tick: u32, bank: &mut [u32; 16384]) -> Trace {
-    assert!((1..=TONES).contains(&tick));
+    assert!((1..=CASES).contains(&tick));
     bank.fill(MARK);
     let mut filter = Filter::default();
     let mut result = [0; OUTPUTS];

@@ -1,11 +1,11 @@
 use slos_rt::window::signed10;
-use slos_vectors::{OUTPUTS, TONES, energy, run, word};
+use slos_vectors::{CASES, OUTPUTS, energy, run, word};
 
 #[test]
 fn independent_integer_convolution_and_gain() {
     let mut bank = [0; 16384];
     let mut worst = 0.0_f64;
-    for tick in 1..=TONES {
+    for tick in 1..=CASES {
         let trace = run(tick, &mut bank);
         for (n, &pair) in trace.iter().enumerate() {
             let stop = (n + 4) * 4096;
@@ -17,26 +17,33 @@ fn independent_integer_convolution_and_gain() {
             .into_iter()
             .enumerate()
             {
-                for i in 0..512 {
+                for i in (0..512).chain(256..768) {
                     let w = word(tick, stop - block * 512 - i - 1);
                     for (k, v) in total.iter_mut().enumerate() {
                         *v += i64::from(signed10(w >> (k * 10))) * c;
                     }
                 }
             }
-            let expected = total.map(|s| (s + 32768).div_euclid(65536) as i16);
+            let expected = total.map(|s| (s + 65536).div_euclid(131072) as i16);
             assert_eq!([pair as i16, (pair >> 16) as i16], expected, "{tick} {n}");
         }
+        if tick > 69 {
+            continue;
+        }
         let gain = (energy(&trace) as f64 / OUTPUTS as f64).sqrt() / 15360.0;
-        let x = std::f64::consts::PI * tick as f64 / 16.;
+        let x = std::f64::consts::PI * (if tick > 64 { tick + 61 } else { tick }) as f64 / 16.;
         let boxcar = (x / 8.).sin() / (512. * (x / 4096.).sin());
-        let comb = x.sin() / (8. * (x / 8.).sin());
-        let ideal = (boxcar * comb.powi(4)).abs();
+        let comb = if tick == 67 {
+            1.0
+        } else {
+            x.sin() / (8. * (x / 8.).sin())
+        };
+        let ideal = (boxcar * comb.powi(4) * (x / 16.).cos()).abs();
         assert!((gain - ideal).abs() < 0.001, "{tick}: {gain} vs {ideal}");
         if tick <= 2 {
             assert!(gain >= 0.90);
         }
-        if tick >= 14 && tick % 16 <= 2 || tick % 16 >= 14 {
+        if tick >= 65 || tick >= 14 && (tick % 16 <= 2 || tick % 16 >= 14) {
             worst = worst.max(gain);
         }
         println!("TONE tick={tick} measured={gain:.8} ideal={ideal:.8}");

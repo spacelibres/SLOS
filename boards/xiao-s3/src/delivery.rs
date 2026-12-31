@@ -60,6 +60,7 @@ fn take(n: usize) -> [u32; PAIRS] {
 pub(crate) struct Session {
     buf: [u8; 16],
     len: usize,
+    first_byte: u32,
     greeted: bool,
     enabled: bool,
     failed: bool,
@@ -73,11 +74,20 @@ impl Session {
     fn read(&mut self, usb: &mut Usb<'_>, segment: u32) {
         let mut input = [0; 32];
         let count = usb.read_buffered(&mut input).unwrap_or(0);
+        // Discard the entire subscription on an expired fragment. Never
+        // splice a stale prefix to a command in a subsequent window.
+        if self.len != 0 && segment.saturating_sub(self.first_byte) >= 64 {
+            self.failed = true;
+            return;
+        }
         for &byte in &input[..count] {
             if byte != b'\n' {
                 if !byte.is_ascii_uppercase() || self.len >= self.buf.len() {
                     self.failed = true;
                     return;
+                }
+                if self.len == 0 {
+                    self.first_byte = segment;
                 }
                 self.buf[self.len] = byte;
                 self.len += 1;
@@ -146,9 +156,16 @@ impl Session {
                 cut,
             } => {
                 if self.failed {
+                    // Drain at most one packet per segment. A delayed suffix
+                    // must not become a GP command after the experiment.
+                    OPEN.store(false, Release);
+                    let _ = usb.read_buffered(&mut [0; 32]);
                     return;
                 }
                 self.read(usb, seq);
+                if self.failed {
+                    OPEN.store(false, Release);
+                }
                 if !self.enabled || self.failed {
                     return;
                 }
