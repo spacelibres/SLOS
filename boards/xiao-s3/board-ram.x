@@ -24,7 +24,11 @@ SECTIONS {
     *(.literal)
     *(.text.__post_init .text.__pre_init)
     *(.literal.* .text .text.*)
-    . = ALIGN(4);
+    . = ALIGN(16);
+    _slos_probe = .;
+    LONG(0x534c4f53)
+    . = ALIGN(256);
+    _slos_split = .;
   } > ROTEXT
 }
 ASSERT((SIZEOF(.text) % 4) == 0, "unaligned USB ROM download")
@@ -45,4 +49,6 @@ INCLUDE "dcache_reclaimed.x"
 INCLUDE "metadata.x"
 INCLUDE "eh_frame.x"
 INCLUDE "hal-defaults.x"
+ASSERT(_slos_split >= 0x40378100 && _slos_split < 0x403e0000, "bad SRAM split")
+ASSERT(ADDR(.data) >= _slos_split - 0x6f0000, "data overlaps protected code")
 ASSERT(_stack_start - _stack_end >= 16384, "not enough stack")

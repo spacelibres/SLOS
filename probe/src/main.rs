@@ -133,6 +133,43 @@ fn observe_reset(io: &mut (impl Read + Write)) -> Result<()> {
     Err("watchdog reset reason unconfirmed".into())
 }
 
+fn kernel(line: &str, lab: bool) -> Result<[u32; 10]> {
+    let values = line
+        .strip_prefix("KERNEL ")
+        .ok_or("no kernel status")?
+        .split(' ')
+        .map(str::parse::<u32>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let k: [u32; 10] = values.try_into().map_err(|_| "kernel counter count")?;
+    let [
+        protected,
+        denied,
+        changes,
+        preempt,
+        checks,
+        faults,
+        restarts,
+        audits,
+        starts,
+        resumed,
+    ] = k;
+    let want = u32::from(lab);
+    if protected != 1
+        || denied != 3 * want
+        || changes == 0
+        || checks == 0
+        || faults != want
+        || restarts != want
+        || audits == 0
+        || starts != 1 + want
+        || preempt < 2 * want
+        || resumed < 2 * want
+    {
+        return Err(format!("isolation or context switch failure {k:?}").into());
+    }
+    Ok(k)
+}
+
 fn main() -> Result<()> {
     let port = std::env::args().nth(1).ok_or("usage: slos-probe PORT")?;
     let mut link = serialport::new(port, 921600)
@@ -150,6 +187,7 @@ fn main() -> Result<()> {
     let experiment = match mode.as_deref() {
         None | Some("--soak") => "normal",
         Some("--transient") => "transient",
+        Some("--isolation") => "isolation",
         Some("--stall") => "stall",
         _ => return Err("unknown experiment".into()),
     };
@@ -163,13 +201,20 @@ fn main() -> Result<()> {
     }
 
     if mode.as_deref() == Some("--stall") {
+        let k = ask(&mut link, b"KERNEL")?;
+        println!("{k}");
+        kernel(&k, false)?;
         return observe_reset(&mut link);
     }
     let retries = match mode.as_deref() {
-        None | Some("--soak") => 0,
+        None | Some("--soak" | "--isolation") => 0,
         Some("--transient") => 1,
         _ => return Err("unexpected probe mode".into()),
     };
+    let lab = experiment == "isolation";
+    let initial_kernel = ask(&mut link, b"KERNEL")?;
+    println!("{initial_kernel}");
+    let k0 = kernel(&initial_kernel, lab)?;
     let initial = status(&mut link)?;
     if initial[2] != retries {
         return Err(format!("unexpected retry count {initial:?}").into());
@@ -239,6 +284,15 @@ fn main() -> Result<()> {
         frame = next;
     }
     let end = status(&mut link)?;
+    let final_kernel = ask(&mut link, b"KERNEL")?;
+    println!("{final_kernel}");
+    let k1 = kernel(&final_kernel, lab)?;
+    for i in [2, 4, 7] {
+        let diff = k1[i].wrapping_sub(k0[i]);
+        if diff == 0 || diff > i32::MAX as u32 {
+            return Err("kernel progress failure".into());
+        }
+    }
     for i in [0, 1, 4] {
         if end[i].wrapping_sub(initial[i]) == 0 {
             return Err("stalled job or watchdog".into());
@@ -286,5 +340,21 @@ fn validate_measurements() {
         "ERR EMPTY",
     ] {
         assert!(parse(bad).is_err())
+    }
+}
+
+#[test]
+fn require_both_pms_probes_and_resumed_frames() {
+    let valid = "KERNEL 1 3 500 2 501 1 1 20 2 2";
+    assert!(kernel(valid, true).is_ok());
+    assert!(kernel(valid, false).is_err());
+    for bad in [
+        "KERNEL 1 1 500 2 501 1 1 20 2 2",
+        "KERNEL 1 3 500 2 501 1 1 20 2 0",
+        "KERNEL 1 3 500 2 501 1 1 20 1 2",
+        "KERNEL 0 3 500 2 501 1 1 20 2 2",
+        "ERR OFFLINE",
+    ] {
+        assert!(kernel(bad, true).is_err())
     }
 }

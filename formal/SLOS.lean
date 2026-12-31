@@ -25,7 +25,7 @@ theorem checked_deadline (d n p : ℕ) (hp : 0 < p) (fits : n+p < 2^64) :
   omega
 
 inductive Command where
-  | hello | health | read | frame | status | invalid
+  | hello | health | read | frame | status | kernel | invalid
 
 -- READ consumes only the diagnostic slot. FRAME consumes a separate FIFO.
 def consumes (live : Bool) (cmd : Command) : Bool :=
@@ -122,5 +122,59 @@ theorem frame_length : (9 + 32 + 1) * 4 = 168 := by decide
 #print axioms irq_phase
 #print axioms fifo_cursor
 #print axioms frame_length
+
+-- The fixed-priority scan takes the maximum of the ready priorities.
+def best : List ℕ → ℕ
+  | [] => 0
+  | p :: rest => max p (best rest)
+
+theorem best_dominates (ready : List ℕ) (p : ℕ) (hp : p ∈ ready) :
+    p ≤ best ready := by
+  induction ready with
+  | nil => simp at hp
+  | cons q qs ih =>
+    simp only [best]
+    rcases List.mem_cons.mp hp with rfl | h
+    · exact le_max_left _ _
+    · exact le_trans (ih h) (le_max_right _ _)
+
+theorem best_is_ready (ready : List ℕ) (h : 0 < best ready) : best ready ∈ ready := by
+  induction ready with
+  | nil => simp [best] at h
+  | cons q qs ih =>
+    simp only [best] at h ⊢
+    by_cases le : best qs ≤ q
+    · rw [max_eq_left le]
+      exact List.mem_cons_self
+    · rw [max_eq_right (by omega : q ≤ best qs)] at h ⊢
+      exact List.mem_cons_of_mem _ (ih h)
+
+theorem quarantine_window (t elapsed : ℕ) (h : elapsed < 32) :
+    t + elapsed < t + 32 := by omega
+
+theorem restart_once (budget : ℕ) (allow : budget > 0) (limit : budget ≤ 1) :
+    budget - 1 = 0 := by omega
+
+theorem disjoint_stacks (a b x : ℕ) (ordered : a + 16384 ≤ b)
+    (inside : a ≤ x ∧ x < a + 16384) : x < b := by omega
+
+theorem restore_bound (base size : ℕ) (fits : size ≤ 256) :
+    base + 8192 - 256 + size ≤ base + 8192 := by omega
+
+-- Permission model for the two aliases of the same world-0 SRAM.
+def writable (offset split : ℕ) := split ≤ offset
+def executable (offset split : ℕ) := offset < split
+theorem no_writable_code (offset split : ℕ) :
+    ¬ (writable offset split ∧ executable offset split) := by
+  unfold writable executable
+  omega
+
+#print axioms best_dominates
+#print axioms best_is_ready
+#print axioms quarantine_window
+#print axioms restart_once
+#print axioms disjoint_stacks
+#print axioms restore_bound
+#print axioms no_writable_code
 
 end SLOS

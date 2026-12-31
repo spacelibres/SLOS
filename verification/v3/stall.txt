@@ -1,0 +1,4 @@
+SLOS 2 0.0.3 gp=0 period=1000 rf=0 mode=stall
+KERNEL 1 0 1898 0 1898 0 0 112 1 0
+OFFLINE after 4208 ms
+PASS ROM reports TG0WDT_SYS_RST 899 ms after OFFLINE

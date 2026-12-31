@@ -15,8 +15,25 @@ use slos_ipc::{Channel, Publisher, stream::Sink};
 use slos_rt::{Event, Executive, packet::Packetizer};
 use static_cell::StaticCell;
 
+static BOOT: AtomicU32 = AtomicU32::new(0);
+pub fn seal_vectors() {
+    use core::sync::atomic::Ordering::{Acquire, Release};
+    while BOOT.load(Acquire) != 1 {
+        core::hint::spin_loop()
+    }
+    crate::port::pms::enable();
+    BOOT.store(2, Release);
+    while BOOT.load(Acquire) != 3 {
+        core::hint::spin_loop()
+    }
+}
 static LOCAL: StaticCell<Channel> = StaticCell::new();
 static ISR: NonReentrantMutex<Option<Capture>> = NonReentrantMutex::new(None);
+use crate::port::context;
+static JOB: NonReentrantMutex<Option<Packetizer<'static>>> = NonReentrantMutex::new(None);
+static AUDITS: AtomicU32 = AtomicU32::new(0);
+static STARTS: AtomicU32 = AtomicU32::new(0);
+static RESUMED: AtomicU32 = AtomicU32::new(0);
 static PACKETS: AtomicU32 = AtomicU32::new(0);
 static RETRIES: AtomicU32 = AtomicU32::new(0);
 static IRQ: AtomicU32 = AtomicU32::new(0);
@@ -98,8 +115,16 @@ fn sample() {
             Relaxed,
         );
     });
+    context::tick(IRQ.load(Relaxed));
 }
 
+pub fn audit_stats() -> [u32; 3] {
+    [
+        AUDITS.load(Relaxed),
+        STARTS.load(Relaxed),
+        RESUMED.load(Relaxed),
+    ]
+}
 pub fn run(
     adc: ADC1<'static>,
     pin: GPIO1<'static>,
@@ -112,12 +137,26 @@ pub fn run(
         halt()
     }
     let (tap, rx) = LOCAL.init_with(Channel::default).split();
-    let mut job = Packetizer::new(rx, sink, (PERIOD.get() * 1000).try_into().unwrap());
+    JOB.with(|s| {
+        *s = Some(Packetizer::new(
+            rx,
+            sink,
+            (PERIOD.get() * 1000).try_into().unwrap(),
+        ))
+    });
     let mut cfg = AdcConfig::new();
     let pin = cfg.enable_pin(pin, Attenuation::_11dB);
     let adc = Adc::new(adc, cfg).unwrap();
     let mut timer = PeriodicTimer::new(SystemTimer::new(timg).alarm0);
     timer.set_interrupt_handler(sample);
+    BOOT.store(1, core::sync::atomic::Ordering::Release);
+    while BOOT.load(core::sync::atomic::Ordering::Acquire) != 2 {
+        core::hint::spin_loop()
+    }
+    #[cfg(feature = "isolation-lab")]
+    crate::port::pms::test_write(true);
+    assert!(crate::port::pms::healthy());
+    BOOT.store(3, core::sync::atomic::Ordering::Release);
     let exec = Executive::new(tx, cpu as u8, now(), PERIOD).with_background(tap, 2);
     ISR.with(|slot| {
         let task = slot.insert(Capture {
@@ -132,6 +171,12 @@ pub fn run(
             .unwrap();
         task.timer.listen();
     });
+    loop {
+        core::hint::spin_loop()
+    }
+}
+pub(crate) extern "C" fn pack() -> ! {
+    let mut job = JOB.with(|s| s.take().unwrap());
     let mut processed = 0u32;
     loop {
         match job.step() {
@@ -142,5 +187,42 @@ pub fn run(
             Ok(false) => core::hint::spin_loop(),
             Err(_) => halt(),
         }
+        context::complete();
+    }
+}
+
+// Owns no locks, I/O handles or references shared with another task.
+pub(crate) extern "C" fn audit() -> ! {
+    let generation = STARTS.load(Relaxed) + 1;
+    STARTS.store(generation, Relaxed);
+    let mut count = 0u32;
+    loop {
+        count = count.wrapping_add(1);
+        let pattern = core::hint::black_box([count ^ generation; 32]);
+        let before = PACKETS.load(Relaxed);
+        #[cfg(feature = "isolation-lab")]
+        if count == 3 {
+            // Deliberately span an IRQ without yielding. The priority-2
+            // packetizer must run and return to this live call frame.
+            let t = now();
+            while now().wrapping_sub(t) < 1350 {
+                core::hint::spin_loop()
+            }
+        }
+        if core::hint::black_box(&pattern)
+            .iter()
+            .any(|&v| v != count ^ generation)
+        {
+            context::retire_audit()
+        }
+        if PACKETS.load(Relaxed) != before {
+            RESUMED.store(RESUMED.load(Relaxed).wrapping_add(1), Relaxed);
+        }
+        #[cfg(feature = "isolation-lab")]
+        if count == 6 && generation == 1 {
+            context::retire_audit()
+        }
+        AUDITS.store(AUDITS.load(Relaxed).wrapping_add(1), Relaxed);
+        context::complete();
     }
 }

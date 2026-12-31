@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod packet;
+pub mod scheduler;
 use core::num::NonZeroU32;
 use slos_ipc::{Publisher, Sample};
 

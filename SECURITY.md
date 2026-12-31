@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.2 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.3 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -8,12 +8,14 @@ SLOS 0.0.2 is a lab prototype. Run only trusted firmware on an isolated developm
 
 - **允许** 版本查询、只读进度和调度统计、单条样本与固定帧读取。严格匹配大写 ASCII 与 LF。遇到非法字节或超过 16 字节的行，整行丢弃至 LF。未知请求没有副作用。
 - **拒绝** 写内存、改寄存器、启动射频、切换核心、修改周期、上传程序等请求。通道只传定长值。拒绝错误来源、非递增序号和未来时间戳。诊断样本时限 50 ms，帧首样本时限 300 ms。仅允许板级 ADC 格式。CRC 只检查传输错误，无法验证来源。
-- **故障** RT 停止后不伪造数据。GP 仍可返回 HELLO，故 HELLO 只能验证 GP。锁定离线后禁用所有有效数据和状态请求。TIMG0 不再喂狗，目标约 1 s 后复位系统。RAM 固件失效后由启动环境决定后续行为。原 Flash 固件不在 SLOS 的信任评估范围内。两种实验镜像只能在编译期选择，禁止用于日常运行。
-- **栈监测** 固定启用 esp-hal 的两个 CPU 栈保护监测，监测字距栈底 128 字节。越过监测字的写入可能不触发。链接器限制 RAM 代码与数据别名，未配置跨域 PMS 权限或隔离 DMA。参阅[乐鑫内存保护](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/security.html#memory-protection)和[看门狗说明](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/wdts.html)。
+- **故障** RT 停止后不伪造数据。GP 仍可返回 HELLO，故 HELLO 只能验证 GP。锁定离线后禁用所有有效数据和状态请求。TIMG0 不再喂狗，目标约 1 s 后复位系统。RAM 固件失效后由启动环境决定后续行为。原 Flash 固件不在 SLOS 的信任评估范围内。三种实验镜像只能在编译期选择，禁止用于日常运行。
+- **栈监测** 固定启用 esp-hal 的两个 CPU 栈保护监测，监测字距栈底 128 字节。越过监测字的写入可能不触发。CPU 1 切换时检查栈指针范围和对齐、哨兵及现场存储区。未主动破坏任务栈。
+- **硬件权限** 启动时在两个 CPU 注册完中断处理程序后设置共享 SRAM 代码写保护和数据执行限制。GP 在喂狗前回读权限与违规记录。配置未锁定，未隔离任务间数据或 DMA。
+- **局部恢复** 仅允许没有外设、锁和共享借用的固定自检任务主动报告错误。隔离后仅可重启一次。栈检查失败、关键调度错误或 panic 不尝试在原栈展开，依赖停止进度和硬件复位。参阅[乐鑫内存保护](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/security.html#memory-protection)和[看门狗说明](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/wdts.html)。
 - **局限** 两域同权限、共享地址空间。Rust 所有权和类型限制约束正常代码的调用路径，无法防御恶意固件、越权 DMA、硬件调试器、损坏的 HAL 或直接访问寄存器的特权代码。禁止加载不受信任的应用。时延实测不能替代最坏情况分析。
 
 ## Change review
 
-The portable crates use no external production dependencies and forbid unsafe Rust. The board and host also forbid unsafe code in their own sources. Toolchain, HAL, ROM and third-party internals are outside this assertion. Dependency checks cover Cargo's declared normal and build graph. They complement source review and do not sandbox build tools.
+The portable crates use no external production dependencies and forbid unsafe Rust. The host forbids unsafe code. Board code denies it outside the [Xtensa port](boards/xiao-s3/PORT.md). Review each unsafe operation there against the pinned HAL, chip registers and final linker map. No C sources are required in the SLOS tree. Toolchain, HAL, ROM and third-party internals are outside this assertion. Dependency checks cover Cargo's declared normal and build graph. They complement source review and do not sandbox build tools.
 
 Review each new command, endpoint, interrupt and DMA buffer for ownership, bounds, failure mode and denial of service. Add rejection and recovery tests. Any bidirectional control requires a separate policy and an explicit authorization design. Keep device identities, raw flash backups and credentials out of this repository. Report vulnerabilities privately to the maintainers. Do not attach secrets to public issues.

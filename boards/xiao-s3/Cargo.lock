@@ -1196,29 +1196,30 @@ dependencies = [
 
 [[package]]
 name = "slos-gp"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.2"
+version = "0.0.3"
 
 [[package]]
 name = "slos-rt"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-xiao-s3"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-sync",
+ "esp32s3 0.38.0",
  "slos-gp",
  "slos-ipc",
  "slos-rt",

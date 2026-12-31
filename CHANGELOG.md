@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.3 · 2026-12-31
+
+- 中文 · 将全系列硬件共用的 Rust 实时系统目标写入[项目约定](MISSION.md)。引入静态优先级调度、独立栈和现场切换。XIAO S3 实测两核 SRAM 代码写保护、抢占恢复及自检任务限次重启。USB v2 新增只读 KERNEL。仍共享可写内存，尚未接入射频。
+- English · Record the shared Rust RTOS mission. Add fixed-priority scheduling, independent stacks, context switching and USB v2 KERNEL telemetry. Verify code write protection on both CPUs, preemption and one bounded self-test restart. Writable memory stays shared. ADC only.
+- 日本語 · 共通 Rust RTOS の長期目標を明文化。固定優先度、独立スタック、コンテキスト切替、USB v2 KERNEL を追加。両 CPU のコード書き込み保護、プリエンプションからの復帰、自己診断タスクの再起動を実機で検証。書き込み可能なメモリは共有し、受信は ADC のみです。
+
 ## 0.0.2 · 2026-12-31
 
 - 中文 · 系统定时器中断抢占组帧任务。新增硬件看门狗、短暂故障重试、离线锁定、协议 v2 数据帧及实板故障注入测试。当前只接收 D0 ADC，IQ 使用合成数据验证。

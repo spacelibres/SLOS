@@ -1,11 +1,21 @@
 //! Trusted board composition root. No external command can feed or configure the watchdog.
 #![no_std]
 #![no_main]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 mod jobs;
-#[cfg(all(feature = "transient-lab", feature = "stall-lab"))]
+#[allow(unsafe_code)]
+mod port;
+#[cfg(any(
+    all(feature = "transient-lab", feature = "stall-lab"),
+    all(
+        feature = "isolation-lab",
+        any(feature = "stall-lab", feature = "transient-lab")
+    )
+))]
 compile_error!("Choose exactly one fault experiment");
-const MODE: &str = if cfg!(feature = "transient-lab") {
+const MODE: &str = if cfg!(feature = "isolation-lab") {
+    "isolation"
+} else if cfg!(feature = "transient-lab") {
     "transient"
 } else if cfg!(feature = "stall-lab") {
     "stall"
@@ -17,7 +27,7 @@ use core::{fmt::Write, num::NonZeroU32};
 use esp_hal::{
     Blocking,
     clock::CpuClock,
-    system::{Cpu, CpuControl, Stack},
+    system::{Cpu, CpuControl},
     time::{Duration, Instant},
     timer::timg::{MwdtStage, TimerGroup},
     usb::usb_serial_jtag::{Config, TxConfig, UsbSerialJtag},
@@ -30,7 +40,6 @@ use slos_ipc::{
 use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
-static STACK: StaticCell<Stack<16384>> = StaticCell::new();
 static IPC: StaticCell<Channel> = StaticCell::new();
 static STREAM: StaticCell<Pipe> = StaticCell::new();
 const PERIOD: NonZeroU32 = NonZeroU32::new(1000).unwrap();
@@ -90,11 +99,10 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
-    let _guard = manager
-        .start_app_core(STACK.init_with(Stack::new), move || {
-            jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
-        })
-        .unwrap();
+    let _guard = port::context::start(&mut manager, move || {
+        jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
+    });
+    jobs::seal_vectors();
     let mut service = Service::new(rx, Cpu::AppCpu as u8, 50_000, now(), 100_000);
     let mut gate = FeedGate::new(now());
     let mut buf = [0u8; 64];
@@ -103,7 +111,7 @@ fn main() -> ! {
     loop {
         let t = now();
         service.supervise(t);
-        if gate.allow(t, service.live(), jobs::progress()) {
+        if gate.allow(t, service.live() && port::pms::healthy(), jobs::progress()) {
             wdt.feed();
             feeds = feeds.wrapping_add(1);
         }
@@ -123,6 +131,16 @@ fn main() -> ! {
             r = Reply::Offline;
         }
         let _ = match r {
+            Reply::Kernel => {
+                let [changes, preempt, checks, faults, restarts] = port::context::stats();
+                let [audit, starts, resumed] = jobs::audit_stats();
+                writeln!(
+                    usb,
+                    "KERNEL {} {} {changes} {preempt} {checks} {faults} {restarts} {audit} {starts} {resumed}",
+                    u8::from(port::pms::healthy()),
+                    port::pms::denied()
+                )
+            }
             Reply::Hello => writeln!(
                 usb,
                 "SLOS {} {} gp={} period={} rf=0 mode={MODE}",

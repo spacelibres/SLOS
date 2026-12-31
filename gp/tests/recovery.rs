@@ -16,7 +16,13 @@ fn fresh_counter_cannot_hide_supervision_gap() {
     }));
     gp.supervise(100_000);
     assert!(!gp.live());
-    for cmd in [b"HEALTH".as_slice(), b"STATUS", b"FRAME", b"READ"] {
+    for cmd in [
+        b"HEALTH".as_slice(),
+        b"STATUS",
+        b"KERNEL",
+        b"FRAME",
+        b"READ",
+    ] {
         for &ch in cmd {
             assert!(gp.dispatch(ch, || panic!()).is_none())
         }

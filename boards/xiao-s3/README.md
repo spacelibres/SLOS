@@ -20,18 +20,23 @@ cargo run --release --locked -p slos-probe -- COM5
 
 The board workspace uses esp-hal 1.3.0 and Rust linker support from esp-bootloader-esp-idf. The ROM loads the RAM image. No second-stage flash bootloader, Linux kernel, FreeRTOS or radio firmware is installed.
 
+Read the [Xtensa port contract](PORT.md) before changing the HAL, linker script, stack layout or interrupt priorities.
+
 ## USB v2
 
 Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The decimal fields in DATA are core, acquisition sequence, acquisition start in microseconds since boot, raw 12-bit ADC, peak dispatch lateness in microseconds, missed periods and discarded publications.
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.2 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.3 gp=0 period=1000 rf=0 mode=normal |
 | HEALTH | PROGRESS followed by the low 32 bits of the acquisition counter |
 | READ | DATA followed by seven unsigned decimal fields |
 | STATUS | STATUS, IRQ count, samples consumed by the background task, retries, peak ISR body µs, watchdog feeds after startup, maximum absolute inter-IRQ interval error µs |
+| KERNEL | KERNEL followed by ten decimal fields described below |
 | FRAME | BLOCK 168 and LF, then exactly 168 binary bytes |
 | Other | ERR DENIED |
+
+KERNEL is an additive read-only command in 0.0.3. It returns ten u32 values in order. The first is the SRAM permission health flag. The second is a boot test bitmask (0 normally, 3 for verified denials on both CPUs in isolation-lab). Next are context changes, task preemptions, switch checks, audit faults, audit restarts, completed audits, audit entry count and verified audit resumes with packetizer progress. Individual counters can wrap. Each field is read independently. A single line is not an atomic snapshot. Once offline, KERNEL is unavailable.
 
 An idle console typically receives ERR STALE on the first READ. This removes the expired sample. Retry after the next period. ERR EMPTY means no pending sample. ERR INVALID rejects inconsistent metadata. ERR OFFLINE means the supervisor latched a fault. HELLO alone does not certify that the second core is running. Check HEALTH and advancing records with the probe.
 
@@ -58,6 +63,7 @@ All integers are little-endian. Reject unknown formats, truncated transfers, inv
 Only load lab images on a dedicated, bare development board. These are compile-time experiments. The USB console cannot inject a fault. The watchdog resets the MCU and can start the pre-existing flash application. Ensure that application is safe to boot. Only a normal, feature-free build should be left running.
 
 - Normal firmware uses the build commands above. Append `--soak` after the probe's port to check 2048 frames in one run.
+- From boards/xiao-s3 run `cargo +esp build --release --locked --features isolation-lab`. Repeat the RAM load above. From the repository root run `cargo run --release --locked -p slos-probe -- COM5 --isolation`. Expect both boot permission probes, two preemptions with successful resumes, one fault and one fresh audit entry after quarantine. Lab features are mutually exclusive.
 - Build with `--features transient-lab` to skip acquisition on IRQ 256. Load into RAM, then run the already compiled host probe with `COM5 --transient`. Expect one retry and one gap.
 - Build with `--features stall-lab` to disable the interrupt on IRQ 5000. Immediately after RAM load, run the compiled probe with `COM5 --stall`. It checks OFFLINE and listens for the ROM reset reason. No more commands are sent after OFFLINE.
 - Rebuild without features and reload the normal RAM firmware after the experiments. Do not copy binaries between modes.
