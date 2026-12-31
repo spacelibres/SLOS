@@ -1,0 +1,7 @@
+SLOS 2 0.0.12 gp=0 period=1000 rf=0 mode=dma
+PROFILE 0 60 11115 1318 800 608 2128 54 0
+OBJECTS 0 0 111 111 0 0 0
+Damaged frame rejected before BLOCK header
+OFFLINE after 0 ms
+FAULT 9 latched, nine requests offline
+PASS ROM reports TG0WDT_SYS_RST 993 ms after OFFLINE

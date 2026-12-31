@@ -8,7 +8,11 @@ use slos_rt::{
 };
 #[cfg(feature = "rx-lab")]
 mod rx;
-pub(super) const ROWS: usize = if cfg!(feature = "rx-lab") { 18 } else { 5 };
+#[cfg(feature = "rx-lab")]
+pub(super) const ROWS: usize = 5 + slos_gp::RX_KEYS.len();
+#[cfg(not(feature = "rx-lab"))]
+pub(super) const ROWS: usize = 5;
+
 const COUNT: usize = 1024;
 const TAIL: usize = 16;
 const MARK: u32 = 0xd96a_99c3;
@@ -23,7 +27,7 @@ unsafe extern "C" {
     static mut _dump_start: [u32; COUNT + TAIL];
 }
 
-pub(super) fn observe() -> [[u32; 11]; ROWS] {
+pub(super) fn observe(full: bool) -> [[u32; 11]; ROWS] {
     super::require(Resource::PhyBootstrap);
     // SAFETY: dedicated startup. Only the Wi-Fi register clock and two analog
     // control bus power gates, then AGC, DC and PBUS memory. Only rx-lab issues fixed PBUS commands. No TXRF gate.
@@ -79,7 +83,9 @@ pub(super) fn observe() -> [[u32; 11]; ROWS] {
                     && on.dc_mem_force_pu().bit()
                     && on.pbus_mem_force_pu().bit()
                 {
-                    for (dst, rate) in shots[2..5].iter_mut().zip([SLOW, MID, 0]) {
+                    // A post-power-cycle check only needs the slow baseline.
+                    let end = if full { 5 } else { 3 };
+                    for (dst, rate) in shots[2..end].iter_mut().zip([SLOW, MID, 0]) {
                         *dst = snapshot(rate);
                         if !complete(dst) {
                             break;
@@ -87,7 +93,7 @@ pub(super) fn observe() -> [[u32; 11]; ROWS] {
                     }
                 }
                 #[cfg(feature = "rx-lab")]
-                if shots[..5].iter().all(complete) {
+                if full && shots[..5].iter().all(complete) {
                     shots[5..].copy_from_slice(&rx::run());
                 }
                 mem.modify(|_, w| {

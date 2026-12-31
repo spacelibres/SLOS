@@ -2,6 +2,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod dc;
 pub mod device;
 pub mod hal;
 pub mod iq;

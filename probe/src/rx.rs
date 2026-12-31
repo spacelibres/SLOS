@@ -1,4 +1,5 @@
 //! Static startup evidence only. A second read must match, never retrigger.
+pub(crate) mod dc;
 use super::{Read, Result, Write, ask, fields};
 
 pub(super) const KEYS: [&str; 13] = [
@@ -76,7 +77,10 @@ pub(super) fn check(link: &mut (impl Read + Write)) -> Result<()> {
             return Err("RX cache changed".into());
         }
     }
-    for key in ["RXSTART", "RXON 1", "TX", "TUNE", "WRITEREG"] {
+    dc::check(link)?;
+    for key in [
+        "RXDSET 1", "RXTRIM", "RXSTART", "RXON 1", "TX", "TUNE", "WRITEREG",
+    ] {
         if ask(link, key.as_bytes())? != "ERR DENIED" {
             return Err("RX mutation accepted".into());
         }

@@ -633,4 +633,53 @@ theorem rx_window_edges (a b c d : ℕ) (ha : a < 1024) (hb : b < 1024)
 #print axioms rx_host_width
 #print axioms rx_window_edges
 
+-- DC control uses sums of 4096 offset-binary codes. These are arithmetic
+-- and admission contracts only, not a claim of analog linearity.
+theorem dc_span (lo hi : ℕ) (l : lo < 512*4096) (h : 512*4096 < hi)
+    (small : 12*4096 ≤ hi-lo) (large : hi-lo ≤ 48*4096) :
+    0 < hi-lo ∧ lo < hi ∧ hi-lo ≤ 196608 := by omega
+
+theorem dc_signed_width (s : ℤ) (hs : 0 ≤ s ∧ s ≤ 1023*4096)
+    (d : ℤ) (hd : 12*4096 ≤ d ∧ d ≤ 48*4096) :
+    let e := 512*4096-s
+    (-(2^31) < e) ∧ e < 2^31 ∧
+    32*e+d/2 < 2^31 ∧ 32*(-e)+d/2 < 2^31 := by
+  dsimp
+  omega
+
+-- For a positive denominator, nearest rounding is within half of a step.
+theorem dc_round (err d : ℕ) (hd : 0 < d) :
+    let q := (32*err + d/2)/d
+    2*(d*q) ≤ 64*err + d ∧ 64*err ≤ 2*(d*q) + d := by
+  have h := Nat.div_add_mod (32*err + d/2) d
+  have r := Nat.mod_lt (32*err + d/2) hd
+  dsimp
+  omega
+
+theorem dc_exact_half (n k d : ℕ) (hd : 0 < d)
+    (tie : 2*n = 2*(d*k)+d) :
+    (n + d/2)/d = k+1 := by
+  have eq : n+d/2=d*(k+1) := by rw [Nat.mul_add, Nat.mul_one]; omega
+  rw [eq, Nat.mul_div_cancel_left _ hd]
+
+theorem dc_within_sweep (code move : ℤ)
+    (accepted : 240 ≤ code+move ∧ code+move ≤ 272) :
+    -16 ≤ code+move-256 ∧ code+move-256 ≤ 16 ∧
+    0 ≤ code+move ∧ code+move < 512 := by omega
+
+theorem dc_axis_separation (primary cross : ℤ)
+    (a : 12*4096 ≤ primary) (b : -3*4096 ≤ cross ∧ cross ≤ 3*4096) :
+    4*cross ≤ primary ∧ -4*cross ≤ primary := by omega
+
+theorem dc_held_bound (s : ℤ) (h : -2*4096 ≤ s-512*4096 ∧ s-512*4096 ≤ 2*4096) :
+    510*4096 ≤ s ∧ s ≤ 514*4096 := by omega
+
+#print axioms dc_span
+#print axioms dc_signed_width
+#print axioms dc_round
+#print axioms dc_exact_half
+#print axioms dc_within_sweep
+#print axioms dc_axis_separation
+#print axioms dc_held_bound
+
 end SLOS

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.12 · 2026-12-31
+
+- 中文 · S3 只收实验新增四路直流偏置扫描、两步有界校正、独立窗口及中点回退验证。复测调制解调器重新上电后的数字基线。新增无堆 Rust 模型、主机独立复算和[六次板测记录](verification/v12/README.md)。射频接收仍未确认。
+- English · Added four DC sweeps, two bounded trim steps, independent host checks, held-out windows and modem baseline recovery. Six hardware trials passed. RF reception remains unverified.
+- 日本語 · 直流偏りの 4 系統の測定、2 段階補正、ホスト側の独立検算、未使用区間での検証、再給電後の基準値確認を追加しました。実機試験 6 回を検証し、無線受信は未確認です。
+
 ## 0.0.11 · 2026-12-31
 
 - 中文 · 新增 S3 只收实验、PBUS 回读与恢复检查、分量统计和五次实机记录复核。两路变化可重复，尚有直流偏置，未证实天线接收。[实测](verification/v11/README.md)

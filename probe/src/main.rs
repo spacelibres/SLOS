@@ -428,7 +428,7 @@ fn main() -> Result<()> {
     if experiment == "rx" {
         rx::check(&mut link)?;
     } else if matches!(experiment, "normal" | "phy" | "dump") {
-        for key in rx::KEYS {
+        for key in rx::KEYS.into_iter().chain(rx::dc::KEYS) {
             if ask(&mut link, key.as_bytes())? != "ERR DENIED" {
                 return Err("unexpected RX interface".into());
             }

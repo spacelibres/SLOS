@@ -190,13 +190,34 @@ pub(crate) fn run() -> Report {
         slos_rt::phy::trial_with(&mut p, XTAL, || {
             #[cfg(feature = "dump-lab")]
             {
-                dump = super::dump::observe();
+                dump = super::dump::observe(true);
             }
         })
         .map(|(reading, ())| reading)
     } else {
         Err(rejected.err().unwrap_or(Failure::Counter))
     };
+    #[cfg(feature = "rx-lab")]
+    // Distinguish passive settling from a fresh, fully restored power/reset cycle.
+    // This second trial cannot issue receiver commands or publish partial evidence.
+    if result.is_ok() && dump[5][9..] == [1, 1] {
+        match slos_rt::phy::trial_with(&mut p, XTAL, || {
+            let check = super::dump::observe(false);
+            if check[..3]
+                .iter()
+                .zip([3, 15, 463])
+                .all(|(r, flags)| matches!(r,[2,f,65536,1,62..=74,1024,0,0,0,1,0] if *f==flags))
+            {
+                check[2]
+            } else {
+                [0; 11]
+            }
+        }) {
+            Ok((_, row)) => dump[super::dump::ROWS - 1] = row,
+            Err(Failure::Restore) => crate::stop(Fatal::Integrity),
+            Err(_) => {}
+        }
+    }
     let (code, edges, hz) = match result {
         Ok(r) => (0, r.edges, r.slow_hz),
         Err(Failure::Restore) => crate::stop(Fatal::Integrity),

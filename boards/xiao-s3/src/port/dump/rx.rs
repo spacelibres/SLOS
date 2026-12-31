@@ -4,6 +4,7 @@ use super::{MID, SLOW, complete, measure, snapshot};
 use crate::stop;
 use slos_rt::{protection::Fatal, window::Moments};
 
+mod dc;
 const CLOCK: usize = 0x6000_6110;
 const BUS: usize = 0x6000_6104;
 const ROUTE: usize = 0x6000_610c;
@@ -55,11 +56,18 @@ fn values() -> [u32; 7] {
         b >> 18 & 511,
     ]
 }
-fn command(index: usize, on: bool) -> bool {
+fn command(index: usize, expected: u32) -> bool {
+    // Only the four offset controls admit non-default, nonzero values.
+    if index >= SETTINGS.len()
+        || (expected != 0
+            && expected != SETTINGS[index]
+            && (index >= 4 || !(240..=272).contains(&expected)))
+    {
+        return false;
+    }
     if !tx_idle() || read(BUS) & 3 != 1 {
         return false;
     }
-    let expected = if on { SETTINGS[index] } else { 0 };
     let cmd = (read(BUS) & !FIELD) | SELECTORS[index] | (expected << 6);
     write(BUS, cmd | 2);
     let mut idle = false;
@@ -120,7 +128,7 @@ fn reset(writes: usize) -> bool {
     let mut ok = true;
     for index in CLEAR {
         if index < writes {
-            ok &= command(index, false);
+            ok &= command(index, 0);
         }
     }
     ok && values() == [0; 7]
@@ -164,9 +172,9 @@ fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
             if !s.clock(mask) {
                 return false;
             }
-            for n in 0..SETTINGS.len() {
+            for (n, setting) in SETTINGS.into_iter().enumerate() {
                 *writes = n + 1;
-                if !command(n, true) {
+                if !command(n, setting) {
                     return false;
                 }
             }
@@ -209,7 +217,7 @@ fn observe(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
         0,
         0,
     ];
-    true
+    dc::run(s, rows)
 }
 pub(super) fn run() -> Rows {
     let mut rows = [[0; 11]; slos_gp::RX_KEYS.len()];
@@ -235,10 +243,12 @@ pub(super) fn run() -> Rows {
         stop(Fatal::Integrity)
     }
     rows[11] = snapshot(SLOW);
+    delay(10000);
+    rows[27] = snapshot(SLOW);
     if !s.verify() {
         stop(Fatal::Integrity)
     }
     rows[0][9] = u32::from(success);
-    rows[0][10] = u32::from(complete(&rows[11]));
+    rows[0][10] = u32::from(complete(&rows[11]) && complete(&rows[27]));
     rows
 }

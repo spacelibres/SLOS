@@ -153,6 +153,10 @@ fn rx_key_space_is_closed_and_offline_safe() {
     for k in [
         b"RX".as_slice(),
         b"RXSTART",
+        b"RXDSET 0",
+        b"RXD0L",
+        b"RXDTESTX",
+        b"RXREBOOT 1",
         b"RXON 1",
         b"RXPATHX",
         b"rxon",
@@ -166,7 +170,14 @@ fn rx_key_space_is_closed_and_offline_safe() {
         assert_eq!(request(&mut service, key.as_bytes(), 0), Dump(i + 5));
     }
     #[cfg(not(feature = "rx-lab"))]
-    for key in [b"RXPATH".as_slice(), b"RXON", b"RXSTATS"] {
+    for key in [
+        b"RXPATH".as_slice(),
+        b"RXON",
+        b"RXSTATS",
+        b"RXDAL",
+        b"RXREBOOT",
+        b"RXDSET",
+    ] {
         assert_eq!(request(&mut service, key, 0), Denied);
     }
     service.supervise(100);
