@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.26"
+version = "0.0.27"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -12,6 +12,7 @@ stall-lab = []
 usb-lab = []
 dump-lab = []
 sense-lab = ["dump-lab"]
+handoff-lab = ["bus-lab"]
 cycle-lab = ["bus-lab"]
 bus-lab = ["gate-lab"]
 gate-lab = ["sense-lab"]

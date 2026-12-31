@@ -50,3 +50,7 @@ The server implements [MCP initialization](https://modelcontextprotocol.io/speci
 ### 0.0.26
 
 Read `slos_c6_verify({}).rx_v26` for the observed selector values, ROM controls and two [ABBA trials](../verification/v26/README.md). Each rate and mode has four phase powers, a relative B/A comparison, maximum absolute I/Q correlation and four real circular autocorrelations. Rates are measured in millions of cursor positions per board second. Only the last lap of each run was analyzed. `slos_verify({}).s3_v26` checks the six delivery gaps and tagged console totals. These are local aggregate checks with no device access.
+
+### 0.0.27
+
+Read `slos_c6_verify({}).handoff_v27` for both [RAM trials](../verification/v27/README.md). Compare minimum headroom in cursor words, peak processing time, profile lengths, completed 1,024-word sums and tails. Profiles 79 and 80 vary. The estimator timed out before and after each run. The audit checks aggregate consistency and subsequent D0 telemetry. It never contacts a board and cannot identify an antenna signal.

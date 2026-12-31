@@ -2,6 +2,7 @@
 //! Only runs before starting either consumer. See PORT.md for provenance.
 use crate::now;
 use core::sync::atomic::{Ordering::SeqCst, fence};
+#[cfg(not(feature = "handoff-lab"))]
 use slos_rt::window::{Window, signed10};
 
 const CTRL: usize = 0x600a_9004;
@@ -83,7 +84,20 @@ pub fn cycles(rows: &mut [[u32; 17]], mut feed: impl FnMut()) {
         feed();
     }
 }
-#[cfg(all(feature = "bus-lab", not(feature = "cycle-lab")))]
+#[cfg(feature = "handoff-lab")]
+mod handoff;
+#[cfg(feature = "handoff-lab")]
+pub fn handoffs(mut feed: impl FnMut()) -> [[u32; 17]; 6] {
+    [70, 77, 79, 80, 83, 85].map(|profile| {
+        let row = capture(WORDS, 3, true, 15, profile);
+        feed();
+        row
+    })
+}
+#[cfg(all(
+    feature = "bus-lab",
+    not(any(feature = "cycle-lab", feature = "handoff-lab"))
+))]
 pub fn buses() -> [[u32; 17]; 32] {
     core::array::from_fn(|i| {
         capture(
@@ -266,66 +280,80 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     }
     write(LANES, order);
     write(SOURCE, route);
-    let circular = cfg!(feature = "cycle-lab");
-    let config = count as u32 | (divider << 15) | (u32::from(circular) << 17);
-    #[cfg(feature = "cycle-lab")]
-    let mut advance = [0; 4];
-    write(CTRL, config | DONE);
-    let ready = read(CTRL);
-    row[0] = 1;
-    row[1] = ready;
-    row[2] = read(LANES);
-    row[3] = read(SOURCE);
-    if ready & 0x7ffff == config
-        && row[2] == order
-        && (row[3] ^ route) & (if circular { !0x3fff } else { u32::MAX }) == 0
+    #[cfg(feature = "handoff-lab")]
     {
-        fence(SeqCst);
-        // SAFETY: only bank 2, no RAM access until the owner is returned.
-        bank.modify(|_, w| unsafe { w.sram_usage().bits(4) });
-        fence(SeqCst);
-        assert_eq!(bank.read().bits(), owner | 0x400);
-        let t = now();
-        write(CTRL, config | ENABLE);
-        let done = if circular {
-            #[cfg(feature = "cycle-lab")]
-            {
-                advance = cycle::track(t);
-            }
-            #[cfg(feature = "cycle-lab")]
-            {
-                advance[0] == 8
-            }
-            #[cfg(not(feature = "cycle-lab"))]
-            {
-                unreachable!()
-            }
-        } else {
-            write(CTRL, config | ENABLE | TRIGGER);
+        assert_eq!((count, divider, source), (WORDS, 3, 15));
+        assert_eq!(read(LANES), order);
+        assert_eq!(read(SOURCE) & 0x78000, 15 << 15);
+        handoff::transfer(owner, &mut row);
+    }
+    #[cfg(not(feature = "handoff-lab"))]
+    {
+        let circular = cfg!(feature = "cycle-lab");
+        let config = count as u32 | (divider << 15) | (u32::from(circular) << 17);
+        #[cfg(feature = "cycle-lab")]
+        let mut advance = [0; 4];
+        write(CTRL, config | DONE);
+        let ready = read(CTRL);
+        row[0] = 1;
+        row[1] = ready;
+        row[2] = read(LANES);
+        row[3] = read(SOURCE);
+        if ready & 0x7ffff == config
+            && row[2] == order
+            && (row[3] ^ route) & (if circular { !0x3fff } else { u32::MAX }) == 0
+        {
+            fence(SeqCst);
+            // SAFETY: only bank 2, no RAM access until the owner is returned.
+            bank.modify(|_, w| unsafe { w.sram_usage().bits(4) });
+            fence(SeqCst);
+            assert_eq!(bank.read().bits(), owner | 0x400);
+            let t = now();
             write(CTRL, config | ENABLE);
-            loop {
-                if read(CTRL) & DONE != 0 {
-                    break true;
+            let done = if circular {
+                #[cfg(feature = "cycle-lab")]
+                {
+                    advance = cycle::track(t);
                 }
-                if now() - t >= 2000 {
-                    break false;
+                #[cfg(feature = "cycle-lab")]
+                {
+                    advance[0] == 8
                 }
-            }
-        };
-        row[4] = (now() - t) as u32;
-        write(CTRL, 0);
-        assert_eq!(read(CTRL) & (ENABLE | TRIGGER), 0);
-        fence(SeqCst);
-        bank.modify(|_, w| unsafe { w.sram_usage().bits(0) });
-        fence(SeqCst);
-        assert_eq!(bank.read().bits(), owner);
-        row[0] = if done { 3 } else { 2 };
+                #[cfg(not(feature = "cycle-lab"))]
+                {
+                    unreachable!()
+                }
+            } else {
+                write(CTRL, config | ENABLE | TRIGGER);
+                write(CTRL, config | ENABLE);
+                loop {
+                    if read(CTRL) & DONE != 0 {
+                        break true;
+                    }
+                    if now() - t >= 2000 {
+                        break false;
+                    }
+                }
+            };
+            row[4] = (now() - t) as u32;
+            write(CTRL, 0);
+            assert_eq!(read(CTRL) & (ENABLE | TRIGGER), 0);
+            fence(SeqCst);
+            bank.modify(|_, w| unsafe { w.sram_usage().bits(0) });
+            fence(SeqCst);
+            assert_eq!(bank.read().bits(), owner);
+            row[0] = if done { 3 } else { 2 };
+        }
     }
     write(CTRL, DONE);
     write(CTRL, prev & !DONE);
     write(SOURCE, src);
     write(LANES, lanes);
-    let mask = if circular { !0x3fff } else { u32::MAX };
+    let mask = if cfg!(any(feature = "cycle-lab", feature = "handoff-lab")) {
+        !0x3fff
+    } else {
+        u32::MAX
+    };
     assert_eq!(read(SOURCE) & mask, src & mask);
     assert_eq!(read(LANES), lanes);
     assert_eq!(read(CTRL) & !DONE, prev & !DONE);
@@ -359,73 +387,79 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         ],
         init
     );
-    #[cfg(feature = "bus-lab")]
-    let mut spans = [(511_i32, -512_i32); 2];
-    let mut summary = Window::default();
-    #[cfg(feature = "cycle-lab")]
-    let stats = {
-        // SAFETY: engine stopped, HP owns the entire bank again, no concurrent access.
-        let words = unsafe { &*ptr.add(2 * WORDS).cast::<[u32; WORDS]>() };
-        slos_rt::c6_signal::moments(words)
-    };
-    for i in 0..4 * WORDS {
-        // SAFETY: HP owns all four banks again. Discard every raw word.
-        let word = unsafe { ptr.add(i).read_volatile() };
-        if (2 * WORDS..2 * WORDS + count).contains(&i) {
-            row[11] += u32::from(word != MARK && word >> 20 != 0);
-            #[cfg(feature = "bus-lab")]
-            for (lane, (lo, hi)) in spans.iter_mut().enumerate() {
-                let value = i32::from(signed10(word >> (10 * lane)));
-                *lo = (*lo).min(value);
-                *hi = (*hi).max(value);
-            }
-            summary.push(
-                (word != MARK).then(|| (signed10(word), signed10(word >> 10))),
-                -512,
-                511,
-            );
-        } else if word != MARK {
-            row[10] += 1
-        }
-        unsafe { ptr.add(i).write_volatile(0) }
-    }
-    for i in 0..4 * WORDS {
-        assert_eq!(unsafe { ptr.add(i).read_volatile() }, 0)
-    }
-    #[cfg(feature = "bus-lab")]
-    for (lane, (lo, hi)) in spans.into_iter().enumerate() {
-        // Low half retains monitor min/max. Saturate each span at 255 codes.
-        row[16] |= ((hi - lo).min(255) as u32) << (16 + lane * 8);
-    }
-    row[5..10].copy_from_slice(&[
-        summary.written,
-        summary.changes[0],
-        summary.changes[1],
-        summary.rails,
-        summary.nonzero,
-    ]);
-    assert_eq!(row[10], 0, "write outside requested window");
-    match row[0] {
-        2 => assert_eq!(row[5], 0, "partial write on timeout"),
-        3 => assert_eq!(row[5], count as u32, "short window"),
-        _ => panic!("invalid route configuration"),
-    }
-    #[cfg(feature = "cycle-lab")]
+    #[cfg(feature = "handoff-lab")]
+    handoff::finish(&mut row);
+    #[cfg(not(feature = "handoff-lab"))]
     {
-        assert_eq!(row[8], 0);
-        assert_eq!(row[11], 0);
-        let flags = 16
-            | (u32::from(!matches!(mode, 70 | 85)) * 96)
-            | (u32::from(matches!(mode, 77..=83)) << 28)
-            | (u32::from(matches!(mode, 78..=83)) << 27);
-        assert_eq!(row[13], flags);
-        assert!(advance[3] < 1024, "unobserved cursor interval");
-        assert_eq!(row[16] & 65535, 0x7f7f);
-        assert!((2000..=2010).contains(&row[14]));
-        row = [
-            mode, divider, row[15], advance[0], advance[1], advance[2], advance[3], row[9], row[6],
-            row[7], stats[0], stats[1], stats[2], stats[3], stats[4], stats[5], stats[6],
-        ];
+        #[cfg(feature = "bus-lab")]
+        let mut spans = [(511_i32, -512_i32); 2];
+        let mut summary = Window::default();
+        #[cfg(feature = "cycle-lab")]
+        let stats = {
+            // SAFETY: engine stopped, HP owns the entire bank again, no concurrent access.
+            let words = unsafe { &*ptr.add(2 * WORDS).cast::<[u32; WORDS]>() };
+            slos_rt::c6_signal::moments(words)
+        };
+        for i in 0..4 * WORDS {
+            // SAFETY: HP owns all four banks again. Discard every raw word.
+            let word = unsafe { ptr.add(i).read_volatile() };
+            if (2 * WORDS..2 * WORDS + count).contains(&i) {
+                row[11] += u32::from(word != MARK && word >> 20 != 0);
+                #[cfg(feature = "bus-lab")]
+                for (lane, (lo, hi)) in spans.iter_mut().enumerate() {
+                    let value = i32::from(signed10(word >> (10 * lane)));
+                    *lo = (*lo).min(value);
+                    *hi = (*hi).max(value);
+                }
+                summary.push(
+                    (word != MARK).then(|| (signed10(word), signed10(word >> 10))),
+                    -512,
+                    511,
+                );
+            } else if word != MARK {
+                row[10] += 1
+            }
+            unsafe { ptr.add(i).write_volatile(0) }
+        }
+        for i in 0..4 * WORDS {
+            assert_eq!(unsafe { ptr.add(i).read_volatile() }, 0)
+        }
+        #[cfg(feature = "bus-lab")]
+        for (lane, (lo, hi)) in spans.into_iter().enumerate() {
+            // Low half retains monitor min/max. Saturate each span at 255 codes.
+            row[16] |= ((hi - lo).min(255) as u32) << (16 + lane * 8);
+        }
+        row[5..10].copy_from_slice(&[
+            summary.written,
+            summary.changes[0],
+            summary.changes[1],
+            summary.rails,
+            summary.nonzero,
+        ]);
+        assert_eq!(row[10], 0, "write outside requested window");
+        match row[0] {
+            2 => assert_eq!(row[5], 0, "partial write on timeout"),
+            3 => assert_eq!(row[5], count as u32, "short window"),
+            _ => panic!("invalid route configuration"),
+        }
+        #[cfg(feature = "cycle-lab")]
+        {
+            assert_eq!(row[8], 0);
+            assert_eq!(row[11], 0);
+            let flags = 16
+                | (u32::from(!matches!(mode, 70 | 85)) * 96)
+                | (u32::from(matches!(mode, 77..=83)) << 28)
+                | (u32::from(matches!(mode, 78..=83)) << 27);
+            assert_eq!(row[13], flags);
+            assert!(advance[3] < 1024, "unobserved cursor interval");
+            assert_eq!(row[16] & 65535, 0x7f7f);
+            assert!((2000..=2010).contains(&row[14]));
+            row = [
+                mode, divider, row[15], advance[0], advance[1], advance[2], advance[3], row[9],
+                row[6], row[7], stats[0], stats[1], stats[2], stats[3], stats[4], stats[5],
+                stats[6],
+            ];
+        }
     }
     row
 }

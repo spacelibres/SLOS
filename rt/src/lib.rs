@@ -8,6 +8,7 @@ pub mod dc;
 pub mod decimate;
 pub mod device;
 pub mod hal;
+pub mod handoff;
 pub mod iq;
 pub mod objects;
 pub mod packet;

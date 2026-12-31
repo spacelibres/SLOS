@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.27 · 2027-01-01
+
+- 中文 · C6 增加双区实时轮换、逐字检查和连续 1,024 点求和，MCP 与 Skill 支持复核。新增 11 项 Lean 证明。[实测和未通过的试验](verification/v27/README.md)
+- English · Added C6 two-bank validation, continuous block sums, timing and estimator controls, evidence replay and 11 Lean proofs. RF origin remains open.
+- 日本語 · C6 の 2 領域の切替、連続した 1,024 点の集計、時間検査と推定器の対照実験を追加しました。MCP、Skill と Lean の検証を更新しました。
+
 ## 0.0.26 · 2027-01-01
 
 - 中文 · 修正 C6 接收选择项的回读位置，保留 ROM 位置对照。新增三档环形写入、天线开关 ABBA 对照、方差与相关性核验。S3 使用逐条编号的状态回复，交付压力试验扩至六次暂停。MCP、Skill 与 9 项 Lean 证明同步更新。[实测和失败记录](verification/v26/README.md)

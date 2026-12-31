@@ -98,3 +98,7 @@ The C6 `bus-lab` image owns the modem exclusively during startup. It uses experi
 ### 0.0.26
 
 The experimental C6 cycle mode drives GPIO3 and GPIO14 on the XIAO board only. Keep these pins dedicated. The external port may be unconnected. The image does not initiate transmission or accept host-selected registers. Its watch timer advances only after a completed window during the sweep. A failure invalidates the whole trial. The S3 ticket is an ordering check within one connection. It does not provide authentication or authorize any additional device access.
+
+### 0.0.27
+
+Only the exclusive C6 handoff experiment alternates SRAM ownership. The two permitted active field values are 2 and 4. All other banks stay outside the consumer. The CPU never borrows an active bank. A malformed word, guard change, bad index or missed time budget invalidates the run. Partial scrubbing on reset or power loss is possible. The completed experiment clears the reserved region with readback. The bounded callback must stay local and nonblocking. Aggregate replay cannot authenticate a device or certify RF origin.

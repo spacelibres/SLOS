@@ -1452,4 +1452,70 @@ theorem ticket_long_trial : 2048*17 = 34816 ∧ 34816 < 456976 ∧ 8*17*8 = 1088
 #print axioms ticket_radix
 #print axioms ticket_long_trial
 
+/- C6 two-region handoff. Word offsets from the reserved area base.
+   The rate assumption is a measured digital cursor slope, not an RF clock. -/
+theorem c6_bank_separation (i j : ℕ) (hi : i < 16384) (hj : j < 16384) :
+    i < 32768+j ∧ 32768+j < 65536 ∧
+    0x40820000 + 4*i < 0x40830000 ∧
+    0x40840000 + 4*j < 0x40850000 := by omega
+
+theorem c6_retire_split (first count : ℕ) (hf : first < 16384)
+    (hc : 13312 ≤ count ∧ count ≤ 13440) :
+    let head := min (16384-first) count
+    head ≤ 16384-first ∧ count-head ≤ first ∧
+    head+(count-head) = count ∧ 16384-count ≥ 2944 := by
+  dsimp
+  omega
+
+theorem c6_single_wrap (first count : ℕ) (hf : first < 16384)
+    (hc : 13312 ≤ count ∧ count ≤ 13440) :
+    let last := (first+count)%16384
+    (first+count = last ∧ first < last) ∨
+    (first+count = 16384+last ∧ last < first) := by
+  dsimp
+  omega
+
+theorem c6_stream_step (total wraps first count : ℕ)
+    (ht : total = 16384*wraps+first) (hf : first < 16384)
+    (hc : 13312 ≤ count ∧ count ≤ 13440) :
+    total+count = 16384*(wraps + (if (first+count)%16384 < first then 1 else 0)) +
+      (first+count)%16384 := by
+  split <;> omega
+
+theorem c6_search_injective (p i j : ℕ) (a : i < 96) (b : j < 96)
+    (same : (p+16368+i)%16384 = (p+16368+j)%16384) : i = j := by omega
+
+theorem c6_no_hidden_lap (elapsed advance : ℕ) (budget : elapsed < 900)
+    (slope : advance ≤ 16*elapsed+128) : advance < 16384 := by omega
+
+theorem c6_retire_budget (advance : ℕ) (ok : advance < 13312) :
+    0 < 13312-advance ∧ advance + (13312-advance) = 13312 := by omega
+
+theorem c6_report_bound :
+    4*64+2*1024 = 2304 ∧ 2304*13440 < 4294967295 ∧
+    1024*900*16 < 4294967295 := by decide
+
+#print axioms c6_bank_separation
+#print axioms c6_retire_split
+#print axioms c6_single_wrap
+#print axioms c6_stream_step
+#print axioms c6_search_injective
+#print axioms c6_no_hidden_lap
+#print axioms c6_retire_budget
+#print axioms c6_report_bound
+
+theorem c6_packed_sum (lo hi : ℕ) (a : lo ≤ 1024*1023) (b : hi ≤ 1024*1023) :
+    lo + hi*1024 < 4294967296 ∧ (lo + hi*1024 - lo) / 1024 = hi := by omega
+
+theorem c6_block_step (n count pending blocks : ℕ)
+    (a : n = 1024*blocks+pending) :
+    n+count = 1024*(blocks+(pending+count)/1024) + (pending+count)%1024 := by omega
+
+theorem c6_block_capacity (pending count : ℕ) (a : pending < 1024) (b : count ≤ 13440) :
+    (pending+count)/1024 ≤ 14 ∧ (pending+count)%1024 < 1024 := by omega
+
+#print axioms c6_packed_sum
+#print axioms c6_block_step
+#print axioms c6_block_capacity
+
 end SLOS

@@ -10,6 +10,7 @@ mod port;
 #[cfg(any(
     all(feature = "usb-lab", any(feature = "dump-lab", feature = "stall-lab")),
     all(feature = "dump-lab", feature = "stall-lab"),
+    all(feature = "cycle-lab", feature = "handoff-lab"),
     all(
         feature = "sense-lab",
         any(feature = "clock-lab", feature = "path-lab")
@@ -104,6 +105,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
 } else if cfg!(feature = "usb-lab") {
     "usb"
+} else if cfg!(feature = "handoff-lab") {
+    "handoff"
 } else if cfg!(feature = "cycle-lab") {
     "cycle"
 } else if cfg!(feature = "bus-lab") {
@@ -233,7 +236,12 @@ fn main() -> ! {
         }
         rows
     };
-    #[cfg(all(feature = "bus-lab", not(feature = "cycle-lab")))]
+    #[cfg(feature = "handoff-lab")]
+    let sense_report = port::dump::handoffs(|| wdt.feed());
+    #[cfg(all(
+        feature = "bus-lab",
+        not(any(feature = "cycle-lab", feature = "handoff-lab"))
+    ))]
     let sense_report = port::dump::buses();
     #[cfg(all(feature = "gate-lab", not(feature = "bus-lab")))]
     let sense_report = port::dump::gates();
@@ -328,7 +336,9 @@ fn main() -> ! {
             let (tag, row, last) = ("C6C", &clock_report[index][..], clock_report.len());
             #[cfg(feature = "sense-lab")]
             let (tag, row, last) = (
-                if cfg!(feature = "cycle-lab") {
+                if cfg!(feature = "handoff-lab") {
+                    "C6H"
+                } else if cfg!(feature = "cycle-lab") {
                     "C6Y"
                 } else if cfg!(feature = "bus-lab") {
                     "C6B"

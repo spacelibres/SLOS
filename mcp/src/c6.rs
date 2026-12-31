@@ -445,8 +445,70 @@ fn reject_changed_bus_controls() {
     }
 }
 
+const HANDOFF: &str = include_str!("../../verification/v27/c6-handoff.txt");
+const REPLAY: &str = include_str!("../../verification/v27/c6-repeat.txt");
+fn handoff(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.27 handoff 1000 rf=0") {
+        return Err("handoff image");
+    }
+    let rows = lines.by_ref().take(6);
+    let [n, w, t, peak, margin] = slos_rt::handoff::verify(rows).ok_or("bank audit")?;
+    let totals = format!(
+        "HANDOFF segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} rf=0"
+    );
+    if lines.next() != Some(totals.as_str()) {
+        return Err("handoff totals");
+    }
+    let (expiry, gap, adc) = timing(lines)?;
+    let mut phases = Vec::new();
+    for line in log.lines().skip(1).take(6) {
+        let fields: Vec<u32> = line
+            .split_ascii_whitespace()
+            .skip(1)
+            .take(17)
+            .map(|v| v.parse())
+            .collect::<std::result::Result<_, _>>()
+            .map_err(|_| "handoff row")?;
+        phases.push(
+            json!({"profile":fields[0],"segments":fields[2],"words":fields[3],
+          "elapsed_us":fields[4],"wraps":fields[13],"blocks":fields[9]>>8,"tail":fields[3]%1024,
+          "changed_sums":fields[10]>>8,"varying_segments":fields[11],
+          "estimator_us":[fields[16]&65535,fields[16]>>16]}),
+        );
+    }
+    Ok(
+        json!({"segments":n,"words":w,"elapsed_us":t,"peak_us":peak,"margin_words":margin,
+        "profiles":phases,"estimator_timeouts":12,"fragment_us":expiry,"max_host_gap_us":gap,
+        "after_handoff":adc,"rf_verified":false}),
+    )
+}
+
+#[test]
+fn reject_bad_handoffs() {
+    for log in [HANDOFF, REPLAY] {
+        handoff(log).unwrap();
+        for bad in [
+            log.replace("rf=0", "rf=1"),
+            log.replace("HANDOFF segments=2304", "HANDOFF segments=2303"),
+            log.replace("C6H 80", "C6H 79"),
+            format!("{log}extra"),
+        ] {
+            assert!(handoff(&bad).is_err());
+        }
+        for index in 1..=17 {
+            let mut lines: Vec<_> = log.lines().map(str::to_string).collect();
+            let mut row: Vec<_> = lines[3].split_ascii_whitespace().collect();
+            row[index] = "4294967295";
+            lines[3] = row.join(" ");
+            assert!(handoff(&lines.join("\n")).is_err());
+        }
+    }
+}
+
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["handoff_v27"] = json!({"source":"embedded verification/v27 c6-handoff and c6-repeat","trials":[handoff(HANDOFF)?,handoff(REPLAY)?],"filter_length":1024,"rf_verified":false});
     report["rx_v26"] = json!({"source":"embedded verification/v26 c6-bus, c6-cycle and c6-repeat",
         "bus":bus(MAPPED,true)?,"selector_profile_80":[393,256],"trials":[cycle(CYCLE)?,cycle(AGAIN)?],
         "rf_verified":false});

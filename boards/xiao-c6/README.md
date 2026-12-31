@@ -1,12 +1,14 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.26
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.27
 
-[实测与边界](../../verification/v26/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v27/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
-gate-lab、bus-lab 和 cycle-lab 仅限独占开发板，会复位数字前端。后者还会操作实验性接收字段。来源 15 的两路变化很小，尚未确定其物理来源。
+gate-lab、bus-lab、cycle-lab 和 handoff-lab 仅限独占开发板，会复位数字前端。后者还会操作实验性接收字段。来源 15 的两路变化很小，尚未确定其物理来源。
 
 cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先板载、再外接口两次、最后板载。仅核对 GPIO 输出锁存。没有外部受控源时不能据此认定天线接收。
+
+For the two-bank test, build with `--features handoff-lab`, wait 6 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The firmware only reports aggregate counters and leaves the antenna switch alone.
 
 ## RAM-only procedure
 

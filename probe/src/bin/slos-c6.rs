@@ -333,6 +333,16 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
+fn handoff(p: &mut (impl Read + Write)) -> Result<()> {
+    let rows = frozen(p, 6)?;
+    let [n, w, t, peak, margin] =
+        slos_rt::handoff::verify(rows.iter().map(String::as_str)).ok_or("invalid bank handoff")?;
+    println!(
+        "HANDOFF segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} rf=0"
+    );
+    Ok(())
+}
+
 fn cycle(p: &mut (impl Read + Write)) -> Result<()> {
     let rows = frozen(p, 84)?;
     let report = slos_rt::c6_signal::verify(rows.iter().map(String::as_str))
@@ -451,6 +461,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--usb") => "usb",
+        Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
         Some("--bus") => "bus",
         Some("--gate") => "gate",
@@ -474,6 +485,9 @@ fn main() -> Result<()> {
     println!("{hello}");
     if mode == "usb" {
         pause_trial(p)?;
+    }
+    if mode == "handoff" {
+        handoff(p)?;
     }
     if mode == "cycle" {
         cycle(p)?;
@@ -506,7 +520,8 @@ fn main() -> Result<()> {
         if request(p, b"SLOS?")? != hello {
             return Err("expired prefix retained".into());
         }
-        if (mode != "cycle"
+        if (mode != "handoff"
+            && mode != "cycle"
             && mode != "bus"
             && mode != "sense"
             && mode != "gate"
