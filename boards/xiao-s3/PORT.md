@@ -1,4 +1,4 @@
-# XIAO ESP32-S3 · 0.0.6 移植约定
+# XIAO ESP32-S3 · 0.0.7 移植约定
 
 本移植只支持 XIAO ESP32-S3 的 RAM 镜像。可移植策略见 [scheduler.rs](../../rt/src/scheduler.rs)。板级特权代码限于 [context.rs](src/port/context.rs) 和 [pms.rs](src/port/pms.rs)。两者使用 Rust 实现。extern "C" 标记调用约定和链接器符号。SLOS 没有自编 C 驱动或汇编向量。中断出入口、寄存器窗口和浮点现场依赖 esp-hal 1.3.0 与 Xtensa 运行库，寄存器映射依赖 esp32s3 0.38.0。升级任何一项都需要重新核查布局和实机测试。
 

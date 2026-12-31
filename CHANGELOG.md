@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.7 · 2026-12-31
+
+- 中文 · 新增独立 Rust 主机工具 slos-iq，支持外部接收固件的 4 位和 8 位 FSB1 快照、接收审计、完整性校验及相对频谱。实测 4,193,280 对 IQ 并用 SpaceXway 复核。SLOS 板级镜像仍为 rf=0。详见[对照实验](verification/v7/README.md)。
+- English · Add a standalone Rust host recorder for audited 4-bit and 8-bit FSB1 snapshots, integrity checks and relative spectra. Cross-check 4,193,280 IQ pairs with SpaceXway. The external receiver runs separately from the SLOS RAM image, which still reports rf=0.
+- 日本語 · 外部受信機用の Rust ホストツールを追加。4 ビットと 8 ビットの FSB1 記録、受信監査、整合性確認、相対スペクトルに対応。実測した 4,193,280 組の IQ を SpaceXway で照合しました。SLOS の RAM 版は引き続き rf=0 です。
+
 ## 0.0.6 · 2026-12-31
 
 - 中文 · 支持 8 把锁的传递优先级继承、成环拒绝和等待超时。新增绝对时间定时器、驱动注册与资源仲裁、PROFILE 运行统计。XIAO S3 分别验证单次及周期唤醒、ADC1 连续采样和 GDMA 双缓冲。50 kS/s 输入只在采集实验中启用，USB 保留 1 kHz 遥测。详见[验收记录](verification/README.md)。

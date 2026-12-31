@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.6 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.7 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -15,6 +15,10 @@ SLOS 0.0.6 is a lab prototype. Run only trusted firmware on an isolated developm
 - **互斥与回收** 实时域支持 8 把不可递归的锁。检测到循环等待时拒绝本次请求，超时撤销等待，两者均不隐式释放已持有的锁。驱动启动或停止失败时仍保留资源，代际号仅在同一张表中有效。持锁退出、递归获取和非持有者释放导致调度失败。自检仅能在无资源时主动退出。内存池不跨执行域共享，丢失租约将损失容量。
 - **局部恢复** 仅允许没有外设、锁和共享借用的固定自检任务主动报告错误。隔离后仅可重启一次。栈检查失败、关键调度错误或 panic 不尝试在原栈展开，依赖停止喂狗和硬件复位。若异常损坏执行环境，不能保证记录或输出故障。参阅[乐鑫内存保护](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/security.html#memory-protection)和[看门狗说明](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/wdts.html)。
 - **局限** 两域同权限、共享地址空间。Rust 所有权和类型限制约束正常代码的调用路径，无法防御恶意固件、越权 DMA、硬件调试器、损坏的 HAL 或直接访问寄存器的特权代码。禁止加载不受信任的应用。时延实测不能替代最坏情况分析。
+
+## External IQ instrument
+
+[slos-iq](probe/IQ.md) is a separate opt-in host program. Its serial commands belong to an external receiver. They do not extend the SLOS USB allowlist. No firmware, PHY library, flashing operation or raw recording is bundled. The receiver's self-reported counters cannot independently establish absence of emissions, including calibration. Use trusted equipment and authorized signals only. Treat local recordings, absolute timestamps and spectra as private. The CRC detects transport errors and is not source authentication.
 
 ## Change review
 

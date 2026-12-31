@@ -410,4 +410,35 @@ theorem busy_permille (busy total : ℕ) (valid : busy ≤ total) (pos : 0 < tot
 #print axioms observed_stack_bound
 #print axioms busy_permille
 
+-- 0.0.7. External S3 instrument. FSB1 spans are rational, in 160 MHz ticks.
+def from240 (t : ℕ) := (2*t+1)/3
+theorem tick_rounding (t : ℕ) :
+    3 * from240 t ≤ 2*t+1 ∧ 2*t ≤ 3*from240 t+1 := by
+  unfold from240
+  omega
+theorem tick_fits (t : ℕ) (fits : t < 2^64) : from240 t < 2^64 := by
+  unfold from240
+  omega
+theorem snapshot_spacing (a b : ℕ) (nonoverlap : a + 16380*15 ≤ b) :
+    from240 a + 16380*10 ≤ from240 b := by
+  unfold from240
+  omega
+theorem idle_accounting (a b c span : ℕ) (ab : a+span ≤ b) (bc : b+span ≤ c) :
+    (b-a-span) + (c-b-span) + 3*span = c+span-a := by omega
+theorem packed_bounds (count width : ℕ) (ok : count ≤ 128) (valid : width = 1 ∨ width = 2) :
+    count * (13+52+16380*width+4) ≤ 4202112 := by
+  rcases valid with h | h <;> subst width <;> omega
+theorem complete_windows : 16380 / 1024 = 15 ∧ 16380 % 1024 = 1020 ∧
+    16000000 / 1024 = 15625 := by decide
+theorem iq_sign (i q : ℤ) (hi : -128 ≤ i ∧ i ≤ 127) (hq : -128 ≤ q ∧ q ≤ 127) :
+    (-128 ≤ i ∧ i ≤ 127) ∧ (-127 ≤ -q ∧ -q ≤ 128) ∧ -(-q) = q := by omega
+
+#print axioms tick_rounding
+#print axioms tick_fits
+#print axioms snapshot_spacing
+#print axioms idle_accounting
+#print axioms packed_bounds
+#print axioms complete_windows
+#print axioms iq_sign
+
 end SLOS

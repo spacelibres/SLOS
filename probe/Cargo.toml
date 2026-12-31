@@ -1,5 +1,6 @@
 [package]
 name = "slos-probe"
+default-run = "slos-probe"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -6,11 +6,13 @@
 
 ## 中文
 
-SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.6 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
+SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.7 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
 
-SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次重启。切换任务时只开放当前实时任务的栈区。致命故障会锁定首个原因并停止喂狗。两个 CPU 仍共享权限配置和公共数据区，尚无不可信应用沙箱、任意异常的局部恢复、Linux 兼容层或最坏时延保证。D0 是原始 ADC 值。尚未接入射频 IQ，不能作为 SpaceXway 接收成功的依据。
+SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次重启。切换任务时只开放当前实时任务的栈区。致命故障会锁定首个原因并停止喂狗。两个 CPU 仍共享权限配置和公共数据区，尚无不可信应用沙箱、任意异常的局部恢复、Linux 兼容层或最坏时延保证。D0 是原始 ADC 值。正常 RAM 镜像保持 rf=0。
 
 组帧与自检通过有界消息队列传递进度。调度器支持 8 把互斥锁、传递优先级继承、循环等待检测和限时获取。CPU 0 使用静态内存池和 GDMA 搬运待发送的 ADC 帧，逐字节比对成功后才允许输出。
+
+**射频 IQ 对照实验** · 0.0.7 新增独立的 [Rust 采集工具](probe/IQ.md)。外部只收固件在 XIAO ESP32-S3 上提供了 256 个真实快照，SpaceXway 可以读入这 6 份记录。采集时未运行 SLOS 内核。正常版只提供 ADC 数据，未实现原生射频驱动。详见[实验记录及局限](verification/v7/README.md)。
 
 0.0.6 新增驱动注册与资源仲裁、单次及周期定时器和负载观测。两个独立的实验镜像分别验证定时唤醒和 D0 连续采样。连续模式按 50 kS/s 配置双缓冲输入，USB 仍以 1 kHz 提取最近完成块的末值。见[实测与局限](verification/README.md)。
 
@@ -18,7 +20,9 @@ SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次
 
 ## English
 
-SLOS is an experimental Rust dual-core executive for time-sensitive applications. On the XIAO ESP32-S3, a timer interrupt captures ADC samples. A fixed-priority packetizer can preempt a restartable self-test on a separate stack. SRAM code is write-protected. The port revokes access to the inactive task bank on each switch. Both CPUs share the policy and common RAM. Fatal faults latch the first reported cause. The scheduler supports transitive priority inheritance across eight mutexes, cycle detection and timed waits. A driver registry arbitrates resource masks. Separate labs exercise timer-driven wakeups and 50 kS/s double-buffered input. USB telemetry remains at 1 kHz. See the [measurements](verification/README.md) for load, stack and latency limits. The other CPU supervises both and validates each GDMA-staged frame before sending it over USB. The one-slot diagnostic mailbox and eight-block data FIFO report drops separately. This build has no hardware sandbox, guaranteed real-time bounds or RF support.
+SLOS is an experimental Rust dual-core executive for time-sensitive applications. On the XIAO ESP32-S3, a timer interrupt captures ADC samples. A fixed-priority packetizer can preempt a restartable self-test on a separate stack. SRAM code is write-protected. The port revokes access to the inactive task bank on each switch. Both CPUs share the policy and common RAM. Fatal faults latch the first reported cause. The scheduler supports transitive priority inheritance across eight mutexes, cycle detection and timed waits. A driver registry arbitrates resource masks. Separate labs exercise timer-driven wakeups and 50 kS/s double-buffered input. USB telemetry remains at 1 kHz. See the [measurements](verification/README.md) for load, stack and latency limits. The other CPU supervises both and validates each GDMA-staged frame before sending it over USB. The one-slot diagnostic mailbox and eight-block data FIFO report drops separately. The RAM image has no hardware sandbox, guaranteed real-time bounds or native RF support.
+
+Version 0.0.7 adds the [Rust host IQ recorder](probe/IQ.md). A separate receive-only instrument image supplied 256 real RF snapshots on the same S3. SpaceXway read all six files. This [comparison](verification/v7/README.md) does not qualify the SLOS kernel as an RF receiver.
 
 | Package | Responsibility | Production dependencies |
 | --- | --- | --- |
@@ -56,4 +60,4 @@ lake env lean -DwarningAsError=true SLOS.lean
 
 ## 日本語
 
-SLOS は Rust で実装したデュアルコアの試作システムです。XIAO ESP32-S3 の CPU 0 が USB と進行監視を担当し、CPU 1 が D0 の ADC を周期的に読み取ります。0.0.6 では独立したスタックでフレーム化と自己診断を実行し、固定優先度でタスクを切り替えます。SRAM のコード領域を保護し、異常を自己申告した診断タスクを一度だけ再起動できます。8 個のミューテックスに対する推移的な優先度継承、循環待ちの検出、タイムアウトとドライバー資源の管理に対応します。タイマー起床と 50 kS/s の連続入力を別々の実験用イメージで検証します。USB は 1 kHz のままです。負荷、スタック使用量、遅延の[測定結果](verification/README.md)を公開します。固定長プールを使用し、GDMA 転送結果を送信前に照合します。診断スロットとフレームキューの破棄数を別々に記録します。実行中のタスクだけに対応するスタック領域を開放します。両 CPU で権限設定と共通データを共有します。致命的な異常では最初の原因を記録します。完全なメモリ分離、ハードリアルタイム保証、無線 IQ 受信は未実装です。共通ライブラリは Apache-2.0、ボード例は GPL-3.0-only です。
+SLOS は Rust で実装したデュアルコアの試作システムです。XIAO ESP32-S3 の CPU 0 が USB と進行監視を担当し、CPU 1 が D0 の ADC を周期的に読み取ります。0.0.7 では独立したスタックでフレーム化と自己診断を実行し、固定優先度でタスクを切り替えます。SRAM のコード領域を保護し、異常を自己申告した診断タスクを一度だけ再起動できます。8 個のミューテックスに対する推移的な優先度継承、循環待ちの検出、タイムアウトとドライバー資源の管理に対応します。タイマー起床と 50 kS/s の連続入力を別々の実験用イメージで検証します。USB は 1 kHz のままです。負荷、スタック使用量、遅延の[測定結果](verification/README.md)を公開します。固定長プールを使用し、GDMA 転送結果を送信前に照合します。診断スロットとフレームキューの破棄数を別々に記録します。実行中のタスクだけに対応するスタック領域を開放します。両 CPU で権限設定と共通データを共有します。致命的な異常では最初の原因を記録します。完全なメモリ分離、ハードリアルタイム保証、SLOS 固有の無線 IQ 受信は未実装です。0.0.7 の [Rust ホストツール](probe/IQ.md) と別の受信専用ファームウェアで 256 回の実測を行い、6 件の記録を SpaceXway で確認しました。共通ライブラリは Apache-2.0、ボード例は GPL-3.0-only です。
