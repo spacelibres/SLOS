@@ -1,0 +1,2 @@
+SLOS 2 0.0.29 gp=0 period=1000 rf=0 mode=normal
+FLOW tagged=34816 groups=2048 sent=34816 ack=34816 peak=136 pauses=64 pause_ms=320 elapsed_us=33460342 irq=33460 feeds=1673 rf=0

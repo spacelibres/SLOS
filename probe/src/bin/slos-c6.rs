@@ -345,9 +345,18 @@ fn sense(p: &mut (impl Read + Write)) -> Result<()> {
 }
 
 fn handoff(p: &mut (impl Read + Write)) -> Result<()> {
-    let rows = frozen(p, slos_rt::relay::ROWS)?;
-    let a = slos_rt::relay::verify(rows.iter().map(String::as_str))
+    let rows = frozen(p, slos_rt::relay::ROWS + 8)?;
+    let a = slos_rt::relay::filtered(rows.iter().map(String::as_str))
         .ok_or("invalid LP relay or handoff")?;
+    p.write_all(b"SLOSF")?;
+    for j in 0..14 {
+        let summary = &rows[if j < 8 { 8 + j } else { 24 + j - 8 }];
+        slos_rt::relay::receipt(j, summary, &line(p)?).ok_or("invalid filtered receipt")?;
+    }
+    if request(p, b"SLOSF")? != "DENY" {
+        return Err("tail replay".into());
+    }
+    println!("TAIL verified=112 live=64 synthetic=48 replay=denied rf=0");
     let [n, w, t, peak, margin] = a.capture;
     println!(
         "RELAY segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} generated={} received={} dropped={} offer_us={} synthetic={} rf=0",
@@ -496,6 +505,9 @@ fn main() -> Result<()> {
         return Err("wrong image".into());
     }
     println!("{hello}");
+    if mode != "stall" && request(p, b"SLOSF")? != "DENY" {
+        return Err("early tail".into());
+    }
     if mode == "usb" {
         pause_trial(p)?;
     }

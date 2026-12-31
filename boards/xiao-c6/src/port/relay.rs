@@ -24,6 +24,7 @@ struct Shared {
     gap_first: AtomicU32,
     resume: AtomicU32,
     fault: AtomicU32,
+    prefix: AtomicU32,
     slots: [Slot; 4],
 }
 const _: () = assert!(
@@ -80,8 +81,12 @@ pub(super) fn consume() {
                         .load(Relaxed),
                 )
             };
-            if x.wrapping_add(524288) > 1047552 || y.wrapping_add(524288) > 1047552 {
+            const LIMIT: u32 = slos_rt::prefilter::LIMIT as u32;
+            if x.wrapping_add(LIMIT) > 2 * LIMIT || y.wrapping_add(LIMIT) > 2 * LIMIT {
                 q.fault.store(2, Release)
+            }
+            if i == n.wrapping_sub(8) {
+                q.prefix.store(digest, Relaxed);
             }
             last = last.wrapping_add(1);
             digest = digest.rotate_left(7).wrapping_add(last) ^ x;
@@ -224,5 +229,22 @@ impl Sender {
             self.base,
             u32::from(bad),
         ];
+    }
+}
+
+/// Only after the final acknowledged slot. Encode signed sums with a fixed bias.
+pub(super) fn suffix(out: &mut [u32; 17]) {
+    drained();
+    let q = shared();
+    let tail = q.tail.load(Acquire);
+    assert!(tail != 0);
+    let s = &q.slots[((tail - 1) & 3) as usize];
+    let n = s.length.load(Relaxed);
+    assert!((13..=14).contains(&n));
+    out[0] = q.prefix.load(Relaxed);
+    for (dst, src) in out[1..].iter_mut().zip(&s.words[(2 * n - 16) as usize..]) {
+        *dst = src
+            .load(Relaxed)
+            .wrapping_add(slos_rt::prefilter::LIMIT as u32);
     }
 }

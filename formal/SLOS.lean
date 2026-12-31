@@ -1571,4 +1571,59 @@ theorem relay_sum_range (word : ℤ) (bound : -512 ≤ word ∧ word ≤ 511) :
 #print axioms relay_synthetic
 #print axioms relay_sum_range
 
+/- C6 integer FIR and last-slot receipt. Amplitude specifications are
+   evaluated separately on the exact integer coefficients. -/
+theorem fir29_dc :
+    1996 + 2 * (1780+1227+569+45-219-242-138-26+34+40+22+6 : ℤ) = 8192 ∧
+    1996 + 2 * (1780+1227+569+45+219+242+138+26+34+40+22+6 : ℤ) = 10692 := by decide
+
+theorem fir29_group (count : ℕ) (h : count ≤ 256) :
+    count*1023*1025 < 4294967296 ∧ count*512 ≤ 131072 := by omega
+
+theorem fir29_mac (x : ℤ) (h : -131072*10692 ≤ x ∧ x ≤ 131072*10692) :
+    -2147483648 < x - 1024 ∧ x + 1024 < 2147483647 ∧
+    -684288 ≤ (x+1024)/2048 ∧ (x+1024)/2048 ≤ 684288 := by omega
+
+theorem fir29_round (x : ℤ) :
+    let y := if x < 0 then (x+1023)/2048 else (x+1024)/2048;
+    -1024 ≤ x-2048*y ∧ x-2048*y ≤ 1024 := by
+  dsimp
+  split <;> omega
+
+theorem fir29_phase (n : ℕ) :
+    256*((n/256)%4)+n%256 = n%1024 ∧ (n/256)/4 = n/1024 := by omega
+
+theorem fir29_symmetric (j : ℕ) (h : j < 6400) :
+    (6399-j)/256 + j/256 = 24 ∧ (6399-j)+j = 6399 := by omega
+
+theorem fir29_warmup (n : ℕ) : 6400 ≤ (n+1)*1024 ↔ 6 ≤ n := by omega
+
+theorem fir29_mirror (head k : ℕ) (a : head < 25) (b : k < 25) :
+    head+k < 50 ∧ head+25 < 50 ∧ (head+25)%25 = head := by omega
+
+theorem fir29_bias (x : ℤ) (hx : -684288 ≤ x ∧ x ≤ 684288) :
+    0 ≤ x+684288 ∧ x+684288 ≤ 1368576 ∧ x+684288-684288 = x := by omega
+
+theorem fir29_prefix (n i : ℕ) (a : 13 ≤ n ∧ n ≤ 14) (b : i < 8) :
+    n-8+i < n ∧ 2*n-16+2*i+1 < 28 ∧ n-8+8 = n := by omega
+
+theorem fir29_tail (base total i : ℕ) (a : 8 ≤ total) (b : i < 8) :
+    base+total-8+i+1 ≤ base+total ∧ base < base+total-8+i+1 := by omega
+
+theorem fir29_slots : 13*4 + 4*120 + 4 = 536 ∧
+    0x50003100 + 536 ≤ 0x50004000 ∧ 14*8 = 112 := by decide
+
+#print axioms fir29_dc
+#print axioms fir29_group
+#print axioms fir29_mac
+#print axioms fir29_round
+#print axioms fir29_phase
+#print axioms fir29_symmetric
+#print axioms fir29_warmup
+#print axioms fir29_mirror
+#print axioms fir29_bias
+#print axioms fir29_prefix
+#print axioms fir29_tail
+#print axioms fir29_slots
+
 end SLOS

@@ -1,6 +1,7 @@
 use slos_rt::{
     handoff::{Filter, MARK, retire},
-    relay::{LENGTH, SEED, TONES, VISITS, reference, step, tone},
+    prefilter::reference,
+    relay::{LENGTH, SEED, TONES, VISITS, step, tone},
 };
 #[test]
 fn replay_stepped_tones() {
@@ -32,18 +33,17 @@ fn replay_stepped_tones() {
             pos = end;
         }
         assert_eq!((index, filter.pending()), (104, 136));
-        let [x, y] = reference(bin, 0);
+        let [x, y] = reference(bin, 96);
         // Exact per-bin reference checks are independent of board timing.
         let norm = i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y);
         let ppm = norm * 1_000_000 / (409600i64 * 409600);
         println!("bin={bin} i={x} q={y} power_ppm={ppm}");
         match bin {
             0 => assert_eq!(ppm, 1_000_000),
-            1 => assert!((800000..820000).contains(&ppm)),
-            2 => assert!((399000..415000).contains(&ppm)),
+            1 => assert!((900000..1100000).contains(&ppm)),
+            2 => assert!((100000..400000).contains(&ppm)),
             4 => assert_eq!(ppm, 0),
-            6 => assert!((40000..50000).contains(&ppm)),
-            9 => assert!((8000..12000).contains(&ppm)),
+            6 | 9 => assert!(ppm < 4),
             _ => unreachable!(),
         }
     }

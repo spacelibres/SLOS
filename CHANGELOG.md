@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.29 · 2027-01-01
+
+- 中文 · C6 加入抽取前的对称 FIR、采集期间估计器检查和限时单次主机核验。保留双核过载测试，更新 MCP、Skill、数字频率扫描和 Lean 证明。[实测和边界](verification/v29/README.md)
+- English · Added a symmetric C6 prefilter, concurrent estimator checks and a time-limited read of filtered tails. Updated the response sweep, LP regression, evidence tools and Lean models. RF origin remains open.
+- 日本語 · C6 の間引き前の FIR、取得中の推定器検査、時間制限付きのホスト照合を追加しました。周波数応答、過負荷、MCP、Skill と Lean の検証を更新しました。
+
 ## 0.0.28 · 2027-01-01
 
 - 中文 · C6 增加 HP 到 LP 的四槽队列、序号与双核摘要核对、过载恢复、六组数字输入和三种估计器对照。调整 D0 审计起始时机。更新 MCP、Skill 和 10 项 Lean 证明。[实测与限制](verification/v28/README.md)

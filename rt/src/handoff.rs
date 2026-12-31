@@ -4,36 +4,57 @@ const MASK: u32 = 16383;
 pub const MARK: u32 = 0xd96a99c3;
 pub const TARGET: u32 = 13312;
 
-/// A 1024-sample rectangular FIR, unnormalized. Preserve phase through bank changes.
+/// One filtered pair per 1,024 positions. History and phase cross bank changes.
 #[derive(Default, Clone, Copy)]
 pub struct Filter {
+    history: crate::prefilter::History,
+    phase: u32,
     fill: u32,
     packed: u32,
     low: u32,
 }
 impl Filter {
-    fn push(&mut self, mut part: &mut [u32], emit: &mut impl FnMut([i32; 2])) -> [u32; 2] {
+    fn push<const LIVE: bool>(
+        &mut self,
+        uniform: Option<u32>,
+        mut part: &mut [u32],
+        emit: &mut impl FnMut([i32; 2]),
+    ) -> [u32; 2] {
         let (mut any, mut all) = (0, u32::MAX);
         while !part.is_empty() {
-            let take = part.len().min((1024 - self.fill) as usize);
+            let take = part.len().min((256 - self.fill) as usize);
             let (group, tail) = part.split_at_mut(take);
-            let [x, y, sum, low] = fold(group);
+            let delta = any & !all;
+            let [x, y, sum, low] = if let Some(word) = uniform {
+                constant(group, word)
+            } else if LIVE && delta & 1023 != 0 && delta & 0xffc00 != 0 {
+                fold::<false>(group)
+            } else {
+                fold::<true>(group)
+            };
             any |= x;
             all &= y;
             self.packed = self.packed.wrapping_add(sum);
             self.low += low;
             self.fill += take as u32;
-            if self.fill == 1024 {
+            if self.fill == 256 {
                 let q = self.packed.wrapping_sub(self.low) >> 10;
-                emit([self.low as i32 - 524288, q as i32 - 524288]);
-                *self = Self::default();
+                self.history
+                    .enter([self.low as i32 - 131072, q as i32 - 131072]);
+                self.phase = (self.phase + 1) & 3;
+                if self.phase == 0 {
+                    emit(self.history.output());
+                }
+                self.packed = 0;
+                self.low = 0;
+                self.fill = 0;
             }
             part = tail;
         }
         [any, all]
     }
     pub fn pending(&self) -> u32 {
-        self.fill
+        self.phase * 256 + self.fill
     }
 }
 /// The sink is called only after the full arc and both guards pass. At most
@@ -48,6 +69,28 @@ pub fn retire(
     first: u32,
     sampled: u32,
 ) -> Option<[u32; 4]> {
+    process::<false>(filter, emit, bank, first, sampled, false)
+}
+/// Low-latency capture. The last element gives witness bits for changing lanes,
+/// not an exhaustive bitmask. In a fixed control every sample must be identical.
+pub fn live(
+    filter: &mut Filter,
+    emit: &mut impl FnMut([i32; 2]),
+    bank: &mut [u32; 16384],
+    first: u32,
+    sampled: u32,
+    fixed: bool,
+) -> Option<[u32; 4]> {
+    process::<true>(filter, emit, bank, first, sampled, fixed)
+}
+fn process<const LIVE: bool>(
+    filter: &mut Filter,
+    emit: &mut impl FnMut([i32; 2]),
+    bank: &mut [u32; 16384],
+    first: u32,
+    sampled: u32,
+    fixed: bool,
+) -> Option<[u32; 4]> {
     if first > MASK || sampled > MASK {
         return None;
     }
@@ -58,6 +101,7 @@ pub fn retire(
     if !(TARGET..=TARGET + 128).contains(&count) {
         return None;
     }
+    let uniform = fixed.then(|| bank[first as usize]);
     let (left, right) = bank.split_at_mut(first as usize);
     let head = right.len().min(count as usize);
     let (a, post) = right.split_at_mut(head);
@@ -72,8 +116,8 @@ pub fn retire(
         batch[used] = pair;
         used += 1;
     };
-    let [x, y] = next.push(a, &mut stage);
-    let [s, t] = next.push(b, &mut stage);
+    let [x, y] = next.push::<LIVE>(uniform, a, &mut stage);
+    let [s, t] = next.push::<LIVE>(uniform, b, &mut stage);
     let any = x | s;
     if any >> 20 != 0 {
         return None;
@@ -85,7 +129,7 @@ pub fn retire(
     Some([count, end, any, any ^ (y & t)])
 }
 #[inline(never)]
-fn fold(part: &mut [u32]) -> [u32; 4] {
+fn fold<const ALL: bool>(part: &mut [u32]) -> [u32; 4] {
     let (mut packed, mut low) = (0u32, 0u32);
     // Toggle each lane's sign bit to bias by +512. For valid words the
     // packed sum fits in 30 bits. Subtract the low sum before shifting,
@@ -102,7 +146,9 @@ fn fold(part: &mut [u32]) -> [u32; 4] {
     for words in chunks {
         let [a, b, c, d, e, f, g, h] = *words;
         any |= a | b | c | d | e | f | g | h;
-        all &= a & b & c & d & e & f & g & h;
+        if ALL {
+            all &= a & b & c & d & e & f & g & h;
+        }
         sum!(a);
         sum!(b);
         sum!(c);
@@ -123,11 +169,35 @@ fn fold(part: &mut [u32]) -> [u32; 4] {
     }
     for w in tail {
         any |= *w;
-        all &= *w;
+        if ALL {
+            all &= *w;
+        }
         sum!(*w);
         *w = MARK;
     }
     [any, all, packed, low]
+}
+
+#[inline(never)]
+fn constant(part: &mut [u32], word: u32) -> [u32; 4] {
+    if word >> 20 != 0 || !untouched(part, word) {
+        return [MARK, 0, 0, 0];
+    }
+    let n = part.len() as u32;
+    let v = word ^ 0x80200;
+    let (chunks, tail) = part.as_chunks_mut::<8>();
+    for c in chunks {
+        c[0] = MARK;
+        c[1] = MARK;
+        c[2] = MARK;
+        c[3] = MARK;
+        c[4] = MARK;
+        c[5] = MARK;
+        c[6] = MARK;
+        c[7] = MARK;
+    }
+    tail.fill(MARK);
+    [word, word, n * v, n * (v & 1023)]
 }
 
 /// Replay bounded summaries, without inferring a physical rate or input source.

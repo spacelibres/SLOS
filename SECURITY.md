@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.24 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.29 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -106,3 +106,9 @@ Only the exclusive C6 handoff experiment alternates SRAM ownership. The two perm
 ### 0.0.28
 
 The startup relay uses a single HP producer and a single LP consumer in reserved LP RAM. A release store publishes each validated batch, an acquire load precedes consumption and slot reuse requires the corresponding acknowledgement. The payload contains signed sums and no pointers. The LP worker rejects malformed lengths and out-of-range sums. Overflow drops the newest whole batch without overwriting queued data. The rolling digest is for error detection only. Physical isolation, authentication, guaranteed erasure on reset and independent RF attribution remain outside this result.
+
+### 0.0.29
+
+The dedicated C6 handoff image exposes one fixed filtered suffix per profile on local USB. Anyone with port access can request this limited output after two public report reads during the first 20 seconds following the experiment. Use a trusted board and host. Activation consumes the one-shot capability. Expiry discards unstaged rows. An already staged row can still finish transmitting. The normal image rejects the request. Zeroing logical buffers cannot guarantee physical erasure of compiler temporaries, USB buffers, host memory or RAM after an abrupt reset.
+
+The Rust probe checks the final eight pairs per profile against an LP-provided prefix and the terminal digest. It prints aggregate status only. Do not publish the private rows. A consistent digest does not authenticate the sender. MCP has no port access and cannot reconstruct the private receipts.

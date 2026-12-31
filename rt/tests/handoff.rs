@@ -9,6 +9,7 @@ fn scalar_reference_across_seams() {
     let mut seen = Vec::new();
     let mut n = 0;
     let mut sum = [0i32; 2];
+    let mut parts = Vec::new();
     for visit in 0..129 {
         let count = TARGET + 128 - visit;
         for j in 0..count {
@@ -26,9 +27,20 @@ fn scalar_reference_across_seams() {
             sum[0] += pair[0];
             sum[1] += pair[1];
             n += 1;
-            if n % 1024 == 0 {
-                reference.push(sum);
+            if n % 256 == 0 {
+                parts.push(sum);
                 sum = [0, 0];
+            }
+            if n % 1024 == 0 {
+                let mut acc = [0i64; 2];
+                for lag in 0..25usize {
+                    let tap = i64::from(slos_rt::prefilter::TAPS[lag.abs_diff(12)]);
+                    let pair = parts[(parts.len() - 1).saturating_sub(lag)];
+                    for j in 0..2 {
+                        acc[j] += tap * i64::from(pair[j]);
+                    }
+                }
+                reference.push(acc.map(|x| ((x + x.signum() * 1024) / 2048) as i32));
             }
         }
         let end = (first + count) & 16383;

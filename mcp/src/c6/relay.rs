@@ -4,12 +4,32 @@ use crate::tools::Result;
 use serde_json::{Value, json};
 use slos_rt::relay::{self, TONES, reference};
 
+const FIR: &str = include_str!("../../../verification/v29/c6-handoff.txt");
+const FIR_AGAIN: &str = include_str!("../../../verification/v29/c6-repeat.txt");
 fn audit(log: &str) -> Result<Value> {
+    check(log, false)
+}
+fn check(log: &str, filtered: bool) -> Result<Value> {
     let mut lines = log.lines();
-    if lines.next() != Some("SLOS C6 0.0.28 handoff 1000 rf=0") {
+    if lines.next()
+        != Some(if filtered {
+            "SLOS C6 0.0.29 handoff 1000 rf=0"
+        } else {
+            "SLOS C6 0.0.28 handoff 1000 rf=0"
+        })
+    {
         return Err("relay header");
     }
-    let a = relay::verify(lines.by_ref().take(relay::ROWS)).ok_or("invalid LP relay evidence")?;
+    let a = if filtered {
+        let audit = relay::filtered(lines.by_ref().take(relay::ROWS + 8))
+            .ok_or("invalid FIR relay evidence")?;
+        if lines.next() != Some("TAIL verified=112 live=64 synthetic=48 replay=denied rf=0") {
+            return Err("missing local receipt audit");
+        }
+        audit
+    } else {
+        relay::verify(lines.by_ref().take(relay::ROWS)).ok_or("invalid LP relay evidence")?
+    };
     let [n, w, t, peak, margin] = a.capture;
     let totals = format!(
         "RELAY segments={n} words={w} elapsed_us={t} peak_us={peak} margin_words={margin} generated={} received={} dropped={} offer_us={} synthetic={} rf=0",
@@ -37,9 +57,43 @@ pub(super) fn verify() -> Result<Value> {
        "rf_verified":false}),
     )
 }
+pub(super) fn fir() -> Result<Value> {
+    let response = TONES.map(|bin| {
+        let amplitude = |x: [i32; 2]| f64::from(x[0]).hypot(f64::from(x[1])) / 409600.;
+        json!({"cycles_per_output":f64::from(bin)/4.,"old":amplitude(reference(bin,96)),
+            "filtered":amplitude(slos_rt::prefilter::reference(bin,96))})
+    });
+    Ok(
+        json!({"source":"embedded verification/v29 c6-handoff and c6-repeat",
+       "trials":[check(FIR,true)?,check(FIR_AGAIN,true)?],"additional_overlap_trials_per_boot":8,
+       "observed_overlap_completions":0,"reported_local_pairs_per_boot":112,
+       "private_receipts_embedded":false,"synthetic_response":response,"output_index":96,
+       "delay_input_positions":3199.5,"rf_verified":false}),
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn new_filter_is_required() {
+        for log in [FIR, FIR_AGAIN] {
+            check(log, true).unwrap();
+            assert!(audit(log).is_err());
+            for (key, replacement) in [
+                ("replay=denied", "replay=allowed"),
+                ("verified=112", "verified=111"),
+                ("C6K 70", "C6K 71"),
+                ("15 15 268435455", "15 14 268435455"),
+                ("C6V 4", "C6V 3"),
+                ("rf=0", "rf=1"),
+            ] {
+                let bad = log.replace(key, replacement);
+                assert_ne!(log, bad);
+                assert!(check(&bad, true).is_err());
+            }
+            assert!(check(&format!("{log}extra"), true).is_err());
+        }
+    }
     #[test]
     fn reject_malformed_and_inconsistent() {
         for log in [LIVE, AGAIN] {

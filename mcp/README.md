@@ -58,3 +58,7 @@ Read `slos_c6_verify({}).handoff_v27` for both [RAM trials](../verification/v27/
 ### 0.0.28
 
 Read `slos_c6_verify({}).relay_v28` for both [RAM trials](../verification/v28/README.md). Each trial separates digital outputs from 624 synthetic pairs. The two gap arrays are local one-based [first lost, first resumed] in pressure profiles 79 and 80. The six first-block amplitudes are normalized against a 400-code complex input. Recompute blank and synthetic witnesses directly. For other inputs the tool can only compare HP and LP digests and aggregate counts. The separate D0 audit follows the relay.
+
+### 0.0.29
+
+Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verification/v29/README.md). Compare the six synthetic amplitudes at zero-based output 96. The LP witness, one-time local suffix check, estimator observations and later D0 readout have distinct roles. The public logs attest to a local check, but cannot reproduce the private suffix values. No device access is required.

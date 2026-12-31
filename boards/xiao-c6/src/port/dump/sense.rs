@@ -90,3 +90,92 @@ pub(super) fn contrast(mode: u32, out: &mut [u32; 17]) {
         ]);
     }
 }
+
+/// A bounded overlap trial. Only the existing fixed estimator fields change.
+/// The digital writer is already running at entry. Sample once per handoff.
+#[cfg(feature = "handoff-lab")]
+pub(super) struct Overlap {
+    ctrl: u32,
+    mode: u32,
+    start: u64,
+    before: [u32; 7],
+    running: bool,
+}
+#[cfg(feature = "handoff-lab")]
+impl Overlap {
+    pub(super) fn begin(id: u32, out: &mut [u32; 17]) -> Self {
+        let ctrl = read(CTRL);
+        let mode = read(MODE);
+        assert_eq!(ctrl & 3, 0);
+        let before = results();
+        out[0] = id;
+        out[1] = done();
+        // SAFETY: read back only the owned, fixed digital clock fields.
+        let sys = unsafe { &*esp32c6::MODEM_SYSCON::ptr() };
+        out[2] = sys.clk_conf().read().bits() & 0x8020_0000;
+        out[3] = sys.clk_conf1().read().bits() & 0xf9_7dff;
+        out[4] = sys.clk_conf1_force_on().read().bits() & 0xf9_7dff;
+        out[5] = read(0x600a_0910) & 0xc300;
+        let len = if id & 1 == 0 { 1024 } else { 4096 };
+        let config = (ctrl & !0x19_fffc) | 0x10_0000 | (len << 2);
+        let selected = (mode & !0x0c00_0000) | 0x0400_0000;
+        write(MODE, selected);
+        write(CTRL, config);
+        write(CTRL, config | 1);
+        let at = now();
+        while now() - at < 1 {
+            core::hint::spin_loop()
+        }
+        out[6] = done();
+        write(CTRL, config | 3);
+        let start = now();
+        out[7] = done();
+        out[8] = u32::from(read(CTRL) == config | 3 && read(MODE) == selected);
+        Self {
+            ctrl,
+            mode,
+            start,
+            before,
+            running: true,
+        }
+    }
+    pub(super) fn observe(&mut self, out: &mut [u32; 17]) {
+        if !self.running {
+            return;
+        }
+        let k = out[9];
+        out[10] |= done() << k;
+        out[11] |= u32::from(read(super::CTRL) & super::ENABLE != 0) << k;
+        out[12] |= u32::from(read(CTRL) & 3 == 3) << k;
+        out[13] |= monitor() << (7 * k);
+        out[9] += 1;
+        if k == 3 {
+            out[14] = (now() - self.start) as u32;
+            for (i, (a, b)) in self.before.iter().zip(results()).enumerate() {
+                out[15] |= (u32::from(*a != b) << i) | (u32::from(b != 0) << (i + 8));
+            }
+            self.restore();
+            out[16] = u32::from(read(CTRL) == self.ctrl && read(MODE) == self.mode);
+        }
+    }
+    fn restore(&mut self) {
+        if self.running {
+            let config = read(CTRL) & !3;
+            write(CTRL, config | 1);
+            let at = now();
+            while now() - at < 1 {
+                core::hint::spin_loop()
+            }
+            write(CTRL, config);
+            write(CTRL, self.ctrl);
+            write(MODE, self.mode);
+            self.running = false;
+        }
+    }
+}
+#[cfg(feature = "handoff-lab")]
+impl Drop for Overlap {
+    fn drop(&mut self) {
+        self.restore()
+    }
+}

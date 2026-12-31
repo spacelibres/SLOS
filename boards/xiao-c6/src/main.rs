@@ -239,7 +239,14 @@ fn main() -> ! {
     #[cfg(feature = "handoff-lab")]
     let peer = port::Peer::start(p.LP_CORE);
     #[cfg(feature = "handoff-lab")]
-    let sense_report = port::dump::handoffs(|| wdt.feed());
+    let sense_report = {
+        static REPORT: StaticCell<[[u32; 17]; 52]> = StaticCell::new();
+        let rows = REPORT.init_with(|| [[0; 17]; 52]);
+        port::dump::handoffs(rows, || wdt.feed());
+        rows
+    };
+    #[cfg(feature = "handoff-lab")]
+    let mut suffix = Suffix::new(now(), sense_report);
     #[cfg(all(
         feature = "bus-lab",
         not(any(feature = "cycle-lab", feature = "handoff-lab"))
@@ -330,6 +337,10 @@ fn main() -> ! {
         }
         #[cfg(feature = "usb-lab")]
         pause.observe(tx.len > 0 && !usb.write_ready(), blocks);
+        #[cfg(feature = "handoff-lab")]
+        if suffix.expire(now(), sense_report) {
+            sending = None;
+        }
         if tx.busy(&mut usb) {
             continue;
         }
@@ -344,7 +355,9 @@ fn main() -> ! {
                         0..=7 => "C6H",
                         8..=15 => "C6L",
                         16..=23 => "C6E",
-                        _ => "C6V",
+                        24..=29 => "C6V",
+                        30..=37 => "C6K",
+                        _ => "C6F",
                     }
                 } else if cfg!(feature = "cycle-lab") {
                     "C6Y"
@@ -356,7 +369,11 @@ fn main() -> ! {
                     "C6R"
                 },
                 &sense_report[index][..],
-                sense_report.len(),
+                if cfg!(feature = "handoff-lab") && index < 38 {
+                    38
+                } else {
+                    sense_report.len()
+                },
             );
             #[cfg(feature = "path-lab")]
             let (tag, row, last) = (
@@ -375,6 +392,8 @@ fn main() -> ! {
                 write!(tx, " {value}").unwrap();
             }
             tx.write_str(" rf=0\n").unwrap();
+            #[cfg(feature = "handoff-lab")]
+            suffix.sent(index, sense_report);
             sending = (index + 1 < last).then_some(index + 1);
             continue;
         }
@@ -409,6 +428,8 @@ fn main() -> ! {
             b"SLOSC" => sending = Some(0),
             #[cfg(feature = "sense-lab")]
             b"SLOSR" => sending = Some(0),
+            #[cfg(feature = "handoff-lab")]
+            b"SLOSF" if suffix.take() => sending = Some(38),
             #[cfg(feature = "path-lab")]
             b"SLOSP" => sending = Some(0),
             #[cfg(all(
@@ -437,6 +458,61 @@ fn main() -> ! {
                 tx.append(b"DENY\n");
                 continue;
             }
+        }
+    }
+}
+
+#[cfg(feature = "handoff-lab")]
+struct Suffix {
+    start: u64,
+    passes: u8,
+    active: bool,
+    valid: bool,
+}
+#[cfg(feature = "handoff-lab")]
+impl Suffix {
+    fn new(start: u64, rows: &mut [[u32; 17]; 52]) -> Self {
+        let valid = rows[..8].iter().all(|r| r[15] == 0)
+            && rows[8..16]
+                .iter()
+                .chain(&rows[24..30])
+                .all(|r| r[16] == 0 && r[10] == r[11]);
+        if !valid {
+            rows[38..].fill([0; 17]);
+        }
+        Self {
+            start,
+            passes: 0,
+            active: false,
+            valid,
+        }
+    }
+    fn expire(&mut self, t: u64, rows: &mut [[u32; 17]; 52]) -> bool {
+        if self.valid && t - self.start >= 20_000_000 {
+            rows[38..].fill([0; 17]);
+            self.valid = false;
+            return core::mem::take(&mut self.active);
+        }
+        false
+    }
+    fn sent(&mut self, index: usize, rows: &mut [[u32; 17]; 52]) {
+        if index == 37 {
+            self.passes = self.passes.saturating_add(1);
+        }
+        if index >= 38 {
+            rows[index].fill(0);
+        }
+        if index == 51 {
+            self.valid = false;
+            self.active = false;
+        }
+    }
+    fn take(&mut self) -> bool {
+        if self.valid && !self.active && self.passes >= 2 {
+            self.active = true;
+            true
+        } else {
+            false
         }
     }
 }

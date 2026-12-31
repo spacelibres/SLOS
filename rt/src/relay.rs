@@ -61,7 +61,7 @@ struct History {
     state: u32,
 }
 impl History {
-    fn check(
+    fn check<const FILTERED: bool>(
         &mut self,
         r: [u32; 17],
         id: u32,
@@ -128,7 +128,13 @@ impl History {
         if synthetic || matches!(id, 70 | 85) {
             let mut expected = self.state;
             for i in 0..blocks {
-                let pair = if synthetic { reference(id, i) } else { [0, 0] };
+                let pair = if !synthetic {
+                    [0, 0]
+                } else if FILTERED {
+                    crate::prefilter::reference(id, i)
+                } else {
+                    reference(id, i)
+                };
                 expected = step(expected, base + i + 1, pair)
             }
             if expected != lp {
@@ -140,7 +146,15 @@ impl History {
         Some(())
     }
 }
-pub fn verify<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
+pub fn verify<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
+    verify_version::<false>(rows)
+}
+pub fn filtered<'a>(rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
+    verify_version::<true>(rows)
+}
+fn verify_version<'a, const FILTERED: bool>(
+    mut rows: impl Iterator<Item = &'a str>,
+) -> Option<Audit> {
     let mut a = Audit::default();
     let mut frames = [[0; 17]; 8];
     let mut output = frames.iter_mut();
@@ -153,7 +167,7 @@ pub fn verify<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
     };
     for (i, h) in frames.iter().enumerate() {
         let r = parse(rows.next()?, "C6L ")?;
-        history.check(r, h[0], h[2], h[9] >> 8, i >= 6, false)?;
+        history.check::<FILTERED>(r, h[0], h[2], h[9] >> 8, i >= 6, false)?;
         a.generated += r[2];
         a.received += r[3];
         a.dropped += r[4];
@@ -179,8 +193,64 @@ pub fn verify<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<Audit> {
     }
     for bin in TONES {
         let r = parse(rows.next()?, "C6V ")?;
-        history.check(r, bin, VISITS, VISITS * LENGTH / 1024, false, true)?;
+        history.check::<FILTERED>(r, bin, VISITS, VISITS * LENGTH / 1024, false, true)?;
         a.synthetic += r[3];
     }
+    if FILTERED {
+        for id in MODES {
+            clocks(rows.next()?, id)?;
+        }
+    }
     rows.next().is_none().then_some(a)
+}
+
+/// Verify one private last-slot receipt. The rolling state before these eight
+/// outputs comes from LP. Public evidence carries only the terminal states.
+pub fn receipt(index: usize, summary: &str, raw: &str) -> Option<()> {
+    let synthetic = index >= 8;
+    let id = if synthetic {
+        *TONES.get(index - 8)?
+    } else {
+        MODES[index]
+    };
+    let r = parse(summary, if synthetic { "C6V " } else { "C6L " })?;
+    let packet = parse(raw, "C6F ")?;
+    if r[0] != id || r[10] != r[11] || r[16] != 0 || r[2] < 8 {
+        return None;
+    }
+    let base = r[15].checked_add(r[2])?.checked_sub(8)?;
+    let mut state = packet[0];
+    let mut previous = None;
+    for (j, &pair) in packet[1..].as_chunks::<2>().0.iter().enumerate() {
+        let limit = crate::prefilter::LIMIT;
+        if pair.iter().any(|&x| x > 2 * limit as u32) {
+            return None;
+        }
+        let v = pair.map(|x| x as i32 - limit);
+        if synthetic {
+            if v != crate::prefilter::reference(id, r[2] - 8 + j as u32) {
+                return None;
+            }
+        } else if matches!(id, 70 | 85) {
+            if v != [0, 0] {
+                return None;
+            }
+        } else if matches!(id, 77 | 83) && (v == [0, 0] || previous.is_some_and(|old| old != v)) {
+            return None;
+        }
+        previous = Some(v);
+        state = step(state, base.checked_add(1 + j as u32)?, v);
+    }
+    (state == r[10]).then_some(())
+}
+fn clocks(line: &str, id: u32) -> Option<()> {
+    let r = parse(line, "C6K ")?;
+    let rx = if matches!(id, 70 | 85) { 0 } else { 0xc000 };
+    (r[..14]
+        == [
+            id, 0, 0x80200000, 0xf97dff, 0xf97dff, rx, 0, 0, 1, 4, 0, 15, 15, 0x0fffffff,
+        ]
+        && (3300..=3370).contains(&r[14])
+        && r[15..] == [0, 1])
+    .then_some(())
 }

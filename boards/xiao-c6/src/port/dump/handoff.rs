@@ -21,7 +21,13 @@ const _: () = assert!(MARK == slos_rt::handoff::MARK);
 const CONFIG: u32 = (1 << 17) | (3 << 15) | 16384;
 use super::super::relay::Sender;
 use slos_rt::handoff::{TARGET, retire};
-fn stream(sender: &mut Sender, owner: u32, row: &mut [u32; 17], goal: u32) -> Result<(), u32> {
+fn stream(
+    observation: &mut [u32; 17],
+    sender: &mut Sender,
+    owner: u32,
+    row: &mut [u32; 17],
+    goal: u32,
+) -> Result<(), u32> {
     let mut first = 0;
     let mut filter = slos_rt::handoff::Filter::default();
     let mut prev = None;
@@ -31,6 +37,7 @@ fn stream(sender: &mut Sender, owner: u32, row: &mut [u32; 17], goal: u32) -> Re
     let mut last = now();
     let start = last;
     write(CTRL, CONFIG | ENABLE);
+    let mut concurrent = super::sense::Overlap::begin(row[0], observation);
     for i in 0..goal {
         let mut sampled = cursor();
         while (sampled.wrapping_sub(first) & 16383) < TARGET {
@@ -52,13 +59,14 @@ fn stream(sender: &mut Sender, owner: u32, row: &mut [u32; 17], goal: u32) -> Re
             return Err(2);
         }
         last = t;
+        concurrent.observe(observation);
         // SAFETY: handoff read back after a fence. Only the detached 64 KiB
         // at 0x40820000 or 0x40840000 is borrowed, only until the next poll.
         let ptr = core::ptr::addr_of_mut!(_reserve_start).cast::<u32>();
         let bank = unsafe { &mut *ptr.add((i as usize & 1) * 2 * WORDS).cast::<[u32; WORDS]>() };
         let mut pairs = [[0i32; 2]; 14];
         let offset = blocks;
-        let [count, end, any, delta] = retire(
+        let [count, end, any, delta] = slos_rt::handoff::live(
             &mut filter,
             &mut |pair| {
                 changes += u32::from(prev.is_some_and(|p| p != pair));
@@ -69,6 +77,7 @@ fn stream(sender: &mut Sender, owner: u32, row: &mut [u32; 17], goal: u32) -> Re
             bank,
             first,
             sampled,
+            !matches!(row[0], 79 | 80),
         )
         .ok_or(3u32)?;
         row[2] += 1;
@@ -108,7 +117,12 @@ fn stream(sender: &mut Sender, owner: u32, row: &mut [u32; 17], goal: u32) -> Re
     row[10] |= changes << 8;
     Ok(())
 }
-pub(super) fn transfer(owner: u32, row: &mut [u32; 17], relay: &mut [u32; 17]) {
+pub(super) fn transfer(
+    owner: u32,
+    row: &mut [u32; 17],
+    relay: &mut [u32; 17],
+    observation: &mut [u32; 17],
+) {
     write(CTRL, CONFIG | DONE);
     write(CTRL, CONFIG);
     assert_eq!(read(CTRL) & 0x7ffff, CONFIG);
@@ -124,6 +138,7 @@ pub(super) fn transfer(owner: u32, row: &mut [u32; 17], relay: &mut [u32; 17]) {
     ];
     let mut sender = Sender::open(relay[1] != 0);
     let result = stream(
+        observation,
         &mut sender,
         owner,
         row,
