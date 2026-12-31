@@ -31,3 +31,11 @@ C6D 字段依次为阶段、启动前控制值、通道、来源、耗时、被�
 固定 1,024 字、分频字段 3。前两行在显式设置天线之前运行，分别为最小与扩展数字时钟。接着在选择天线后重复扩展配置、强制对应数字时钟、再单独置位 PMU 的 RFRX_PBUS 控制位 50 µs 后采集、恢复该位再采集。最后在强制时钟条件下逐一对照来源 0 至 15。每轮检查原状态、停止写入、归还存储、恢复字段、全区域检查和清零。若发生越界或部分写入立即停机。2 ms 到期且零写入只记超时，不计有效窗口。
 
 C6P 的前十一项同 C6D。附加项为高十二位非零字数、0x600a20b4 的位 0（仅读取）、配置编号 0–3、PMU RF_PWC 高四位、当前 ICG 状态码、复位掩码 0x4100。位义与路线编号只用于本机对照。来源选择参考上文 ESP-SDR，时钟与控制总线字段以锁定的 esp32c6 PAC 为准。主机只接受已记录的阴性特征，其他结果必须另行核查。SLOSP 只读，不重复采集。
+
+## 0.0.22 · 时钟选择与基带 ADC 只读观测
+
+[乐鑫时钟定义](https://github.com/espressif/esp-idf/blob/v5.5.1/components/soc/esp32c6/include/modem/modem_syscon_reg.h)标出 DATA_DUMP_MUX 位 21 和 EN 位 31。改变 MUX 前先关闭引擎。时钟配置从 3 到 11 依次为基准、追加两组 480M、再追加三组 ANAMODE、保持这些时钟切换 MUX、仅基准时钟并保持 MUX 为零、回到原基准、去掉 BB 功能时钟、去掉 FE 功能时钟、仅保留两组对应 APB 门控。这里的组名指实际设置的使能位和强制位，不推断模拟域是否有电。没有启动 Wi-Fi MAC、调谐、发射或校准。
+
+[只读访问](src/port/dump/adc.rs)依据 [BBPLL 字段](https://github.com/espressif/esp-idf/blob/v5.5.1/components/soc/esp32c6/include/soc/regi2c_bbpll.h)、[乐鑫内部总线控制](https://github.com/espressif/esp-idf/blob/v5.5.1/components/hal/esp32c6/include/hal/regi2c_ctrl_ll.h)与 esp-hal 1.3.0 C6 实现。另对照 [esp-open-radio 的测量条件](https://github.com/simantic-dev/esp-open-radio/blob/main/docs/open-phy-register-map.md#6-esp32-c6)。每次按实际选择器确定主机，仅读 0x66 的 4、9、10 三个字节，两遍一致后恢复选择掩码和总线时钟。忙等待超时即停止，不向命令口回写旧命令。
+
+C6C 前 12 项与 C6P 一致，随后为配置编号、CLK_CONF1、CLK_CONF1_FORCE_ON、CLK_CONF 及只读快照。快照由低到高为上述三个字节、CAL_DONE 位和主机编号。CAL_DONE 属于系统 BBPLL，不代表无线基带或模拟接收就绪。每种配置按 (1,024,3)、(4,096,3)、(1,024,1)、(1,024,0) 固定顺序采集。USB 读回不会重跑采样。

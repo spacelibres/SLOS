@@ -17,28 +17,38 @@ fn independent_integer_convolution_and_gain() {
             .into_iter()
             .enumerate()
             {
-                for i in (0..512).chain(256..768) {
+                for i in (0..512).chain(128..640).chain(256..768).chain(384..896) {
                     let w = word(tick, stop - block * 512 - i - 1);
                     for (k, v) in total.iter_mut().enumerate() {
                         *v += i64::from(signed10(w >> (k * 10))) * c;
                     }
                 }
             }
-            let expected = total.map(|s| (s + 65536).div_euclid(131072) as i16);
+            let expected = total.map(|s| (s + 131072).div_euclid(262144) as i16);
             assert_eq!([pair as i16, (pair >> 16) as i16], expected, "{tick} {n}");
         }
-        if tick > 69 {
+        if tick >= 79 {
+            assert_eq!(trace, run(1, &mut bank));
+            continue;
+        }
+        if (70..=73).contains(&tick) {
             continue;
         }
         let gain = (energy(&trace) as f64 / OUTPUTS as f64).sqrt() / 15360.0;
-        let x = std::f64::consts::PI * (if tick > 64 { tick + 61 } else { tick }) as f64 / 16.;
+        let x = std::f64::consts::PI
+            * (match tick {
+                65..=69 => tick + 61,
+                74..=78 => tick + 180,
+                _ => tick,
+            }) as f64
+            / 16.;
         let boxcar = (x / 8.).sin() / (512. * (x / 4096.).sin());
-        let comb = if tick == 67 {
+        let comb = if matches!(tick, 67 | 76) {
             1.0
         } else {
             x.sin() / (8. * (x / 8.).sin())
         };
-        let ideal = (boxcar * comb.powi(4) * (x / 16.).cos()).abs();
+        let ideal = (boxcar * comb.powi(4) * (x / 16.).cos() * (x / 32.).cos()).abs();
         assert!((gain - ideal).abs() < 0.001, "{tick}: {gain} vs {ideal}");
         if tick <= 2 {
             assert!(gain >= 0.90);

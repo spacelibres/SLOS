@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.22 · 2027-01-01
+
+- 中文 · C6 增加时钟切换、基带 ADC 配置只读检查和主机分项审计。USB 按包发送，残缺命令主动到期。S3 的四窗抽取在第十六倍频附近降低了残留，实测变长分段和 82 组向量。[验证记录](verification/v22/README.md)保留时限代价与全零结果。
+- English · Added 36 C6 clock controls, read-only BBPLL snapshots, bounded USB output, explicit fragment expiry and host timing diagnostics. Tested four staggered S3 windows on 82 cases including unequal cuts. RF origin unverified.
+- 日本語 · C6 に 36 区間のクロック試験、BBPLL の読み取り、USB 分割送信、期限切れ通知と時間監査を追加しました。S3 の四つの窓によるフィルターは不等長区間を含む 82 ケースで確認しました。RF 受信は未確認です。
+
 ## 0.0.21 · 2027-01-01
 
 - 中文 · 增加 C6 天线选择、时钟、接收控制总线与 16 路对照。S3 交错双窗滤波降低第八倍附近残留，修复过期命令尾部残留，增加 73 组合成向量及 MCP 复核。[实测记录](verification/v21/README.md)保留失败与射频归因限制。

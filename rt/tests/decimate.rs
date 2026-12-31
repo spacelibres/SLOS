@@ -35,7 +35,9 @@ fn stream(lengths: &[usize], source: impl Fn(usize) -> u32) -> Vec<[i16; 2]> {
                 let stop = at as usize - 512 * k;
                 for &v in input[stop - 512..stop]
                     .iter()
+                    .chain(&input[stop - 640..stop - 128])
                     .chain(&input[stop - 768..stop - 256])
+                    .chain(&input[stop - 896..stop - 384])
                 {
                     reference[0] += i64::from(signed10(v)) * c;
                     reference[1] += i64::from(signed10(v >> 10)) * c;
@@ -43,7 +45,7 @@ fn stream(lengths: &[usize], source: impl Fn(usize) -> u32) -> Vec<[i16; 2]> {
             }
             assert_eq!(
                 actual,
-                reference.map(|v| (v + 65536).div_euclid(131072) as i16)
+                reference.map(|v| (v + 131072).div_euclid(262144) as i16)
             );
             out.push(actual);
         });
@@ -75,7 +77,8 @@ fn rails_and_ties() {
     }
     let ties = stream(&[10240; 4], |k| {
         if (16128..16384).contains(&k) {
-            pack(256, -256)
+            let x = if k == 16383 { 469 } else { 341 };
+            pack(x, -x)
         } else {
             0
         }
@@ -180,7 +183,7 @@ fn invalid_or_absent_peer_latches_failure() {
 #[test]
 fn higher_folding_neighborhoods() {
     // Test both sides. At multiples of 8 the rolling sums have unity
-    // response, so also check the extra half-block zero at odd multiples of 8.
+    // response, so also check the extra quarter-block zeros.
     for harmonic in [5, 6, 7, 8, 9, 12, 16, 24, 32, 64] {
         let mut peak = 0.0f64;
         for offset in -2..=2 {
@@ -200,13 +203,16 @@ fn higher_folding_neighborhoods() {
             } else {
                 (x.sin() / (8. * (x / 8.).sin())).powi(4)
             };
-            let ideal =
-                ((x / 8.).sin() / (512. * (x / 4096.).sin()) * comb * (x / 16.).cos()).abs();
+            let ideal = ((x / 8.).sin() / (512. * (x / 4096.).sin())
+                * comb
+                * (x / 16.).cos()
+                * (x / 32.).cos())
+            .abs();
             assert!((gain - ideal).abs() < 0.001);
             peak = peak.max(gain);
         }
         println!("FOLD harmonic={harmonic} peak={peak:.8}");
-        if harmonic == 8 || harmonic == 24 {
+        if matches!(harmonic, 8 | 16 | 24) {
             assert!(peak < 0.001);
         }
     }

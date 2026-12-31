@@ -1,0 +1,10 @@
+SLOS C6 0.0.22 dump 1000 rf=0
+FRAGMENT expired_us=50683
+C6D 3 99328 794688 491520 65 1024 0 0 0 0 0 rf=0
+C6D 3 99328 794688 491520 65 1024 0 0 0 0 0 rf=0
+C6D 3 33792 794688 491520 28 1024 0 0 0 0 0 rf=0
+C6D 3 1024 794688 491520 14 1024 0 0 0 0 0 rf=0
+C6D 3 102400 794688 491520 258 4096 0 0 0 0 0 rf=0
+DIGITAL windows=5 written=8192 changing_unclipped=0 outside=0 rf=0
+HOST frames=2048 max_gap_us=43841 max_request_us=43826 gaps_gt48ms=0 requests_gt48ms=0 block_delta=2048 span_error_us=0 clock_difference_us=1241 failed=0
+PASS C6 adc_frames=2048 samples=65536 lp_recomputed=65504 first=641 span_us=65504000 host_us=65502759 audited=66177 peak_us=85 jitter_us=0 pause_progress=152 denied=3 gaps=0 rf=0

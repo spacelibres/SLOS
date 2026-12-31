@@ -17,7 +17,7 @@ use esp_hal::{
     usb::usb_serial_jtag::{Config, UsbSerialJtag},
 };
 use slos_rt::decimate::{Filter, Layout, SUMMARY, middle};
-use slos_vectors::{CASES, LEN, MARK, OUTPUTS, SEGMENTS, word};
+use slos_vectors::{CASES, MARK, OUTPUTS, SEGMENTS, segment, word};
 use static_cell::{ConstStaticCell, StaticCell};
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -51,9 +51,9 @@ fn fill(buf: &mut [u32], tick: u32, start: usize) {
 }
 fn worker() {
     static HEAD: ConstStaticCell<[u32; PREFIX]> = ConstStaticCell::new([0; PREFIX]);
-    static TAIL: ConstStaticCell<[u32; LEN - PREFIX - MID]> =
-        ConstStaticCell::new([0; LEN - PREFIX - MID]);
-    static GUARD: ConstStaticCell<[u32; 16384 - LEN]> = ConstStaticCell::new([MARK; 16384 - LEN]);
+    static TAIL: ConstStaticCell<[u32; 11000 - 3073 - MID]> =
+        ConstStaticCell::new([0; 11000 - 3073 - MID]);
+    static GUARD: ConstStaticCell<[u32; 16384 - 9600]> = ConstStaticCell::new([MARK; 16384 - 9600]);
     let head = HEAD.take();
     let tail = TAIL.take();
     let guard = GUARD.take();
@@ -63,14 +63,18 @@ fn worker() {
         let mut n = 0;
         for k in 0..SEGMENTS {
             seq += 1;
-            let start = k * LEN;
+            let (start, len) = segment(tick, k);
+            let prefix = PREFIX - start % 512;
             let layout =
-                Layout::new((start % 16384) as u32, ((start + LEN) % 16384) as u32).unwrap();
+                Layout::new((start % 16384) as u32, ((start + len) % 16384) as u32).unwrap();
+            let head = &mut head[..prefix];
+            let tail = &mut tail[..len - prefix - MID];
+            let guard = &mut guard[..16384 - len];
             fill(head, tick, start);
-            fill(tail, tick, start + PREFIX + MID);
+            fill(tail, tick, start + prefix + MID);
             READY.store(seq, Release);
             wait(&GO, seq);
-            // Aligned synthetic segments use the chronological pieces directly.
+            // Synthetic segments use the chronological pieces directly.
             let parts = [
                 [&mut head[..], &mut [][..]],
                 [&mut tail[..], &mut [][..]],
@@ -136,8 +140,9 @@ fn main() -> ! {
         let mut late = 0;
         for k in 0..SEGMENTS {
             seq += 1;
-            fill(buf, tick, k * LEN + PREFIX);
-            let reference = word(tick, k * LEN);
+            let (start, _) = segment(tick, k);
+            fill(buf, tick, start + PREFIX - start % 512);
+            let reference = word(tick, start);
             wait(&READY, seq);
             let start = now();
             GO.store(seq, Release);

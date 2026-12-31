@@ -137,8 +137,70 @@ fn paths(log: &str) -> Result<Value> {
     )
 }
 const PATHS: &str = include_str!("../../verification/v21/c6-path.txt");
+const CLOCK: &str = include_str!("../../verification/v22/c6-clock.txt");
+
+fn clock(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.22 clock 1000 rf=0") {
+        return Err("wrong clock version");
+    }
+    let delta =
+        slos_rt::c6_path::clock_controls(lines.by_ref().take(36)).ok_or("changed clock trials")?;
+    let times = delta.map(|d| d.to_string()).join(",");
+    if lines.next()
+        != Some(format!("CLOCK windows=36 written=64512 nonzero=0 delta_us={times} rf=0").as_str())
+    {
+        return Err("wrong clock totals");
+    }
+    let expiry = lines
+        .next()
+        .and_then(|s| s.strip_prefix("FRAGMENT expired_us="))
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|&n| n >= 49000)
+        .ok_or("bad expiration")?;
+    let host = lines.next().ok_or("missing host timing")?;
+    let mut f = host
+        .strip_prefix("HOST ")
+        .ok_or("host marker")?
+        .split_ascii_whitespace();
+    let mut num = |key: &str| f.next()?.strip_prefix(key)?.parse::<u64>().ok();
+    if num("frames=") != Some(2048) {
+        return Err("bad frame count");
+    }
+    let gap = num("max_gap_us=").ok_or("host gap")?;
+    let req = num("max_request_us=").ok_or("host latency")?;
+    let late = num("gaps_gt48ms=").ok_or("gap count")?;
+    let slow = num("requests_gt48ms=").ok_or("request count")?;
+    if (gap > 48000) != (late > 0)
+        || (req > 48000) != (slow > 0)
+        || late > 2047
+        || slow > 2048
+        || num("block_delta=") != Some(2048)
+    {
+        return Err("host counts");
+    }
+    let se = num("span_error_us=").ok_or("missing span")?;
+    let diff = num("clock_difference_us=").ok_or("missing diff")?;
+    if num("failed=") != Some(0) || f.next().is_some() {
+        return Err("host failure");
+    }
+    let adc = telemetry(lines.next().ok_or("missing clock ADC")?)?;
+    let span = adc["span_us"].as_u64().ok_or("span")?;
+    if lines.next().is_some()
+        || span.abs_diff(65504000) != se
+        || span.abs_diff(adc["host_us"].as_u64().ok_or("host timing")?) != diff
+    {
+        return Err("inconsistent time");
+    }
+    Ok(
+        json!({"source":"embedded verification/v22/c6-clock.txt","windows":36,"written":64512,"nonzero_words":0,
+        "transfer_delta_us":delta,"adc_config":[99,150,3],"fragment_us":expiry,"max_host_gap_us":gap,"after_clock":adc,"rf_verified":false}),
+    )
+}
+
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["clock_v22"] = clock(CLOCK)?;
     report["path_v21"] = paths(PATHS)?;
     Ok(report)
 }
@@ -146,6 +208,17 @@ pub fn verify() -> Result<Value> {
 #[test]
 fn reject_altered_c6_reports() {
     verify().unwrap();
+    for (src, bad) in [
+        ("50566755", "50566754"),
+        ("2147483648", "2149580800"),
+        ("written=64512", "written=1"),
+        ("failed=0", "failed=1"),
+        ("block_delta=2048", "block_delta=2049"),
+        ("C6C 3", "C6C 2"),
+    ] {
+        assert_ne!(CLOCK.replace(src, bad), CLOCK);
+        assert!(clock(&CLOCK.replace(src, bad)).is_err());
+    }
     assert!(paths(&PATHS.replace("491520", "0")).is_err());
     assert!(paths(&PATHS.replace("timeouts=15", "timeouts=14")).is_err());
     assert!(paths(&format!("{PATHS}extra")).is_err());

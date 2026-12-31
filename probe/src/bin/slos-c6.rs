@@ -99,7 +99,13 @@ fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
     let mut host = Instant::now();
     let mut first = 0;
     let mut last_time = 0;
+    let mut last_arrival = None;
+    let mut worst_gap = 0;
+    let mut worst_request = 0;
+    let mut long_gaps = 0;
+    let mut late_requests = 0;
     for i in 0..n {
+        let sent = Instant::now();
         p.write_all(b"SLOS+")?;
         let mut buf = [0; BYTES];
         p.read_exact(&mut buf)?;
@@ -107,7 +113,18 @@ fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
         p.read_exact(&mut reply)?;
         let digest = u32::from_le_bytes(reply);
         let arrival = Instant::now();
-        let b = check_frame(&buf, old.as_ref())?;
+        let pending = arrival.duration_since(sent).as_micros();
+        worst_request = worst_request.max(pending);
+        late_requests += u32::from(pending > 48_000);
+        if let Some(prev) = last_arrival {
+            let gap = arrival.duration_since(prev).as_micros();
+            worst_gap = worst_gap.max(gap);
+            long_gaps += u32::from(gap > 48_000);
+        }
+        last_arrival = Some(arrival);
+        let b = check_frame(&buf, old.as_ref()).map_err(|e| {
+            format!("frame {i}, max_gap_us={worst_gap}, max_request_us={worst_request}: {e}")
+        })?;
         if let Some(mut state) = witness {
             for (k, adc) in b.words.iter().enumerate() {
                 let seq = (b.first as u32).wrapping_add(k as u32);
@@ -129,15 +146,16 @@ fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
     let elapsed = u64::try_from(host.elapsed().as_micros())?;
     let span = last_time.checked_sub(board).ok_or("time order")?;
     let end = stats(p)?;
-    if span.abs_diff(u64::from(n - 1) * 32_000) > 500
-        || elapsed.abs_diff(span) > 100_000
-        || u64::from(end[0]) < first + u64::from(n) * 32 - 1
-        || end[4].checked_sub(start[4]) != Some(n)
-        || end[5] <= start[5]
-        || end[1] == start[1]
-        || first + 31 <= u64::from(start[0])
-    {
-        return Err("audit mismatch".into());
+    let failures = audit(start, end, n, first, span, elapsed);
+    println!(
+        "HOST frames={n} max_gap_us={worst_gap} max_request_us={worst_request} gaps_gt48ms={long_gaps} requests_gt48ms={late_requests} block_delta={} span_error_us={} clock_difference_us={} failed={}",
+        end[4].wrapping_sub(start[4]),
+        span.abs_diff(u64::from(n - 1) * 32000),
+        span.abs_diff(elapsed),
+        failures.len()
+    );
+    if !failures.is_empty() {
+        return Err(format!("audit failed: {}", failures.join(", ")).into());
     }
     println!(
         "PASS C6 adc_frames={n} samples={} lp_recomputed={} first={first} span_us={span} host_us={elapsed} audited={} peak_us={} jitter_us={} pause_progress={} denied=3 gaps=0 rf=0",
@@ -149,6 +167,37 @@ fn run(p: &mut (impl Read + Write), n: u32) -> Result<()> {
         start[0] - before[0]
     );
     Ok(())
+}
+
+// Keep all previously enforced conditions, but report simultaneous failures.
+fn audit(
+    start: [u32; 6],
+    end: [u32; 6],
+    n: u32,
+    first: u64,
+    span: u64,
+    elapsed: u64,
+) -> Vec<&'static str> {
+    [
+        ("board span", span.abs_diff(u64::from(n - 1) * 32_000) > 500),
+        ("host span", elapsed.abs_diff(span) > 100_000),
+        (
+            "LP behind",
+            first
+                .checked_add(u64::from(n) * 32 - 1)
+                .is_none_or(|last| u64::from(end[0]) < last),
+        ),
+        ("drained blocks", end[4].checked_sub(start[4]) != Some(n)),
+        ("watchdog progress", end[5] <= start[5]),
+        ("digest progress", end[1] == start[1]),
+        (
+            "stale first",
+            first.saturating_add(31) <= u64::from(start[0]),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(reason, failed)| failed.then_some(reason))
+    .collect()
 }
 
 fn inspect(row: &str, index: usize) -> Result<bool> {
@@ -243,6 +292,27 @@ fn paths(p: &mut (impl Read + Write)) -> Result<()> {
     Ok(())
 }
 
+fn clocks(p: &mut (impl Read + Write)) -> Result<()> {
+    let mut frozen = Vec::new();
+    for pass in 0..2 {
+        p.write_all(b"SLOSC")?;
+        for i in 0..36 {
+            let row = line(p)?;
+            if pass == 0 {
+                println!("{row}");
+                frozen.push(row);
+            } else if frozen[i] != row {
+                return Err("unstable clock evidence".into());
+            }
+        }
+    }
+    let delta = slos_rt::c6_path::clock_controls(frozen.iter().map(String::as_str))
+        .ok_or("changed clock controls")?;
+    let delta = delta.map(|d| d.to_string()).join(",");
+    println!("CLOCK windows=36 written=64512 nonzero=0 delta_us={delta} rf=0");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args.next().ok_or("expected port")?;
@@ -250,6 +320,7 @@ fn main() -> Result<()> {
     let mode = match opt.as_deref() {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
+        Some("--clock") => "clock",
         Some("--path") => "path",
         Some("--stall") => "stall",
         _ => return Err("unknown option".into()),
@@ -266,17 +337,27 @@ fn main() -> Result<()> {
         return Err("wrong image".into());
     }
     println!("{hello}");
+    if mode == "clock" {
+        clocks(p)?;
+    }
     if mode == "path" {
         paths(p)?;
     }
     if mode != "stall" {
+        let sent = Instant::now();
         p.write_all(b"SLO")?;
         p.flush()?;
-        sleep(Duration::from_millis(100));
+        let result = line(p)?;
+        let waited = sent.elapsed().as_micros();
+        if result != "EXPIRED" || waited < 49_000 {
+            return Err("missing or premature expiration".into());
+        }
+        println!("FRAGMENT expired_us={waited}");
         if request(p, b"SLOS?")? != hello {
             return Err("expired prefix retained".into());
         }
-        if (mode != "path" && request(p, b"SLOSP")? != "DENY")
+        if (mode != "clock" && request(p, b"SLOSC")? != "DENY")
+            || (mode != "path" && request(p, b"SLOSP")? != "DENY")
             || (mode != "dump" && request(p, b"SLOSD")? != "DENY")
         {
             return Err("cross-mode request".into());
@@ -311,6 +392,24 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distinguish_audit_failures() {
+        let start = [32, 2, 1, 0, 1, 32];
+        let end = [96, 3, 1, 0, 3, 96];
+        assert!(audit(start, end, 2, 33, 32000, 32000).is_empty());
+        assert_eq!(audit(start, end, 2, 33, 32000, 132001), ["host span"]);
+        assert_eq!(
+            audit(start, start, 2, 1, 30000, 30000),
+            [
+                "board span",
+                "LP behind",
+                "drained blocks",
+                "watchdog progress",
+                "digest progress",
+                "stale first"
+            ]
+        );
+    }
     #[test]
     fn reject_bad_digital_evidence() {
         let good = "C6D 3 99328 794688 491520 65 1024 0 0 0 0 0 rf=0";

@@ -11,7 +11,7 @@ const DONE: u32 = 1 << 18;
 const TRIGGER: u32 = 1 << 19;
 const ENABLE: u32 = 1 << 31;
 const MARK: u32 = 0xd96a99c3;
-#[cfg(not(feature = "path-lab"))]
+#[cfg(not(any(feature = "path-lab", feature = "clock-lab")))]
 const PLAN: [(usize, u32, bool); 5] = [
     (1024, 3, false),
     (1024, 3, true),
@@ -32,7 +32,7 @@ fn write(reg: usize, value: u32) {
     unsafe { core::ptr::without_provenance_mut::<u32>(reg).write_volatile(value) }
 }
 
-#[cfg(not(feature = "path-lab"))]
+#[cfg(not(any(feature = "path-lab", feature = "clock-lab")))]
 pub fn run() -> [[u32; 17]; 5] {
     PLAN.map(|(count, divider, fe)| {
         let row = capture(count, divider, fe, 15, 0);
@@ -56,6 +56,17 @@ pub fn paths() -> [[u32; 17]; 20] {
             _ => 1,
         };
         capture(1024, 3, true, src, mode)
+    })
+}
+#[cfg(feature = "clock-lab")]
+mod adc;
+#[cfg(feature = "clock-lab")]
+pub fn clocks() -> [[u32; 17]; 36] {
+    // Two window lengths separate the transfer slope from trigger latency.
+    // Last three profiles omit BB, FE or both sets of functional clocks.
+    core::array::from_fn(|i| {
+        let (n, div) = [(1024, 3), (4096, 3), (1024, 1), (1024, 0)][i % 4];
+        capture(n, div, true, 15, 3 + (i / 4) as u32)
     })
 }
 fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32; 17] {
@@ -92,16 +103,32 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     } else {
         (1 << 10) | (1 << 16) | (1 << 13) | (1 << 3)
     };
-    const CLK: u32 = ENABLE | (1 << 21);
+    #[cfg(feature = "clock-lab")]
+    let extra = match mode {
+        4 => extra | 0x18_0000,
+        5 | 6 => extra | 0xf8_0000,
+        9 => extra & !0x1ff,
+        10 => extra & !0x7800,
+        11 => extra & !0x79ff,
+        _ => extra,
+    };
+    const MUX: u32 = 1 << 21;
+    let selected = if matches!(mode, 6 | 7) {
+        base & !MUX
+    } else {
+        base | MUX
+    };
+    let active = selected | ENABLE;
     // SAFETY: preserve unselected bits. Restore these fields in reverse order.
     unsafe {
         map.modify(|_, w| w.bits(states | MAP));
         aux.modify(|_, w| w.bits(old | extra));
-        clocks.modify(|_, w| w.bits(base | CLK));
+        clocks.modify(|_, w| w.bits(selected));
+        clocks.modify(|_, w| w.bits(active));
     }
     assert_eq!(map.read().bits(), states | MAP);
     assert_eq!(aux.read().bits(), old | extra);
-    assert_eq!(clocks.read().bits(), base | CLK);
+    assert_eq!(clocks.read().bits(), active);
     // SAFETY: HP startup only. RFRX_PBUS is the only changed analog bus gate.
     let pmu = unsafe { &*esp32c6::PMU::ptr() };
     let rf = pmu.rf_pwc();
@@ -133,6 +160,17 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
         row[14] = rf.read().bits() >> 28;
         row[15] = u32::from(pmu.clk_state0().read().icg_modem_code_state().bits());
         row[16] = sys.modem_rst_conf().read().bits() & 0x4100;
+    }
+    #[cfg(feature = "clock-lab")]
+    {
+        assert_eq!(sys.modem_rst_conf().read().bits() & 0x8000_4100, 0);
+        assert_eq!(aux.read().bits(), extra);
+        assert_eq!(force.read().bits(), extra);
+        row[12] = mode;
+        row[13] = aux.read().bits();
+        row[14] = force.read().bits();
+        row[15] = clocks.read().bits();
+        row[16] = adc::snapshot();
     }
     let order = (lanes & !0x1ffffff) | (1 << 6) | (2 << 12) | (3 << 18);
     let route = (src & !0x78000) | (source << 15);
@@ -192,6 +230,7 @@ fn capture(count: usize, divider: u32, fe: bool, source: u32, mode: u32) -> [u32
     assert_eq!(force.read().bits(), fo);
     // SAFETY: restore just the digital clocks used during this startup.
     unsafe {
+        clocks.modify(|_, w| w.bits(selected));
         clocks.modify(|_, w| w.bits(base));
         aux.modify(|_, w| w.bits(old));
         map.modify(|_, w| w.bits(states));

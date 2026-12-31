@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.21 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.22 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -197,3 +197,7 @@ For the separate RF-free synthetic benchmark see [vector reproduction](../../vec
 ### 0.0.21
 
 In a fresh rate-lab RAM boot for each case, run the same probe with `--rate-early` (credit before opening), `--rate-duplicate` (double open), `--rate-timeout` (split IQOPEN with 120 ms delay) or `--rate-late` (open after 900 ms). Expect no data and explicit denial of a new subscription after the run. Commands must complete within 64 segments of the first byte. The first valid subscription remains opt-in and ends with that run. See [timing and filter tests](../../verification/v21/README.md).
+
+### 0.0.22
+
+The synthetic example includes 82 cases. Cases 79–82 vary the segment lengths while repeating tone 1. The rate-lab command and wire format stay unchanged. [Measured results](../../verification/v22/README.md) include timing margins and remaining folding bands.

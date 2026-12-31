@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.21 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.22 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -76,3 +76,7 @@ The standalone vectors example uses deterministic synthetic inputs and no RF or 
 ### 0.0.21 laboratory boundaries
 
 The C6 path image controls the XIAO antenna switch and briefly opens the receive-side peripheral bus gate during startup. It requires a dedicated board with GPIO3 and GPIO14 free. No runtime route selection is exposed. An expired S3 subscription fragment closes the session. While failed, at most 32 bytes per segment are discarded until the lab ends. This is framing and flow control, without host authentication.
+
+### 0.0.22
+
+Only the C6 clock image reads the three fixed BBPLL bytes via internal I2C. No analog write commands or bus addresses are accepted from USB. The read selector and gate state are restored before ADC operation. Clock controls do not establish RF readiness. Partial commands expire after 50 ms of board time with an explicit EXPIRED reply. A stalled reader can block its own session but cannot request unbounded queued responses.

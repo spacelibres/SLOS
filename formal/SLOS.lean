@@ -1149,4 +1149,68 @@ theorem stale_fragment (a b : ℕ) (expired : a + 64 ≤ b) :
 #print axioms c6_path_bounds
 #print axioms stale_fragment
 
+-- v22 quarter-block decomposition. No assumptions on phase or signal.
+theorem quarter_lane (k s x : ℕ) (count : k < 128) (sum : s ≤ 1023*k) (lane : x ≤ 1023) :
+    s+x ≤ 1023*(k+1) ∧ s+x ≤ 130944 := by omega
+
+theorem quarter_parts (a b c d : ℕ)
+    (ha : a ≤ 130944) (hb : b ≤ 130944) (hc : c ≤ 130944) (hd : d ≤ 130944) :
+    let tail := b+2*c+3*d
+    let whole := 4*(a+b+c+d)
+    tail ≤ whole ∧ whole ≤ 2095104 ∧ tail ≤ 785664 ∧
+    whole-tail = 4*a+3*b+2*c+d ∧ whole-tail ≤ 1309440 := by
+  dsimp
+  omega
+
+theorem quarter_windows (a b c d e f g : ℤ) :
+    (a+2*b+3*c)+(4*d+3*e+2*f+g) =
+    (a+b+c+d)+(b+c+d+e)+(c+d+e+f)+(d+e+f+g) := by omega
+
+theorem quarter_bias (x y : ℤ) (a : 0 ≤ x ∧ x ≤ 785664) (b : 0 ≤ y ∧ y ≤ 1309440) :
+    -1048576 ≤ x+y-1048576 ∧ x+y-1048576 ≤ 1046528 := by omega
+
+theorem quarter_rolling (r s : ℤ)
+    (h : 7*(-1048576*64) ≤ r ∧ r ≤ 7*(1046528*64))
+    (k : -1048576*64 ≤ s ∧ s ≤ 1046528*64) :
+    -2147483648 ≤ r ∧ r < 2147483648 ∧
+    -536870912 ≤ r+s ∧ r+s ≤ 535822336 := by omega
+
+theorem quarter_last (n : ℕ) (v : ℤ) (count : n ≤ 8)
+    (bounds : -536870912*n ≤ v ∧ v ≤ 535822336*n) :
+    -4294967296 ≤ v ∧ v ≤ 4286578688 ∧
+    -9223372036854775808 ≤ v+131072 ∧ v+131072 < 9223372036854775808 := by omega
+
+theorem quarter_round (v : ℤ) (bounds : -4294967296 ≤ v ∧ v ≤ 4286578688) :
+    let q := (v+131072)/262144;
+    -16384 ≤ q ∧ q ≤ 16352 ∧ -131072 ≤ v-q*262144 ∧ v-q*262144 < 131072 := by
+  dsimp
+  omega
+
+theorem quarter_support : 29*512+3*128 = 15232 ∧ 15232 ≤ 16384 := by decide
+
+theorem irregular_triple :
+    11000+9600+10120 = 3*10240 ∧ 5*(11000+9600+10120)+10240 = 16*10240 := by decide
+
+theorem c6_window_totals : 9*(1024+4096+1024+1024) = 64512 := by decide
+
+theorem c6_mux_separation (fast slow : ℕ)
+    (a : 189 ≤ fast ∧ fast ≤ 195) (b : 477 ≤ slow ∧ slow ≤ 483) :
+    2*fast < slow ∧ slow < 3*fast := by omega
+
+theorem c6_expiry (t start : ℕ) (h : 50000 ≤ t-start) :
+    start+50000 ≤ t := by omega
+
+#print axioms quarter_lane
+#print axioms quarter_parts
+#print axioms quarter_windows
+#print axioms quarter_bias
+#print axioms quarter_rolling
+#print axioms quarter_last
+#print axioms quarter_round
+#print axioms quarter_support
+#print axioms irregular_triple
+#print axioms c6_window_totals
+#print axioms c6_mux_separation
+#print axioms c6_expiry
+
 end SLOS

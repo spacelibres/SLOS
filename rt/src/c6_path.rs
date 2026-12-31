@@ -66,3 +66,66 @@ fn rejects_wrong_order_or_changed_evidence() {
     assert!(negative_control(t, 22).is_none());
     assert!(negative_control(&t.replace("2001 0", "2001 1"), 6).is_none());
 }
+
+/// Check a frozen negative result. The two lengths at divider field 3
+/// measure incremental transfer time independently of fixed startup cost.
+/// Rows are never interpreted as RF, even when every deadline passes.
+pub fn clock_controls<'a>(mut rows: impl Iterator<Item = &'a str>) -> Option<[u32; 9]> {
+    let mut deltas = [0; 9];
+    for (i, d) in deltas.iter_mut().enumerate() {
+        let profile = i as u32 + 3;
+        let slow = matches!(profile, 6 | 7);
+        let mask = [
+            97791, 1670655, 16350719, 16350719, 97791, 97791, 97280, 67071, 66560,
+        ][i];
+        let gate = if slow { 0x80000000 } else { 0x80200000 };
+        let mut times = [0; 4];
+        for (j, us) in times.iter_mut().enumerate() {
+            let (n, div) = [(1024, 3), (4096, 3), (1024, 1), (1024, 0)][j];
+            let mut words = rows
+                .next()?
+                .strip_prefix("C6C ")?
+                .strip_suffix(" rf=0")?
+                .split_ascii_whitespace();
+            let mut r = [0u32; 17];
+            for v in &mut r {
+                *v = words.next()?.parse().ok()?;
+            }
+            *us = r[4];
+            let nominal = if slow {
+                [162, 642, 66, 34]
+            } else {
+                [66, 258, 28, 15]
+            };
+            if words.next().is_some()
+                || us.abs_diff(nominal[j]) > 4
+                || r != [
+                    3,
+                    n | (div << 15),
+                    794688,
+                    491520,
+                    *us,
+                    n,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    profile,
+                    mask,
+                    mask,
+                    gate,
+                    0x03039663,
+                ]
+            {
+                return None;
+            }
+        }
+        *d = times[1].checked_sub(times[0])?;
+        if d.abs_diff(if slow { 480 } else { 192 }) > 3 {
+            return None;
+        }
+    }
+    rows.next().is_none().then_some(deltas)
+}

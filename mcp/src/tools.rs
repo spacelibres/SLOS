@@ -26,13 +26,13 @@ pub fn list() -> Vec<Value> {
         ),
         (
             "slos_sweep",
-            "Run 64 base tones and five eighth-harmonic controls on this host and measure gain. One tick is 1/16 of output rate.",
+            "Run 64 base tones and five controls each for harmonics 8 and 16 on this host and measure gain. One tick is 1/16 of output rate.",
             json!({}),
             json!([]),
         ),
         (
             "slos_c6_verify",
-            "Verify C6 HP and LP telemetry, digital windows, path controls and watchdog evidence. No live device access.",
+            "Verify C6 HP and LP telemetry, digital windows, clock and path controls and watchdog evidence. No live device access.",
             json!({}),
             json!([]),
         ),
@@ -161,13 +161,18 @@ fn sweep() -> Value {
         }
         points.push(gain);
     }
-    let eighth = (65..=69)
-        .map(|case| {
-            let trace = run(case, bank.as_mut_slice().try_into().unwrap());
-            (energy(&trace) as f64 / OUTPUTS as f64).sqrt() / 15360.
-        })
-        .collect::<Vec<_>>();
+    let mut band = |cases: core::ops::RangeInclusive<u32>| {
+        cases
+            .map(|case| {
+                let trace = run(case, bank.as_mut_slice().try_into().unwrap());
+                (energy(&trace) as f64 / OUTPUTS as f64).sqrt() / 15360.
+            })
+            .collect::<Vec<_>>()
+    };
+    let eighth = band(65..=69);
+    let sixteenth = band(74..=78);
+    let peak16 = sixteenth.iter().copied().fold(0.0_f64, f64::max);
     let peak = eighth.iter().copied().fold(0.0_f64, f64::max);
-    json!({"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
+    json!({"sixteenth_first_tick":254,"sixteenth_gain":sixteenth,"sixteenth_peak":peak16,"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
         "gain":points,"peak_folded_gain_over_sampled_bins":worst,"rf_verified":false})
 }

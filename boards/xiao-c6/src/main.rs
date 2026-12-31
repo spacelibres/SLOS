@@ -5,7 +5,10 @@
 #![deny(unsafe_code)]
 #[allow(unsafe_code)]
 mod port;
-#[cfg(all(feature = "dump-lab", feature = "stall-lab"))]
+#[cfg(any(
+    all(feature = "dump-lab", feature = "stall-lab"),
+    all(feature = "clock-lab", feature = "path-lab")
+))]
 compile_error!("select one lab mode");
 
 use core::{fmt::Write, num::NonZeroU32};
@@ -92,6 +95,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "clock-lab") {
+    "clock"
 } else if cfg!(feature = "path-lab") {
     "path"
 } else if cfg!(feature = "dump-lab") {
@@ -100,6 +105,7 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "normal"
 };
 type Usb = UsbSerialJtag<'static, Blocking>;
+#[cfg(feature = "stall-lab")]
 fn send(usb: &mut Usb, mut data: &[u8]) -> bool {
     while !data.is_empty() {
         let Ok(n) = usb.write(data) else { return false };
@@ -109,6 +115,42 @@ fn send(usb: &mut Usb, mut data: &[u8]) -> bool {
         data = &data[n..];
     }
     usb.flush().is_ok()
+}
+// One bounded response at a time. A stalled USB reader must never keep
+// the foreground loop from draining and auditing the next ADC block.
+struct Tx {
+    bytes: [u8; 208],
+    at: usize,
+    len: usize,
+}
+impl core::fmt::Write for Tx {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.append(s.as_bytes());
+        Ok(())
+    }
+}
+impl Tx {
+    fn append(&mut self, data: &[u8]) {
+        self.bytes[self.len..self.len + data.len()].copy_from_slice(data);
+        self.len += data.len();
+    }
+    fn busy(&mut self, usb: &mut Usb) -> bool {
+        if self.at < self.len {
+            if usb.write_ready() {
+                self.at += usb.write(&self.bytes[self.at..self.len]).unwrap();
+            }
+            return true;
+        }
+        if self.len != 0 {
+            if !usb.try_flush() {
+                return true;
+            }
+            self.bytes[..self.len].fill(0);
+            self.len = 0;
+            self.at = 0;
+        }
+        false
+    }
 }
 #[esp_hal::main]
 fn main() -> ! {
@@ -120,7 +162,10 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
-    #[cfg(all(feature = "dump-lab", not(feature = "path-lab")))]
+    #[cfg(all(
+        feature = "dump-lab",
+        not(any(feature = "path-lab", feature = "clock-lab"))
+    ))]
     let report = port::dump::run();
     #[cfg(feature = "path-lab")]
     let report = {
@@ -140,6 +185,8 @@ fn main() -> ! {
         let after = port::dump::paths();
         (before, after)
     };
+    #[cfg(feature = "clock-lab")]
+    let clock_report = port::dump::clocks();
     let peer = port::Peer::start(p.LP_CORE);
     port::prepare_adc();
     let mut cfg = AdcConfig::new();
@@ -171,6 +218,13 @@ fn main() -> ! {
     let mut cmd = [0; 5];
     let mut pos = 0;
     let mut last_byte = 0;
+    let mut tx = Tx {
+        bytes: [0; 208],
+        at: 0,
+        len: 0,
+    };
+    #[cfg(feature = "dump-lab")]
+    let mut sending = None::<usize>;
     let mut pending = false;
     let mut fed = 0u32;
     let mut blocks = 0u32;
@@ -206,51 +260,68 @@ fn main() -> ! {
                 let mut record = [0u8; slos_ipc::stream::BYTES + 4];
                 record[..slos_ipc::stream::BYTES].copy_from_slice(&block.encode());
                 record[slos_ipc::stream::BYTES..].copy_from_slice(&check.to_le_bytes());
-                if !send(&mut usb, &record) {
-                    continue;
-                }
+                tx.append(&record);
             }
+        }
+        if tx.busy(&mut usb) {
+            continue;
+        }
+        #[cfg(feature = "dump-lab")]
+        if let Some(index) = sending {
+            #[cfg(feature = "clock-lab")]
+            let (tag, row, last) = ("C6C", &clock_report[index][..], clock_report.len());
+            #[cfg(feature = "path-lab")]
+            let (tag, row, last) = (
+                "C6P",
+                if index < 2 {
+                    &report.0[index][..]
+                } else {
+                    &report.1[index - 2][..]
+                },
+                22usize,
+            );
+            #[cfg(not(any(feature = "clock-lab", feature = "path-lab")))]
+            let (tag, row, last) = ("C6D", &report[index][..11], report.len());
+            tx.write_str(tag).unwrap();
+            for value in row {
+                write!(tx, " {value}").unwrap();
+            }
+            tx.write_str(" rf=0\n").unwrap();
+            sending = (index + 1 < last).then_some(index + 1);
+            continue;
+        }
+        // Timeout is measured on the board from the last actual byte.
+        if pos > 0 && now() - last_byte >= 50_000 {
+            pos = 0;
+            cmd.fill(0);
+            tx.append(b"EXPIRED\n");
+            continue;
         }
         if pending || !usb.read_ready() {
             continue;
         }
-        if pos > 0 && now() - last_byte > 50_000 {
-            pos = 0;
+        let n = usb.read_buffered(&mut cmd[pos..]).unwrap_or(0);
+        if n == 0 {
+            continue;
         }
         last_byte = now();
-        let n = usb.read_buffered(&mut cmd[pos..]).unwrap_or(0);
         pos += n;
         if pos < cmd.len() {
             continue;
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "clock-lab")]
+            b"SLOSC" => sending = Some(0),
             #[cfg(feature = "path-lab")]
-            b"SLOSP" => {
-                for row in report.0.iter().chain(&report.1) {
-                    let _ = write!(usb, "C6P");
-                    for value in row {
-                        let _ = write!(usb, " {value}");
-                    }
-                    let _ = writeln!(usb, " rf=0");
-                }
-            }
-            #[cfg(all(feature = "dump-lab", not(feature = "path-lab")))]
-            b"SLOSD" => {
-                for row in report {
-                    let _ = write!(usb, "C6D");
-                    for value in &row[..11] {
-                        let _ = write!(usb, " {value}");
-                    }
-                    let _ = writeln!(usb, " rf=0");
-                }
-            }
+            b"SLOSP" => sending = Some(0),
+            #[cfg(all(
+                feature = "dump-lab",
+                not(any(feature = "clock-lab", feature = "path-lab"))
+            ))]
+            b"SLOSD" => sending = Some(0),
             b"SLOS?" => {
-                let _ = writeln!(
-                    usb,
-                    "SLOS C6 {} {MODE} 1000 rf=0",
-                    env!("CARGO_PKG_VERSION")
-                );
+                let _ = writeln!(tx, "SLOS C6 {} {MODE} 1000 rf=0", env!("CARGO_PKG_VERSION"));
             }
             b"SLOS!" => {
                 let (seq, digest, peak, jitter, failed) = stats();
@@ -258,7 +329,7 @@ fn main() -> ! {
                     continue;
                 }
                 let _ = writeln!(
-                    usb,
+                    tx,
                     "STAT {seq} {digest} {peak} {jitter} {blocks} {fed} rf=0"
                 );
             }
@@ -267,10 +338,9 @@ fn main() -> ! {
                 continue;
             }
             _ => {
-                let _ = send(&mut usb, b"DENY\n");
+                tx.append(b"DENY\n");
                 continue;
             }
         }
-        let _ = usb.flush();
     }
 }

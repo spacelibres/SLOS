@@ -10,7 +10,28 @@ pub const SEGMENTS: usize = 16;
 pub const OUTPUTS: usize = LEN * SEGMENTS / (STEP as usize) - 3;
 pub const TONES: u32 = 64;
 /// Cases 65..69 cover the 8th folding band, 70..73 exercise steady lanes.
-pub const CASES: u32 = 73;
+/// Cases 74..78 target the 16th band. Cases 79..82 repeat tone 1
+/// with unequal cuts. All retain the same output endpoints.
+pub const CASES: u32 = 82;
+
+pub fn segment(case: u32, index: usize) -> (usize, usize) {
+    if case == 82 && index < 15 {
+        // Each triple covers exactly 3*LEN, with both admitted extremes.
+        let (offset, len) = [(0, 11000), (11000, 9600), (20600, 10120)][index % 3];
+        return (index / 3 * 3 * LEN + offset, len);
+    }
+    let skew = match case {
+        79 => 640,
+        80 => 1,
+        81 => [17, 129, 255, 511, 97, 383, 513, 317][index / 2],
+        _ => 0,
+    };
+    if index.is_multiple_of(2) {
+        (index * LEN, LEN - skew)
+    } else {
+        (index * LEN - skew, LEN + skew)
+    }
+}
 pub type Trace = [u32; OUTPUTS];
 
 /// Nearest entry from a 1024-phase sinusoid of amplitude 480.
@@ -28,6 +49,8 @@ pub fn word(tick: u32, index: usize) -> u32 {
         71 => return 0x7fe00,
         72 => return (index as u32) & 1023,
         73 => return ((index as u32) & 1023) << 10,
+        74..=78 => tick + 180,
+        79..=82 => 1,
         other => other,
     };
     let phase = (index as u32).wrapping_mul(tick) & 65535;
@@ -40,15 +63,15 @@ pub fn run(tick: u32, bank: &mut [u32; 16384]) -> Trace {
     let mut result = [0; OUTPUTS];
     let mut n = 0;
     for segment in 0..SEGMENTS {
-        let start = segment * LEN;
-        for k in start..start + LEN {
+        let (start, len) = self::segment(tick, segment);
+        for k in start..start + len {
             bank[k % 16384] = word(tick, k);
         }
         filter
             .consume(
                 bank,
                 (start % 16384) as u32,
-                ((start + LEN) % 16384) as u32,
+                ((start + len) % 16384) as u32,
                 MARK,
                 |at, w| {
                     assert_eq!(at, (n as u32 + 4) * STEP);

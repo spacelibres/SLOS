@@ -1,0 +1,10 @@
+FOLD harmonic=5 peak=0.00000000
+FOLD harmonic=6 peak=0.00000000
+FOLD harmonic=7 peak=0.00000000
+FOLD harmonic=8 peak=0.00025169
+FOLD harmonic=9 peak=0.00000000
+FOLD harmonic=12 peak=0.00000000
+FOLD harmonic=16 peak=0.00007938
+FOLD harmonic=24 peak=0.00008009
+FOLD harmonic=32 peak=0.00353718
+FOLD harmonic=64 peak=0.00175736
