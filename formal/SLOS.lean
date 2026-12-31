@@ -820,4 +820,51 @@ theorem reuse_benchmark (a b c d e : ℕ)
 #print axioms reuse_count
 #print axioms reuse_benchmark
 
+-- 0.0.16. Abstract bounds for one epoch and the first-fault latch.
+theorem duration_budget (segments pairs us : ℕ) (bound : segments ≤ 4096)
+    (count : pairs ≤ segments*11000) (time : us ≤ segments*812) :
+    pairs ≤ 45056000 ∧ us ≤ 3325952 ∧ pairs < 4294967296 ∧
+    16*us < 4294967296 := by omega
+
+theorem accounting_step (total words wraps cursor : ℕ)
+    (inv : total = 16384*wraps + cursor) (pos : cursor < 16384)
+    (size : words ≤ 11000) :
+    total + words = 16384*(wraps + (if cursor+words < 16384 then 0 else 1)) +
+      (cursor+words)%16384 := by
+  split <;> omega
+
+theorem checkpoint_index (n : ℕ) (positive : 0 < n) (bound : n < 4096)
+    (aligned : n%512 = 0) :
+    n/512 - 1 < 7 ∧ (n/512 - 1 + 1)*512 = n := by omega
+
+theorem checkpoint_distance (a b : ℕ) (first : a%512 = 0)
+    (second : b%512 = 0) (later : a < b) : a+512 ≤ b := by omega
+
+def latchFirst (old : Option (ℕ × ℕ)) (next : ℕ × ℕ) :=
+  old.or (some next)
+
+theorem first_fault_stable (a b : ℕ × ℕ) :
+    latchFirst (latchFirst none a) b = some a := by rfl
+
+theorem late_no_slack (free poll : ℕ) :
+    poll - free = 0 ↔ poll ≤ free := by omega
+
+theorem peak_step (peak work k : ℕ) (prior : k ≤ peak) :
+    k ≤ max peak work ∧ work ≤ max peak work := by omega
+
+theorem interval_difference (n p t u : ℕ)
+    (left : n ≤ 16*t + 128 ∧ 16*t ≤ n + 128)
+    (right : p ≤ 16*u + 128 ∧ 16*u ≤ p + 128)
+    (order : n ≤ p ∧ t ≤ u) :
+    p-n ≤ 16*(u-t)+256 ∧ 16*(u-t) ≤ p-n+256 := by omega
+
+#print axioms duration_budget
+#print axioms accounting_step
+#print axioms checkpoint_index
+#print axioms checkpoint_distance
+#print axioms first_fault_stable
+#print axioms late_no_slack
+#print axioms peak_step
+#print axioms interval_difference
+
 end SLOS

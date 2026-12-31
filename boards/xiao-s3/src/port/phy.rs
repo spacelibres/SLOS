@@ -152,7 +152,7 @@ pub(crate) struct Report {
     #[cfg(feature = "dump-lab")]
     pub(crate) dump: [[u32; 11]; super::dump::ROWS],
 }
-pub(crate) fn run() -> Report {
+pub(crate) fn run(#[cfg(feature = "ring-lab")] progress: &mut dyn FnMut()) -> Report {
     super::require(Resource::PhyBootstrap);
     // SAFETY: CPU0 only, before CPU1 jobs, no concurrent modem or calibration user.
     // TIMG0 watchdog remains armed and uses disjoint registers.
@@ -190,7 +190,11 @@ pub(crate) fn run() -> Report {
         slos_rt::phy::trial_with(&mut p, XTAL, || {
             #[cfg(feature = "dump-lab")]
             {
-                dump = super::dump::observe(true);
+                dump = super::dump::observe(
+                    true,
+                    #[cfg(feature = "ring-lab")]
+                    progress,
+                );
             }
         })
         .map(|(reading, ())| reading)
@@ -202,7 +206,11 @@ pub(crate) fn run() -> Report {
     // This second trial cannot issue receiver commands or publish partial evidence.
     if result.is_ok() && dump[5][9..] == [1, 1] {
         match slos_rt::phy::trial_with(&mut p, XTAL, || {
-            let check = super::dump::observe(false);
+            let check = super::dump::observe(
+                false,
+                #[cfg(feature = "ring-lab")]
+                progress,
+            );
             if check[..3]
                 .iter()
                 .zip([3, 15, 463])

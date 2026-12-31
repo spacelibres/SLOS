@@ -32,7 +32,10 @@ unsafe extern "C" {
     static mut _dump_start: [u32; LONG + TAIL];
 }
 
-pub(super) fn observe(full: bool) -> [[u32; 11]; ROWS] {
+pub(super) fn observe(
+    full: bool,
+    #[cfg(feature = "ring-lab")] progress: &mut dyn FnMut(),
+) -> [[u32; 11]; ROWS] {
     super::require(Resource::PhyBootstrap);
     // SAFETY: dedicated startup. Only the Wi-Fi register clock and two analog
     // control bus power gates, then AGC, DC and PBUS memory. Only rx-lab and ring-lab issue fixed PBUS commands. No TXRF gate.
@@ -103,7 +106,7 @@ pub(super) fn observe(full: bool) -> [[u32; 11]; ROWS] {
                 }
                 #[cfg(feature = "ring-lab")]
                 if full && shots[..5].iter().all(complete) {
-                    shots[5..].copy_from_slice(&rx::ring::run());
+                    shots[5..].copy_from_slice(&rx::ring::run(progress));
                 }
                 mem.modify(|_, w| {
                     w.agc_mem_force_pu()

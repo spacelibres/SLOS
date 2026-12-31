@@ -3,7 +3,24 @@ use super::{Read, Result, Write, ask, fields};
 pub(super) const KEYS: [&str; 8] = [
     "RGPATH", "RGTIME", "RGFIRST", "RGSECOND", "RGRUN", "RGTHIRD", "RGFOURTH", "RGREPEAT",
 ];
+mod endurance;
 mod reuse;
+pub(super) const LONG: [&str; 14] = [
+    "RGLONG",
+    "RGLONGTIME",
+    "RGLONGEDGE",
+    "RGNEAR",
+    "RGNEARTIME",
+    "RGNEAREDGE",
+    "RGMISS",
+    "RGMISSTIME",
+    "RGMISSEDGE",
+    "RGBACK",
+    "RGBACKTIME",
+    "RGBACKEDGE",
+    "RGCOUNTS",
+    "RGSTAMPS",
+];
 pub(super) const EXTRA: [&str; 21] = [
     "RGBENCH", "RGFAST", "RGSEGA", "RGSEGB", "RGSEGC", "RGSEGD", "RGSEGE", "RGSEGF", "RGSEGG",
     "RGSEGH", "RGSEGI", "RGSEGJ", "RGSEGK", "RGSEGL", "RGSEGM", "RGSEGN", "RGSEGO", "RGSEGP",
@@ -100,6 +117,7 @@ pub(super) fn check(link: &mut (impl Read + Write)) -> Result<()> {
             return Err("ring mutation accepted".into());
         }
     }
+    endurance::check(link)?;
     reuse::check(link)?;
     let [gaps, total, elapsed] = verify(&rows)?;
     println!(

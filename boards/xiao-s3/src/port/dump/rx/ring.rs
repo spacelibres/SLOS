@@ -273,7 +273,7 @@ fn cycle(s: &Saved, out: &mut [Row]) -> bool {
         && active(s)
 }
 
-fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
+fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize, progress: &mut dyn FnMut()) -> bool {
     if !prepare(s, &mut [0; 11]) || !s.clock(RX | FRONT) {
         return false;
     }
@@ -320,16 +320,18 @@ fn experiment(s: &Saved, rows: &mut Rows, writes: &mut usize) -> bool {
         last = times[1];
     }
     rows[1][7..].copy_from_slice(&[last.wrapping_sub(first) as u32, 4, 4096, 1]);
-    cycle(s, &mut rows[2..5]) && cycle(s, &mut rows[5..8]) && reuse::test(s, &mut rows[8..])
+    cycle(s, &mut rows[2..5])
+        && cycle(s, &mut rows[5..8])
+        && reuse::test(s, &mut rows[8..], progress)
 }
-pub(in crate::port::dump) fn run() -> Rows {
-    let mut rows = Rows::default();
+pub(in crate::port::dump) fn run(progress: &mut dyn FnMut()) -> Rows {
+    let mut rows = [[0; 11]; slos_gp::RING_KEYS.len()];
     wait(&LIVE, 1);
     let Some(s) = Saved::capture() else {
         return rows;
     };
     let mut writes = 0;
-    let ok = experiment(&s, &mut rows, &mut writes);
+    let ok = experiment(&s, &mut rows, &mut writes, progress);
     restore(&s, writes);
     rows[0] = [
         1,

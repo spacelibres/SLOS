@@ -103,8 +103,11 @@ pub(super) fn consume(n: usize) -> Row {
         return process(n);
     }
     let begin = now();
-    if id == 101 {
-        delay(LAG)
+    match id {
+        101 => delay(LAG),
+        NEAR_BASE..=10064 => delay(NEAR_US),
+        20033 => delay(MISS_US),
+        _ => {}
     }
     let [a, b, count, flags] = inspect(n, HINT[n].load(Relaxed)).unwrap_or_default();
     fence(SeqCst);
@@ -137,18 +140,81 @@ fn finish(out: &mut Row, n: usize, epoch: u32) {
     out[8] = (now() as u32).wrapping_sub(epoch);
 }
 
-pub(super) fn test(s: &Saved, rows: &mut [Row]) -> bool {
-    rows[0] = core::array::from_fn(|i| COST[i].load(Relaxed));
-    let fast = run(s, &mut rows[1..18], false);
-    let late = run(s, &mut rows[18..], true);
-    fast && late
+use slos_rt::ring::audit::{Audit, Failure};
+const LONG_BASE: u32 = 1001;
+const NEAR_BASE: u32 = 10001;
+const MISS_BASE: u32 = 20001;
+const BACK_BASE: u32 = 30001;
+const NEAR_US: u32 = 175;
+const MISS_US: u32 = 245;
+
+struct Plan {
+    base: u32,
+    limit: u32,
+    expected_busy: u32,
+    delay: u32,
 }
-fn run(s: &Saved, rows: &mut [Row], late: bool) -> bool {
+impl Plan {
+    fn new(base: u32, limit: u32, expected_busy: u32, delay: u32) -> Self {
+        Self {
+            base,
+            limit,
+            expected_busy,
+            delay,
+        }
+    }
+}
+
+pub(super) fn test(s: &Saved, rows: &mut [Row], progress: &mut dyn FnMut()) -> bool {
+    rows[0] = core::array::from_fn(|i| COST[i].load(Relaxed));
+    let (short, extra) = rows.split_at_mut(21);
+    let (reports, points) = extra.split_at_mut(12);
+    if !run(
+        s,
+        &mut short[1..18],
+        Plan::new(1, LIMIT as u32, 0, 0),
+        points,
+        progress,
+    ) || !run(
+        s,
+        &mut short[18..],
+        Plan::new(101, 2, 1, LAG),
+        points,
+        progress,
+    ) {
+        return false;
+    }
+    for (out, plan) in reports.as_chunks_mut::<3>().0.iter_mut().zip([
+        Plan::new(LONG_BASE, 4096, 0, 0),
+        Plan::new(NEAR_BASE, 64, 0, NEAR_US),
+        Plan::new(MISS_BASE, 64, 33, MISS_US),
+        Plan::new(BACK_BASE, 128, 0, 0),
+    ]) {
+        if !run(s, out, plan, points, progress) {
+            return false;
+        }
+    }
+    true
+}
+
+fn run(
+    s: &Saved,
+    rows: &mut [Row],
+    plan: Plan,
+    points: &mut [Row],
+    progress: &mut dyn FnMut(),
+) -> bool {
     super::super::super::super::require(Resource::PhyBootstrap);
-    let (summary, out) = rows.split_first_mut().unwrap();
-    let limit = if late { 2 } else { LIMIT };
-    check(out.len() == limit);
-    let base = if late { 101 } else { 1 };
+    let Plan {
+        base,
+        limit,
+        expected_busy,
+        delay: lag,
+    } = plan;
+    let short = base < LONG_BASE;
+    let mut audit = Audit::default();
+    let mut feeds = 0;
+    let mut pending = [0; 11];
     // SAFETY: same register contract as cycle, exclusive startup on CPU0.
     let owner = unsafe { &*esp32s3::SENSITIVE::ptr() }.internal_sram_usage_3();
     let saved = owner.read().bits();
@@ -172,11 +238,12 @@ fn run(s: &Saved, rows: &mut [Row], late: bool) -> bool {
         owner.modify(|_, w| unsafe { w.internal_sram_mac_dump_usage().bits(mask as u8) });
         owner.read().bits() == saved | mask
     };
-    let mut steps = 0usize;
+    let mut steps = 0u32;
     let mut reused = 0;
     let mut denied = false;
     let mut hint = 0;
     let mut end_hint = 0;
+    let mut threshold = 0;
     // SAFETY: CPU0 alone controls the engine, releases a buffer only
     // after selecting the other bank or verifying that RUN was cleared.
     let (epoch, elapsed) = unsafe {
@@ -193,68 +260,87 @@ fn run(s: &Saved, rows: &mut [Row], late: bool) -> bool {
         let mut since = start;
         if armed {
             loop {
-                let n = steps % 2;
+                let n = (steps % 2) as usize;
                 let next = n ^ 1;
                 let mut ready = steps == 0;
                 let mut delta = 0;
                 for _ in 0..100_000 {
-                    let progress = index().wrapping_sub(origin) & MASK;
+                    let position = index().wrapping_sub(origin) & MASK;
                     let age = now() - since;
-                    if age > 800 || progress > 10800 {
+                    if age > 800 || position > 10800 {
                         break;
                     }
-                    if progress >= 10240 {
+                    if position >= 10240 {
                         if age >= 580 {
-                            delta = progress
+                            delta = position
                         }
                         break;
                     }
                     if !ready && STATE[next].load(Acquire) == DONE_CPU {
-                        finish(&mut out[steps - 1], next, start as u32);
+                        finish(&mut pending, next, start as u32);
+                        if let Err(reason) = audit.validate(&pending, base) {
+                            audit.fail(reason, steps);
+                            break;
+                        }
                         ready = true;
                     }
                 }
                 end_hint = (origin + delta) & MASK;
-                out[steps][10] = (now() - start) as u32;
+                threshold = (now() - start) as u32;
                 if delta == 0
                     || read_volatile(CTRL) & RUN == 0
                     || owner.read().bits() != saved | (1 << n)
                 {
+                    audit.fail(Failure::Poll, steps + 1);
                     break;
                 }
                 if !ready {
                     denied = STATE[next].load(Acquire) == READER && !reserve(next);
+                    audit.fail(
+                        if denied {
+                            Failure::Busy
+                        } else {
+                            Failure::Deadline
+                        },
+                        steps,
+                    );
                     break;
                 }
                 if steps + 1 == limit {
                     break;
                 }
-                if steps > 0 {
-                    let row = &out[steps - 1];
-                    let expected = if steps == 1 { 0 } else { out[steps - 2][3] };
-                    if row[0] != base + steps as u32 - 1
-                        || row[1] != next as u32
-                        || row[2] != expected
-                        || row[5] != 3
-                        || !reserve(next)
-                    {
-                        break;
-                    }
-                    reused += 1;
-                }
-                if !select(1 << next) {
+                if (steps > 0 && !reserve(next)) || !select(1 << next) {
+                    audit.fail(Failure::Ownership, steps + 1);
                     break;
                 }
                 let switched = now();
-                out[steps][9] = (switched - start) as u32;
                 delay(3);
                 fence(SeqCst);
-                publish(n, base + steps as u32, hint, end_hint);
+                publish(n, base + steps, hint, end_hint);
+                if steps > 0 {
+                    reused += 1;
+                    if short {
+                        rows[steps as usize] = pending
+                    }
+                    audit.record(pending, base, Some(threshold));
+                    if base == LONG_BASE && audit.checkpoint() {
+                        let slot = (steps / 512 - 1) as usize;
+                        points[0][slot] = audit.summary().total;
+                        points[1][slot] = pending[9];
+                        progress();
+                        feeds += 1;
+                    }
+                }
+                pending = [0; 11];
+                pending[9] = (switched - start) as u32;
+                pending[10] = threshold;
                 hint = end_hint;
                 origin = end_hint;
                 since = switched;
                 steps += 1;
             }
+        } else {
+            audit.fail(Failure::Ownership, 1)
         }
         write_volatile(CTRL, 0);
         let elapsed = (now() - start) as u32;
@@ -269,12 +355,25 @@ fn run(s: &Saved, rows: &mut [Row], late: bool) -> bool {
         );
         (start as u32, elapsed)
     };
-    out[steps][9] = elapsed;
-    publish(steps % 2, base + steps as u32, hint, end_hint);
-    if steps > 0 && out[steps - 1][8] == 0 {
-        finish(&mut out[steps - 1], (steps - 1) % 2, epoch)
+    let last = (steps % 2) as usize;
+    publish(last, base + steps, hint, end_hint);
+    if steps > 0 {
+        if pending[8] == 0 {
+            finish(&mut pending, last ^ 1, epoch)
+        }
+        if short {
+            rows[steps as usize] = pending
+        }
+        audit.record(pending, base, Some(threshold));
     }
-    finish(&mut out[steps], steps % 2, epoch);
+    let mut final_row = [0; 11];
+    final_row[9] = elapsed;
+    final_row[10] = threshold;
+    finish(&mut final_row, last, epoch);
+    audit.record(final_row, base, None);
+    if short {
+        rows[steps as usize + 1] = final_row
+    }
     let mut rearmed = true;
     for (n, token) in STATE.iter().enumerate() {
         check(matches!(token.load(Acquire), FREE | WRITER));
@@ -290,26 +389,76 @@ fn run(s: &Saved, rows: &mut [Row], late: bool) -> bool {
         }
         token.store(FREE, Release);
     }
-    let mut total = 0;
-    let mut gaps = 0;
-    let mut expected = 0;
-    for r in &out[..=steps] {
-        total += r[4];
-        gaps += u32::from(r[2] != expected || r[5] != 3);
-        expected = r[3];
+    let clean = rearmed && active(s);
+    if !clean {
+        audit.fail(Failure::Cleanup, steps + 1)
     }
-    *summary = [
-        (steps + 1) as u32,
-        reused,
-        total,
-        elapsed,
-        gaps,
-        u32::from(denied),
-        if late { LAG } else { 0 },
-        u32::from(rearmed),
-        1,
-        1,
-        1,
-    ];
-    steps + 1 == limit && gaps == 0 && denied == late && rearmed && active(s)
+    let audit = audit.summary();
+    let (cause, at) = audit.first.map_or((0, 0), |(c, i)| (c as u32, i));
+    if short {
+        rows[0] = [
+            steps + 1,
+            reused,
+            audit.total,
+            elapsed,
+            audit.gaps,
+            u32::from(denied),
+            lag,
+            u32::from(rearmed),
+            1,
+            1,
+            1,
+        ];
+    } else {
+        rows[0] = [
+            steps + 1,
+            reused,
+            audit.total,
+            elapsed,
+            audit.wraps,
+            audit.end,
+            audit.gaps,
+            u32::from(denied),
+            u32::from(clean),
+            audit.segments,
+            feeds,
+        ];
+        rows[1] = [
+            audit.min_slack,
+            audit.min_at,
+            audit.peak,
+            audit.peak_at,
+            audit.checks,
+            cause,
+            at,
+            at.saturating_sub(1) % 2,
+            lag,
+            audit.min_interval,
+            audit.max_interval,
+        ];
+        rows[2] = audit.witness;
+        if base == LONG_BASE {
+            points[0][7] = audit.total;
+            points[1][7] = elapsed;
+            points[0][8..].copy_from_slice(&[512, limit, WORDS]);
+            points[1][8..].copy_from_slice(&[512, limit, feeds]);
+        }
+    }
+    let expected = if expected_busy == 0 {
+        steps + 1 == limit && !denied && audit.first.is_none()
+    } else {
+        steps == expected_busy
+            && denied
+            && audit.first == Some((Failure::Busy, expected_busy))
+            && audit.min_at == steps
+            && pending[6] < threshold
+            && pending[6] + pending[7] > elapsed
+    };
+    expected
+        && clean
+        && audit.gaps == 0
+        && audit.segments == steps + 1
+        && audit.checks == steps
+        && reused + 1 == steps
+        && audit.total % WORDS == audit.end
 }

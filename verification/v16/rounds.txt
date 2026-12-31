@@ -1,0 +1,280 @@
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 48 60 860867 102107 800 608 2128 55 0
+OBJECTS 2064 33 8624 8624 0 0 0
+KERNEL 1 0 146617 0 146617 0 0 8625 1 0
+RT core 1: Reading { number: 69000, us: 69481543, max_late: 0, missed: 0, drops: 68586 }
+acquisitions during host stall: 151
+PROFILE 44 60 878796 104255 800 608 2128 55 0
+OBJECTS 2080 33 8804 8804 0 0 0
+BENCH 0 149685 12 70440 60 0
+KERNEL 1 0 149690 0 149690 0 0 8806 1 0
+host_receive_us=463459 board_span_us=480000
+16 ADC frames OK first=69921 span_us=480000 dropped_blocks=97 gaps=0 IRQ=70439 packed=70439 retries=0 peak_us=40 feeds=3520
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 69945, us: 70426543, max_late: 0, missed: 0, drops: 69329 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 44 60 879459 104325 800 608 2128 55 0
+OBJECTS 2080 33 8811 8811 0 0 0
+KERNEL 1 0 149798 0 149798 0 0 8812 1 0
+RT core 1: Reading { number: 70448, us: 70929543, max_late: 0, missed: 0, drops: 69829 }
+acquisitions during host stall: 150
+PROFILE 44 60 897892 106518 800 608 2128 55 0
+OBJECTS 2096 33 8996 8996 0 0 0
+BENCH 0 152949 12 71976 60 0
+KERNEL 1 0 152954 0 152954 0 0 8998 1 0
+host_receive_us=480242 board_span_us=480000
+16 ADC frames OK first=71457 span_us=480000 dropped_blocks=121 gaps=0 IRQ=71974 packed=71974 retries=0 peak_us=40 feeds=3596
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 71456, us: 71937543, max_late: 0, missed: 0, drops: 70635 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 174 60 898518 106589 800 608 2128 55 0
+OBJECTS 2096 33 9002 9002 0 0 0
+KERNEL 1 0 153056 0 153056 0 0 9004 1 0
+RT core 1: Reading { number: 71983, us: 72464543, max_late: 0, missed: 0, drops: 71159 }
+acquisitions during host stall: 150
+PROFILE 43 60 916588 108748 800 608 2128 55 0
+OBJECTS 2112 33 9184 9184 0 0 0
+BENCH 0 156145 12 73480 60 0
+KERNEL 1 0 156148 0 156148 0 0 9186 1 0
+host_receive_us=465697 board_span_us=480000
+16 ADC frames OK first=72961 span_us=480000 dropped_blocks=144 gaps=0 IRQ=73478 packed=73478 retries=0 peak_us=40 feeds=3671
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 72983, us: 73464543, max_late: 0, missed: 0, drops: 71957 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 172 60 917241 108817 800 608 2128 55 0
+OBJECTS 2112 33 9191 9190 0 0 0
+KERNEL 1 0 156254 0 156254 0 0 9192 1 0
+RT core 1: Reading { number: 73488, us: 73969543, max_late: 0, missed: 0, drops: 72459 }
+acquisitions during host stall: 151
+PROFILE 44 60 935276 110966 800 608 2128 55 0
+OBJECTS 2128 33 9372 9372 0 0 0
+BENCH 0 159337 12 74982 60 0
+KERNEL 1 0 159341 0 159341 0 0 9373 1 0
+host_receive_us=472272 board_span_us=480000
+16 ADC frames OK first=74465 span_us=480000 dropped_blocks=167 gaps=0 IRQ=74981 packed=74981 retries=0 peak_us=40 feeds=3746
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 74479, us: 74960543, max_late: 0, missed: 0, drops: 73248 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 163 60 935908 111035 800 608 2128 55 0
+OBJECTS 2128 33 9378 9378 0 0 0
+KERNEL 1 0 159448 0 159448 0 0 9380 1 0
+RT core 1: Reading { number: 74989, us: 75470543, max_late: 0, missed: 0, drops: 73755 }
+acquisitions during host stall: 150
+PROFILE 59 60 953548 113136 800 608 2128 55 0
+OBJECTS 2144 33 9556 9556 0 0 0
+BENCH 0 162464 12 76454 60 0
+KERNEL 1 0 162467 0 162467 0 0 9557 1 0
+host_receive_us=460617 board_span_us=480000
+16 ADC frames OK first=75937 span_us=480000 dropped_blocks=189 gaps=0 IRQ=76452 packed=76452 retries=0 peak_us=40 feeds=3819
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 75962, us: 76443543, max_late: 0, missed: 0, drops: 74526 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 59 60 954164 113207 800 608 2128 55 0
+OBJECTS 2144 33 9562 9562 0 0 0
+KERNEL 1 0 162569 0 162569 0 0 9563 1 0
+RT core 1: Reading { number: 76460, us: 76941543, max_late: 0, missed: 0, drops: 75021 }
+acquisitions during host stall: 150
+PROFILE 49 60 971865 115319 800 608 2128 55 0
+OBJECTS 2160 33 9740 9740 0 0 0
+BENCH 0 165593 12 77926 60 0
+KERNEL 1 0 165595 0 165595 0 0 9741 1 0
+host_receive_us=480124 board_span_us=480000
+16 ADC frames OK first=77409 span_us=480000 dropped_blocks=211 gaps=0 IRQ=77925 packed=77925 retries=0 peak_us=40 feeds=3892
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 77413, us: 77894543, max_late: 0, missed: 0, drops: 75772 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 49 60 972473 115391 800 608 2128 55 0
+OBJECTS 2160 33 9746 9746 0 0 0
+KERNEL 1 0 165699 0 165699 0 0 9747 1 0
+RT core 1: Reading { number: 77932, us: 78413543, max_late: 0, missed: 0, drops: 76288 }
+acquisitions during host stall: 150
+PROFILE 48 60 989773 117453 800 608 2128 55 0
+OBJECTS 2176 33 9920 9920 0 0 0
+BENCH 0 168651 12 79365 60 0
+KERNEL 1 0 168655 0 168655 0 0 9921 1 0
+host_receive_us=464349 board_span_us=480000
+16 ADC frames OK first=78849 span_us=480000 dropped_blocks=232 gaps=0 IRQ=79364 packed=79364 retries=0 peak_us=40 feeds=3964
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 78871, us: 79352543, max_late: 0, missed: 0, drops: 77025 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 48 60 990377 117525 800 608 2128 55 0
+OBJECTS 2176 33 9926 9926 0 0 0
+KERNEL 1 0 168755 0 168755 0 0 9927 1 0
+RT core 1: Reading { number: 79373, us: 79854543, max_late: 0, missed: 0, drops: 77524 }
+acquisitions during host stall: 151
+PROFILE 46 59 1008083 119633 800 608 2128 55 0
+OBJECTS 2192 33 10104 10104 0 0 0
+BENCH 0 171781 12 80838 60 0
+KERNEL 1 0 171785 0 171785 0 0 10105 1 0
+host_receive_us=478375 board_span_us=480000
+16 ADC frames OK first=80321 span_us=480000 dropped_blocks=254 gaps=0 IRQ=80837 packed=80837 retries=0 peak_us=40 feeds=4037
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 80327, us: 80808543, max_late: 0, missed: 0, drops: 78276 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 46 60 1008708 119704 800 608 2128 55 0
+OBJECTS 2192 33 10110 10110 0 0 0
+KERNEL 1 0 171885 0 171885 0 0 10111 1 0
+RT core 1: Reading { number: 80846, us: 81327543, max_late: 0, missed: 0, drops: 78792 }
+acquisitions during host stall: 151
+PROFILE 44 60 1026015 121758 800 608 2128 55 0
+OBJECTS 2208 33 10284 10284 0 0 0
+BENCH 0 174841 12 82278 60 0
+KERNEL 1 0 174843 0 174843 0 0 10285 1 0
+host_receive_us=468892 board_span_us=480000
+16 ADC frames OK first=81761 span_us=480000 dropped_blocks=275 gaps=0 IRQ=82277 packed=82277 retries=0 peak_us=40 feeds=4108
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 81780, us: 82261543, max_late: 0, missed: 0, drops: 79524 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 44 60 1026596 121830 800 608 2128 55 0
+OBJECTS 2208 33 10290 10290 0 0 0
+KERNEL 1 0 174939 0 174939 0 0 10291 1 0
+RT core 1: Reading { number: 82284, us: 82765543, max_late: 0, missed: 0, drops: 80025 }
+acquisitions during host stall: 151
+PROFILE 47 59 1044702 123980 800 608 2128 55 0
+OBJECTS 2224 33 10472 10472 0 0 0
+BENCH 0 178037 12 83782 60 0
+KERNEL 1 0 178041 0 178041 0 0 10473 1 0
+host_receive_us=479982 board_span_us=480000
+16 ADC frames OK first=83265 span_us=480000 dropped_blocks=298 gaps=0 IRQ=83782 packed=83781 retries=0 peak_us=40 feeds=4183
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 83265, us: 83746543, max_late: 0, missed: 0, drops: 80804 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 164 59 1045334 124052 800 608 2128 55 0
+OBJECTS 2224 33 10479 10478 0 0 0
+KERNEL 1 0 178150 0 178150 0 0 10480 1 0
+RT core 1: Reading { number: 83789, us: 84270543, max_late: 0, missed: 0, drops: 81325 }
+acquisitions during host stall: 150
+PROFILE 43 60 1062990 126158 800 608 2128 55 0
+OBJECTS 2240 33 10656 10656 0 0 0
+BENCH 0 181167 12 85255 60 0
+KERNEL 1 0 181169 0 181169 0 0 10657 1 0
+host_receive_us=480957 board_span_us=480000
+16 ADC frames OK first=84737 span_us=480000 dropped_blocks=320 gaps=0 IRQ=85254 packed=85253 retries=0 peak_us=40 feeds=4256
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 84738, us: 85219543, max_late: 0, missed: 0, drops: 82072 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 43 60 1063587 126228 800 608 2128 55 0
+OBJECTS 2240 33 10662 10662 0 0 0
+KERNEL 1 0 181267 0 181267 0 0 10663 1 0
+RT core 1: Reading { number: 85262, us: 85743543, max_late: 0, missed: 0, drops: 82593 }
+acquisitions during host stall: 151
+PROFILE 42 60 1080913 128290 800 608 2128 55 0
+OBJECTS 2256 33 10836 10836 0 0 0
+BENCH 0 184225 12 86694 60 0
+KERNEL 1 0 184229 0 184229 0 0 10837 1 0
+host_receive_us=471301 board_span_us=480000
+16 ADC frames OK first=86177 span_us=480000 dropped_blocks=341 gaps=0 IRQ=86693 packed=86693 retries=0 peak_us=40 feeds=4328
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 86193, us: 86674543, max_late: 0, missed: 0, drops: 83322 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 160 60 1081489 128349 800 608 2128 55 0
+OBJECTS 2256 33 10842 10842 0 0 0
+KERNEL 1 0 184323 0 184323 0 0 10843 1 0
+RT core 1: Reading { number: 86701, us: 87182543, max_late: 0, missed: 0, drops: 83827 }
+acquisitions during host stall: 151
+PROFILE 45 60 1099225 130467 800 608 2128 55 0
+OBJECTS 2272 33 11020 11020 0 0 0
+BENCH 0 187351 12 88165 60 0
+KERNEL 1 0 187355 0 187355 0 0 11021 1 0
+host_receive_us=479471 board_span_us=480000
+16 ADC frames OK first=87649 span_us=480000 dropped_blocks=363 gaps=0 IRQ=88164 packed=88164 retries=0 peak_us=40 feeds=4401
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 87651, us: 88132543, max_late: 0, missed: 0, drops: 84575 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 45 60 1099809 130525 800 608 2128 55 0
+OBJECTS 2272 33 11026 11026 0 0 0
+KERNEL 1 0 187451 0 187451 0 0 11027 1 0
+RT core 1: Reading { number: 88172, us: 88653543, max_late: 0, missed: 0, drops: 85093 }
+acquisitions during host stall: 152
+PROFILE 44 60 1117534 132644 800 608 2128 55 0
+OBJECTS 2288 33 11204 11204 0 0 0
+BENCH 0 190481 12 89638 60 0
+KERNEL 1 0 190485 0 190485 0 0 11205 1 0
+host_receive_us=469876 board_span_us=480000
+16 ADC frames OK first=89121 span_us=480000 dropped_blocks=385 gaps=0 IRQ=89637 packed=89637 retries=0 peak_us=40 feeds=4475
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 89138, us: 89619543, max_late: 0, missed: 0, drops: 85857 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 44 60 1118169 132715 800 608 2128 55 0
+OBJECTS 2288 33 11210 11210 0 0 0
+KERNEL 1 0 190590 0 190590 0 0 11212 1 0
+RT core 1: Reading { number: 89646, us: 90127543, max_late: 0, missed: 0, drops: 86362 }
+acquisitions during host stall: 151
+PROFILE 45 60 1136639 134913 800 608 2128 55 0
+OBJECTS 2304 33 11396 11396 0 0 0
+BENCH 0 193747 12 91175 60 0
+KERNEL 1 0 193749 0 193749 0 0 11397 1 0
+host_receive_us=480020 board_span_us=480000
+16 ADC frames OK first=90657 span_us=480000 dropped_blocks=409 gaps=0 IRQ=91173 packed=91173 retries=0 peak_us=40 feeds=4551
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 90653, us: 91134543, max_late: 0, missed: 0, drops: 87167 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 45 60 1137235 134985 800 608 2128 55 0
+OBJECTS 2304 33 11402 11402 0 0 0
+KERNEL 1 0 193849 0 193849 0 0 11403 1 0
+RT core 1: Reading { number: 91182, us: 91663543, max_late: 0, missed: 0, drops: 87693 }
+acquisitions during host stall: 151
+PROFILE 45 59 1155366 137148 800 608 2128 55 0
+OBJECTS 2320 33 11584 11584 0 0 0
+BENCH 0 196945 12 92680 60 0
+KERNEL 1 0 196950 0 196950 0 0 11586 1 0
+host_receive_us=476828 board_span_us=480000
+16 ADC frames OK first=92161 span_us=480000 dropped_blocks=432 gaps=0 IRQ=92678 packed=92678 retries=0 peak_us=40 feeds=4626
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 92172, us: 92653543, max_late: 0, missed: 0, drops: 88481 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 45 59 1155978 137218 800 608 2128 55 0
+OBJECTS 2320 33 11590 11590 0 0 0
+KERNEL 1 0 197050 0 197050 0 0 11592 1 0
+RT core 1: Reading { number: 92688, us: 93169543, max_late: 0, missed: 0, drops: 88994 }
+acquisitions during host stall: 151
+PROFILE 45 60 1173653 139329 800 608 2128 55 0
+OBJECTS 2336 33 11768 11768 0 0 0
+BENCH 0 200069 12 94150 60 0
+KERNEL 1 0 200072 0 200073 0 0 11769 1 0
+host_receive_us=460600 board_span_us=480000
+16 ADC frames OK first=93633 span_us=480000 dropped_blocks=454 gaps=0 IRQ=94149 packed=94149 retries=0 peak_us=40 feeds=4699
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 93659, us: 94140543, max_late: 0, missed: 0, drops: 89763 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 45 60 1174253 139399 800 608 2128 55 0
+OBJECTS 2336 33 11774 11774 0 0 0
+KERNEL 1 0 200171 0 200171 0 0 11775 1 0
+RT core 1: Reading { number: 94157, us: 94638543, max_late: 0, missed: 0, drops: 90258 }
+acquisitions during host stall: 151
+PROFILE 45 60 1191972 141506 800 608 2128 55 0
+OBJECTS 2352 33 11952 11952 0 0 0
+BENCH 0 203197 12 95622 60 0
+KERNEL 1 0 203199 0 203199 0 0 11953 1 0
+host_receive_us=475187 board_span_us=480000
+16 ADC frames OK first=95105 span_us=480000 dropped_blocks=476 gaps=0 IRQ=95620 packed=95620 retries=0 peak_us=40 feeds=4772
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 95116, us: 95597543, max_late: 0, missed: 0, drops: 91015 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 135 60 1192587 141577 800 608 2128 55 0
+OBJECTS 2352 33 11958 11958 0 0 0
+KERNEL 1 0 203303 0 203303 0 0 11959 1 0
+RT core 1: Reading { number: 95630, us: 96111543, max_late: 0, missed: 0, drops: 91526 }
+acquisitions during host stall: 151
+PROFILE 47 59 1210271 143689 800 608 2128 55 0
+OBJECTS 2368 33 12136 12136 0 0 0
+BENCH 0 206325 12 97094 60 0
+KERNEL 1 0 206328 0 206329 0 0 12137 1 0
+host_receive_us=475580 board_span_us=480000
+16 ADC frames OK first=96577 span_us=480000 dropped_blocks=498 gaps=0 IRQ=97093 packed=97093 retries=0 peak_us=40 feeds=4845
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 96587, us: 97068543, max_late: 0, missed: 0, drops: 92281 }
+SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal
+PROFILE 47 59 1210889 143760 800 608 2128 55 0
+OBJECTS 2368 33 12142 12142 0 0 0
+KERNEL 1 0 206431 0 206431 0 0 12143 1 0
+RT core 1: Reading { number: 97101, us: 97582543, max_late: 0, missed: 0, drops: 92792 }
+acquisitions during host stall: 151
+PROFILE 47 60 1228569 145875 800 608 2128 55 0
+OBJECTS 2384 33 12320 12320 0 0 0
+BENCH 0 209453 12 98566 60 0
+KERNEL 1 0 209457 0 209457 0 0 12321 1 0
+host_receive_us=480042 board_span_us=480000
+16 ADC frames OK first=98049 span_us=480000 dropped_blocks=520 gaps=0 IRQ=98565 packed=98565 retries=0 peak_us=40 feeds=4918
+max interval error_us=0 missed=0
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 98048, us: 98529543, max_late: 0, missed: 0, drops: 93537 }

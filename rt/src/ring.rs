@@ -1,5 +1,6 @@
 //! Digital occupancy of a bounded circular IQ bank. Payload values never
 //! leave the caller. An index match alone cannot establish RF continuity.
+pub mod audit;
 pub const WORDS: u32 = 16384;
 
 #[derive(Default)]

@@ -164,7 +164,15 @@ fn main() -> ! {
         jobs::run(p.ADC1, p.GPIO1, p.SYSTIMER, tx, sink)
     });
     #[cfg(feature = "phy-lab")]
-    let phy = port::phy::run();
+    let phy = port::phy::run(
+        #[cfg(feature = "ring-lab")]
+        &mut || {
+            port::require(Resource::Watchdog);
+            if FAULT.code() == 0 {
+                wdt.feed()
+            }
+        },
+    );
     let mut devices = slos_rt::device::Registry::<_, 1>::new();
     let id = devices
         .register(port::dma::new(p.DMA_CH0, p.SPI2))

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.16 · 2027-01-01
+
+- 中文 · 双缓冲长测扩展至单次 4,096 段，新增固定空间统计、进度检查点及首次异常定位。第 33 段故意超时，拒绝覆盖后独立复测 128 段。新增 8 条形式证明。[实机记录](verification/v16/README.md)仅确认片内数字处理。
+- English · Extended a single run to 4,096 segments. Added fixed-space accounting, progress checkpoints and first-failure reporting. A delayed reader at segment 33 blocked reuse, followed by a fresh 128-segment recovery run. Added eight proofs. RF input remains unverified.
+- 日本語 · 1 回の取得を 4,096 区間に拡張し、固定メモリでの集計、進捗確認、最初の異常位置の記録を追加しました。第 33 区間の遅延で上書きを拒否し、再開後に 128 区間を検証しました。証明を 8 件追加しました。RF 入力は未確認です。
+
 ## 0.0.15 · 2026-12-31
 
 - 中文 · 在完整统计对照之外新增分项计时、整块检查和多轮复用。[六次实机验证](verification/v15/README.md)共 96 段、84 次复用，最小归还余量 195 µs。固定延迟均触发拒绝。新增 8 条形式证明。尚未验证长时无损采样或射频输入。

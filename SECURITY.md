@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.15 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.16 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## 威胁模型
 
@@ -8,7 +8,7 @@ SLOS 0.0.15 is a lab prototype. Run only trusted firmware on an isolated develop
 
 - **允许** 版本查询、只读进度和调度统计、单条样本与固定帧读取。严格匹配大写 ASCII 与 LF。遇到非法字节或超过 16 字节的行，整行丢弃至 LF。未知请求没有副作用。
 - **拒绝** 写内存、改寄存器、启动射频、切换核心、修改周期、上传程序等请求。通道只传定长值。拒绝错误来源、非递增序号和未来时间戳。诊断样本时限 50 ms，帧首样本时限 300 ms。仅允许板级 ADC 格式。CRC 只检查传输错误，无法验证来源。
-- **故障** RT 停止后不伪造数据。GP 仍可返回 HELLO，故 HELLO 只能验证 GP。锁定离线后仅允许 HELLO 和 FAULT，后者只读出本次启动的首个致命故障类别，不泄露地址或寄存器。已经开始的响应可能完成。TIMG0 不再喂狗，目标约 1 s 后复位系统。RAM 固件失效后由启动环境决定后续行为。原 Flash 固件不在 SLOS 的信任评估范围内。十种实验镜像只能在编译期选择，禁止用于日常运行。
+- **故障** RT 停止后不伪造数据。GP 仍可返回 HELLO，故 HELLO 只能验证 GP。锁定离线后仅允许 HELLO 和 FAULT，后者只读出本次启动的首个致命故障类别，不泄露地址或寄存器。已经开始的响应可能完成。TIMG0 不再喂狗，目标约 1 s 后复位系统。RAM 固件失效后由启动环境决定后续行为。原 Flash 固件不在 SLOS 的信任评估范围内。实验镜像只能在编译期选择，禁止用于日常运行。
 - **栈监测** 固定启用 esp-hal 的两个 CPU 栈保护监测，监测字距栈底 128 字节。越过监测字的写入可能不触发。CPU 1 切换时检查栈指针范围和对齐、哨兵及现场存储区。未主动破坏任务栈。
 - **硬件权限** 启动时在两个 CPU 注册完中断处理程序后设置共享 SRAM 代码写保护和数据执行限制。GP 在喂狗前回读权限与违规记录。组帧和自检分别有专用栈区，切换时硬件撤销对非活动栈区的读写。配置未锁定，两个 CPU 共享同一掩码，公共数据、保存的上下文和 DMA 未隔离。
 - **DMA** GP 独占 GDMA 0 输出暂存。仅 capture-lab 的 CPU 1 采集服务持有 GDMA 1 输入令牌，在关闭两个任务栈区时读取已完成的缓冲。设备端只能使用板级代码选定的缓冲区和固定长度。提交前检查对齐、加法溢出和静态公共 RAM 边界。输入按描述符所有权交接。输出在硬件停止且交接完成前禁止复用。比对原始帧和两个副本，失败则进入离线并停喂。公开接口不接受物理地址或传输配置。权限检查由软件执行，不阻止恶意驱动重编程总线主设备。
@@ -47,3 +47,7 @@ In 0.0.12 the RX startup path also probes four bounded offset controls. Only the
 The 0.0.13 experiment permits two fixed receive gain words in addition to the bounded offset sweep. It does not accept serial arguments or direct MMIO requests. Both snapshot sizes retain 16 guard words. A guard detects some overruns after the transfer and cannot contain a faulty device. The offline LO estimator trusts user-provided reference frequencies. Consistency does not authenticate recordings or identify a transmitter.
 
 The ring-lab image reserves two fixed 64 KiB banks during trusted startup. Only CPU 0 selects a hardware bank. CPU 1 consumes only a detached bank. The controls clear each bank before reporting. The bounded reuse trials overwrite consumed words with the sentinel and CPU 0 checks and clears both banks after draining. A failed scan may leave partially changed data and must prevent reuse. The 4,096-word profiling copy uses the idle snapshot window and is cleared and checked separately. A busy bank cannot be reserved again. The intentional delay is fixed in firmware. Neither timing nor the number of segments can be set by USB. No console request can start a trial, choose an address or read bank contents. CPU synchronization does not prove device quiescence. The readback and 3 µs settling interval are experimental. A fatal reset can interrupt clearing, so do not assume erasure on faults or use sensitive inputs.
+
+During ring-lab startup only, the CPU 0 supervisor may service the existing one-second watchdog at up to seven progress checkpoints in a single 4,096-segment trial. A checkpoint requires a validated multiple of 512 segments with corresponding handoffs and no recorded failure. The supervisor checks its authority and the system fault latch before feeding. The steady-state task watchdog policy is unchanged. USB can neither enable these checkpoints nor set the injected delay.
+
+The experiment's first-failure record is local to one run. An expected busy-reader refusal must stop acquisition and pass cleanup before a fresh recovery run is allowed. It never clears a fatal system latch. Incomplete runs, a corrupted report or a mismatch in the delayed segment cannot qualify as a successful experiment. Aggregate timing and index checks do not authenticate physical data.

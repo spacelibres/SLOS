@@ -28,7 +28,7 @@ Native USB Serial/JTAG, 921600 8N1, LF only. Send one command at a time. The dec
 
 | Request | Reply |
 | --- | --- |
-| HELLO | SLOS 2 0.0.15 gp=0 period=1000 rf=0 mode=normal |
+| HELLO | SLOS 2 0.0.16 gp=0 period=1000 rf=0 mode=normal |
 | PROFILE | PROFILE, GP and RT load in ‰, packet and audit runtime in µs, packet, audit and idle stack depth in bytes, peak release-to-entry µs, rejected wait cycles |
 | TIMING | timer-lab only. TIMING, one-shot firings, periodic firings, task wakes, peak deadline-to-entry µs |
 | CAPTURE | capture-lab only. CAPTURE, blocks, bank A, bank B, first-to-last µs, peak block interval µs, minimum and maximum 12-bit reading |
@@ -139,3 +139,9 @@ Each boot takes four timed snapshots and two finite ring trials after the five d
 Build the same `ring-lab` feature and use the matching `--ring` probe as above. Keep the verified RAM procedure. The original RING result covers only the two controls. A separate REUSE line must report 16 segments, 14 reuses, positive minimum slack, zero index gaps and one denied reuse under injected delay. Both trials run automatically at startup. USB only reads cached summaries.
 
 RGBENCH reports a 4,096-word timing sample. RGFAST and RGSEGA through RGSEGP cover normal operation. RGLATE, RGSLOWA and RGSLOWB cover the forced delay. See the [field definitions and results](../../verification/v15/README.md). To reproduce the measurements offline, run `cargo test --release --locked -p slos-probe --bin slos-probe reproduce_reuse -- --nocapture` at the repository root.
+
+### Single-run endurance in 0.0.16
+
+Use the RAM-only ring-lab procedure above. Allow about four seconds for the fixed startup suite before connecting the matching probe with `--ring`. No USB command can initiate a run. Check ENDURANCE separately from the 16-segment REUSE control and the two RING controls. The long trial uses one RUN for 4,096 segments. A 64-segment near-deadline test follows. A delayed reader on segment 33 must block reuse, after which a distinct 128-segment recovery trial must pass.
+
+Run `cargo test --locked --release -p slos-probe --bin slos-probe reproduce_endurance -- --nocapture` for offline accounting. See the [field definitions, timing evidence and limitations](../../verification/v16/README.md).

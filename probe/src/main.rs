@@ -430,7 +430,7 @@ fn main() -> Result<()> {
     if experiment == "ring" {
         ring::check(&mut link)?;
     } else if matches!(experiment, "normal" | "phy" | "dump" | "rx") {
-        for key in ring::KEYS.into_iter().chain(ring::EXTRA) {
+        for key in ring::KEYS.into_iter().chain(ring::EXTRA).chain(ring::LONG) {
             if ask(&mut link, key.as_bytes())? != "ERR DENIED" {
                 return Err("unexpected ring interface".into());
             }
