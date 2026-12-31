@@ -1,0 +1,87 @@
+use slos_gp::{Reply::*, Service};
+use slos_ipc::{Channel, Sample};
+fn request(g: &mut Service<'_>, bytes: &[u8], now: u64) -> slos_gp::Reply {
+    for &b in bytes {
+        assert_eq!(g.dispatch(b, || panic!()), None)
+    }
+    g.dispatch(b'\n', || now).unwrap()
+}
+fn sample(number: u64) -> Sample {
+    Sample {
+        number,
+        core: 1,
+        start_us: 7,
+        adc: 52,
+        max_late_us: 0,
+        missed: 0,
+        dropped: 0,
+    }
+}
+
+#[test]
+fn allowlist_and_resynchronization() {
+    let mut c = Channel::default();
+    let (mut tx, rx) = c.split();
+    let mut gp = Service::new(rx, 1, 5, 0, 100);
+    assert!(tx.try_publish(sample(1)));
+    for b in 0u8..=255 {
+        if b == b'\n' {
+            continue;
+        }
+        assert_eq!(request(&mut gp, &[b, b'R', b'E', b'A', b'D'], 9), Denied);
+    }
+    for cmd in [
+        &b"HELLO\r"[..],
+        b"",
+        b"READ ",
+        b"RF",
+        b"MEM",
+        b"TX",
+        b"READAAAAAAAAAAAAAAAAAAAAAAREAD",
+    ] {
+        assert_eq!(request(&mut gp, cmd, 9), Denied);
+    }
+    assert_eq!(request(&mut gp, b"HELLO", 9), Hello);
+    assert_eq!(request(&mut gp, b"READ", 12), Data(sample(1)));
+    assert_eq!(request(&mut gp, b"READ", 12), Empty);
+}
+#[test]
+fn reject_wrong_source_replay_stale_and_future() {
+    let mut c = Channel::default();
+    let (mut tx, rx) = c.split();
+    let mut gp = Service::new(rx, 1, 5, 0, 100);
+    for (s, now, r) in [
+        (
+            Sample {
+                core: 0,
+                ..sample(1)
+            },
+            10,
+            Invalid,
+        ),
+        (sample(1), 6, Invalid),
+        (sample(1), 13, Stale),
+        (sample(1), 9, Invalid),
+        (sample(2), 10, Data(sample(2))),
+    ] {
+        assert!(tx.try_publish(s));
+        assert_eq!(request(&mut gp, b"READ", now), r)
+    }
+}
+#[test]
+fn detect_stall_and_clock_fault_even_with_unread_data() {
+    for fault_time in [9, 110] {
+        let mut c = Channel::default();
+        let (mut tx, rx) = c.split();
+        let mut gp = Service::new(rx, 1, 1000, 0, 100);
+        assert!(tx.try_publish(sample(1)));
+        gp.supervise(10);
+        assert_eq!(request(&mut gp, b"HEALTH", 10), Progress(1));
+        gp.supervise(fault_time);
+        assert!(!tx.try_publish(sample(2)));
+        gp.supervise(120);
+        assert_eq!(request(&mut gp, b"READ", 120), Offline);
+        assert_eq!(request(&mut gp, b"HEALTH", 120), Offline);
+        assert_eq!(request(&mut gp, b"HELLO", 120), Hello);
+    }
+}

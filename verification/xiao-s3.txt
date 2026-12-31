@@ -1,0 +1,80 @@
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 23403, us: 23690180, max_late: 1, missed: 0, drops: 23197 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 24390, us: 24677179, max_late: 1, missed: 0, drops: 23982 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 24394, us: 24681179, max_late: 1, missed: 0, drops: 23985 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 25421, us: 25708179, max_late: 1, missed: 0, drops: 24810 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 25426, us: 25713179, max_late: 1, missed: 0, drops: 24814 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 26501, us: 26788179, max_late: 1, missed: 0, drops: 25687 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 26505, us: 26792179, max_late: 1, missed: 0, drops: 25690 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 27519, us: 27806179, max_late: 1, missed: 0, drops: 26502 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 27523, us: 27810179, max_late: 1, missed: 0, drops: 26505 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 28520, us: 28807179, max_late: 1, missed: 0, drops: 27300 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 28525, us: 28812179, max_late: 1, missed: 0, drops: 27304 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 29510, us: 29797179, max_late: 1, missed: 0, drops: 28087 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 29514, us: 29801179, max_late: 1, missed: 0, drops: 28090 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 30503, us: 30790179, max_late: 1, missed: 0, drops: 28877 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 30507, us: 30794179, max_late: 1, missed: 0, drops: 28880 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 31482, us: 31769179, max_late: 1, missed: 0, drops: 29653 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 31486, us: 31773179, max_late: 1, missed: 0, drops: 29656 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 32483, us: 32770179, max_late: 1, missed: 0, drops: 30451 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 32487, us: 32774179, max_late: 1, missed: 0, drops: 30454 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 33464, us: 33751179, max_late: 1, missed: 0, drops: 31229 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 33468, us: 33755179, max_late: 1, missed: 0, drops: 31232 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 34423, us: 34710179, max_late: 1, missed: 0, drops: 31985 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 34426, us: 34713179, max_late: 1, missed: 0, drops: 31987 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 35413, us: 35700179, max_late: 1, missed: 0, drops: 32772 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 35417, us: 35704179, max_late: 1, missed: 0, drops: 32775 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 36421, us: 36708179, max_late: 1, missed: 0, drops: 33577 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 36425, us: 36712179, max_late: 1, missed: 0, drops: 33580 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 37415, us: 37702179, max_late: 1, missed: 0, drops: 34368 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 37418, us: 37705179, max_late: 1, missed: 0, drops: 34370 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 38429, us: 38716179, max_late: 1, missed: 0, drops: 35179 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 38433, us: 38720179, max_late: 1, missed: 0, drops: 35182 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 39462, us: 39749179, max_late: 1, missed: 0, drops: 36009 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 39466, us: 39753179, max_late: 1, missed: 0, drops: 36012 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 40488, us: 40775179, max_late: 1, missed: 0, drops: 36832 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 40491, us: 40778179, max_late: 1, missed: 0, drops: 36834 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 41398, us: 41685179, max_late: 1, missed: 0, drops: 37539 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 41401, us: 41688180, max_late: 1, missed: 0, drops: 37541 }
+acquisitions during host stall: 150
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 42324, us: 42611179, max_late: 1, missed: 0, drops: 38262 }
+SLOS 1 0.0.1 gp=0 period=1000 rf=0
+RT core 1: Reading { number: 42328, us: 42615179, max_late: 1, missed: 0, drops: 38265 }
+acquisitions during host stall: 151
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 43239, us: 43526179, max_late: 1, missed: 0, drops: 38974 }

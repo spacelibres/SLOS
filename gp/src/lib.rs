@@ -1,0 +1,118 @@
+//! Cooperative service executive. The console has read-only authority on one channel.
+#![no_std]
+#![forbid(unsafe_code)]
+use slos_ipc::{Sample, Subscriber};
+
+pub const ABI: u8 = 1;
+pub const MAX_LINE: usize = 16;
+
+#[derive(Debug, Eq, PartialEq, Clone, Copy)]
+pub enum Reply {
+    Hello,
+    Data(Sample),
+    Empty,
+    Denied,
+    Stale,
+    Invalid,
+    Progress(u32),
+    Offline,
+}
+
+pub struct Service<'a> {
+    rx: Subscriber<'a>,
+    expected_core: u8,
+    ttl_us: u32,
+    buf: [u8; MAX_LINE],
+    len: usize,
+    reject: bool,
+    previous: u64,
+    seen: u32,
+    last_progress: u64,
+    last_poll: u64,
+    offline: bool,
+    timeout_us: u32,
+}
+
+impl<'a> Service<'a> {
+    pub fn new(
+        rx: Subscriber<'a>,
+        expected_core: u8,
+        ttl_us: u32,
+        start: u64,
+        timeout_us: u32,
+    ) -> Self {
+        Self {
+            rx,
+            expected_core,
+            ttl_us,
+            buf: [0; MAX_LINE],
+            len: 0,
+            reject: false,
+            previous: 0,
+            seen: 0,
+            last_progress: start,
+            last_poll: start,
+            offline: false,
+            timeout_us,
+        }
+    }
+    /// Poll before serving each I/O batch, even when the console is idle.
+    /// A detected stall or clock regression requires trusted reinitialization.
+    pub fn supervise(&mut self, now: u64) {
+        if self.offline {
+            return;
+        }
+        if now < self.last_poll {
+            self.offline = true;
+            return;
+        }
+        self.last_poll = now;
+        let progress = self.rx.progress();
+        if self.seen != progress {
+            self.seen = progress;
+            self.last_progress = now;
+        }
+        if now - self.last_progress >= u64::from(self.timeout_us) {
+            self.offline = true
+        }
+    }
+    /// One bounded work unit. Reject the entire line until LF after any error.
+    pub fn dispatch(&mut self, b: u8, clock: impl FnOnce() -> u64) -> Option<Reply> {
+        if b != b'\n' {
+            if self.len == MAX_LINE || !b.is_ascii_uppercase() {
+                self.reject = true;
+            } else if !self.reject {
+                self.buf[self.len] = b;
+                self.len += 1;
+            }
+            return None;
+        }
+        let len = core::mem::take(&mut self.len);
+        if core::mem::take(&mut self.reject) {
+            return Some(Reply::Denied);
+        }
+        Some(match &self.buf[..len] {
+            b"HELLO" => Reply::Hello,
+            b"READ" | b"HEALTH" if self.offline => Reply::Offline,
+            b"HEALTH" => Reply::Progress(self.seen),
+            b"READ" => self.read(clock),
+            _ => Reply::Denied,
+        })
+    }
+    fn read(&mut self, clock: impl FnOnce() -> u64) -> Reply {
+        let Some(s) = self.rx.try_take() else {
+            return Reply::Empty;
+        };
+        if s.core != self.expected_core || s.number <= self.previous {
+            return Reply::Invalid;
+        }
+        let Some(age) = clock().checked_sub(s.start_us) else {
+            return Reply::Invalid;
+        };
+        self.previous = s.number;
+        if age > u64::from(self.ttl_us) {
+            return Reply::Stale;
+        }
+        Reply::Data(s)
+    }
+}

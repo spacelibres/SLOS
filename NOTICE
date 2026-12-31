@@ -1,0 +1,10 @@
+SLOS — SpaceLibre Operating System
+https://github.com/spacelibres/SLOS
+
+The portable Rust workspace, verifier, formal model and root documentation
+are available under Apache-2.0. The example under boards/xiao-s3 is separate
+and distributed under GPL-3.0-only. Its RAM linker script, Cargo target
+configuration and rebuild hook derive from SpaceXway 0.0.16
+https://github.com/spacelibres/SpaceXway/tree/b706ef651ddf9d9f5281fbdf9b1eb0ed5ad1508c/hardware/xiao-s3
+The board configuration and firmware use the esp-rs toolchain and esp-hal.
+RROS is an architectural reference. No RROS or Linux sources are included.
