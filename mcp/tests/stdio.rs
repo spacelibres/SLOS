@@ -64,6 +64,27 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let meter = &rx["meter_v40"];
+    assert_eq!(meter["timer_completions"], 36);
+    assert_eq!(meter["trials"].as_array().unwrap().len(), 3);
+    assert_eq!(meter["reload_changed_indices"], 0);
+    for t in meter["trials"].as_array().unwrap() {
+        assert_eq!(t["returned"], serde_json::json!([0, 0]));
+        assert_eq!(t["restored"], 2);
+        for i in 0..4 {
+            assert_eq!(t["policy_masks"][i], serde_json::json!([1088, 1088, 1088]));
+            assert_eq!(t["rx_info"][i], serde_json::json!([0, 0, 0, 0]));
+        }
+    }
+    for k in [
+        "gain_table_readback",
+        "sync_verified",
+        "rf_verified",
+        "controlled_ap",
+        "live_access",
+    ] {
+        assert_eq!(meter[k], false);
+    }
     let cold = &rx["cold_v39"];
     assert_eq!(cold["synchronization"], "unverified");
     assert_eq!(cold["rf_verified"], false);

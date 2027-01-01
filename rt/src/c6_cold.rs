@@ -14,7 +14,7 @@ pub fn first(mode: &str) -> Option<u32> {
     match mode {
         "cold6" => Some(0),
         "clock6" => Some(2),
-        "agc6" => Some(4),
+        "agc6" | "meter6" | "span6" => Some(4),
         _ => None,
     }
 }

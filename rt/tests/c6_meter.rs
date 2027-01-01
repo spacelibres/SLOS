@@ -1,0 +1,104 @@
+use slos_rt::{
+    c6_cold,
+    c6_meter::{self, Audit},
+};
+const BASE: &str = include_str!("../../verification/v40/c6-meter6.txt");
+const REPEAT: &str = include_str!("../../verification/v40/c6-repeat.txt");
+const LONG: &str = include_str!("../../verification/v40/c6-span6.txt");
+fn replay(mode: &str, log: &str) -> Option<Audit> {
+    let mut lines = log.lines().skip(1);
+    let meter = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let paths = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let obs = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let mut lines = lines.skip(6);
+    let phy = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let cold = c6_cold::verify(mode, paths, obs, phy)?;
+    c6_meter::verify(mode, meter, &cold)
+}
+#[test]
+fn measured() {
+    let first = replay("meter6", BASE).unwrap();
+    let next = replay("meter6", REPEAT).unwrap();
+    let long = replay("span6", LONG).unwrap();
+    assert_eq!(first.changes(&first), (0, 0));
+    assert_eq!(first.changes(&long), (0, 0));
+    assert_eq!(first.changes(&next), (0, 0));
+    assert_eq!(first.distinct(), 74);
+    assert!(first.gain.iter().all(|&x| x >> 9 == 393));
+    for (trial, unit) in [(&first, 80_000), (&next, 80_000), (&long, 1_200_000)] {
+        assert_eq!(trial.counts, [[[unit, 0], [unit * 4, 0], [unit, 0]]; 4]);
+        for (i, row) in trial.duration_us.iter().enumerate() {
+            assert_eq!(trial.policy[i], [1088; 3]);
+            assert_eq!(trial.rx_info[i], [0; 4]);
+            assert!(row[1] > row[0] * 3 && row[1] > row[2] * 3);
+        }
+    }
+    assert!(replay("span6", BASE).is_none());
+    assert!(replay("meter6", LONG).is_none());
+}
+fn change(line: usize, k: usize, value: &str) -> String {
+    let mut lines: Vec<_> = BASE.lines().map(str::to_owned).collect();
+    let mut fields: Vec<_> = lines[line].split_ascii_whitespace().collect();
+    assert_ne!(fields[k], value);
+    fields[k] = value;
+    lines[line] = fields.join(" ");
+    lines.join("\n")
+}
+#[test]
+fn stale() {
+    // Timing evidence must include an observed new transition.
+    for (k, v) in [
+        (1, "5"),
+        (2, "1"),
+        (3, "0"),
+        (4, "20100"),
+        (5, "0"),
+        (6, "0"),
+        (7, "0"),
+        (8, "1"),
+        (9, "0"),
+        (10, "0"),
+        (11, "0"),
+        (11, "1022"),
+        (12, "0"),
+        (13, "80001"),
+        (14, "80001"),
+    ] {
+        assert!(replay("meter6", &change(5, k, v)).is_none());
+    }
+    for t in ["981", "1021"] {
+        assert!(replay("meter6", &change(5, 11, t)).is_some())
+    }
+}
+#[test]
+fn recovery() {
+    for (k, v) in [
+        (3, "1"),
+        (4, "0"),
+        (5, "65535"),
+        (8, "1"),
+        (12, "249"),
+        (13, "157"),
+        (14, "1"),
+        (15, "1"),
+        (16, "157"),
+        (17, "0"),
+        (18, "1"),
+    ] {
+        assert!(replay("meter6", &change(2, k, v)).is_none());
+    }
+    for i in 1..=26 {
+        let partial = BASE.lines().take(i).collect::<Vec<_>>().join("\n");
+        assert!(replay("meter6", &partial).is_none());
+    }
+}
+#[test]
+fn sweep() {
+    for i in 0..79 {
+        let log = change(17 + i / 16, 3 + i % 16, "0");
+        assert!(replay("meter6", &log).is_none());
+    }
+    assert!(replay("meter6", &BASE.replace("201367", "262144")).is_none());
+    assert!(replay("meter6", &BASE.replace("INDEX 23", "INDEX 22")).is_none());
+    assert!(replay("meter6", &BASE.replace("201367 201309", "201367 201310")).is_none());
+}

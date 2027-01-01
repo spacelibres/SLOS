@@ -2108,4 +2108,44 @@ theorem cold39_no_fcs (returned data beacon channel : ℕ)
 #print axioms cold39_polls
 #print axioms cold39_no_fcs
 
+-- 0.0.40. Bounds on the two timer schedules and the fixed gain scan.
+theorem meter40_deadline (j t : ℕ) (hj : j < 3)
+    (h : t < 20100 + 80000*j) :
+    t + 65000 < 250000 ∧ t + 65000 < 20000 + 80000*(j+1) := by omega
+
+theorem meter40_period (u f : ℕ) (hu : u = 1000 ∨ u = 15000)
+    (hf : f = 1 ∨ f = 4) : 0 < 80*(u*f) ∧ 80*(u*f) < 134217728 := by
+  rcases hf with rfl | rfl <;> omega
+
+theorem meter40_order (u short long : ℕ) (hu : 1000 ≤ u)
+    (hs : short ≤ u+20) (hl : 4*u ≤ long+20) : short+2900 < long := by omega
+
+theorem meter40_no_stale (rise : ℕ) (h : 1000 ≤ rise+20) : 0 < rise := by omega
+
+theorem meter40_slot (i j : ℕ) (hi : i < 3) (hj : j < 12) :
+    116 ≤ 116+12*i+j ∧ 116+12*i+j < 152 := by omega
+
+theorem meter40_index (k : ℕ) (h : k < 79) :
+    k/16 < 5 ∧ k%16 < 16 ∧ 16*(k/16)+k%16=k ∧ 152+k < 231 := by omega
+
+theorem meter40_reverse (k : ℕ) (lo : 79 ≤ k) (hi : k < 158) :
+    157-k < 79 ∧ 157-(157-k)=k := by omega
+
+theorem meter40_record (i j : ℕ) (hi : i < 2) (hj : j < 5) :
+    16+5*i+j < 26 ∧ (5*i+j)/5=i ∧ (5*i+j)%5=j := by omega
+
+theorem meter40_projection (a b : ℕ) (ha : a < 262144)
+    (h : a/512=b/512) (l : a%512=b%512) :
+    a=b ∧ a/512<512 ∧ b/512<512 := by omega
+
+#print axioms meter40_deadline
+#print axioms meter40_period
+#print axioms meter40_order
+#print axioms meter40_no_stale
+#print axioms meter40_slot
+#print axioms meter40_index
+#print axioms meter40_reverse
+#print axioms meter40_record
+#print axioms meter40_projection
+
 end SLOS

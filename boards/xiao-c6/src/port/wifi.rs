@@ -46,7 +46,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "cold6-lab") {
+const WIDTH: usize = if cfg!(feature = "meter6-lab") {
+    231
+} else if cfg!(feature = "cold6-lab") {
     100
 } else if cfg!(feature = "ref6-lab") {
     88
@@ -105,10 +107,14 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     };
     #[cfg(feature = "ref6-lab")]
     if r[20] == 1 {
+        #[cfg(feature = "meter6-lab")]
+        front::meter::sweep(&mut r[100..]);
         front::reference(&mut r[50..54]);
     }
     #[cfg(feature = "cold6-lab")]
     let path = front::path::Path::apply(sys, r[88]);
+    #[cfg(feature = "meter6-lab")]
+    let mut meter = front::meter::Meter::prepare(&mut r[100..116]);
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -140,6 +146,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
                 let mut next_check = 500;
                 let start = now();
                 while now() - start < 250_000 {
+                    #[cfg(feature = "meter6-lab")]
+                    meter.poll((now() - start) as u32, &mut r[116..152]);
                     #[cfg(feature = "phy-lab")]
                     if now() - start >= next_check {
                         if state() != r[21] {
@@ -173,6 +181,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
                             r[98] += u32::from(read(RX_NEXT) != ptr);
                             r[99] += u32::from(read(RX_LAST) != 0);
                             path.observe(sys, &mut r[92..96]);
+                            #[cfg(feature = "meter6-lab")]
+                            meter.observe(&mut r[100..116]);
                         }
                         r[25] += 1;
                         next_check += 1000;
@@ -203,6 +213,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     }
     #[cfg(feature = "cold6-lab")]
     {
+        #[cfg(feature = "meter6-lab")]
+        meter.stop(&mut r[100..116]);
         r[91] = u32::from(path.restore(sys));
     }
     #[cfg(feature = "table6-lab")]
@@ -340,6 +352,10 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         );
         #[cfg(feature = "cold6-lab")]
         if r[91] != 1 || r[92] != 250 {
+            break;
+        }
+        #[cfg(feature = "meter6-lab")]
+        if r[101] != 1 {
             break;
         }
         if r[15] != 1 || r[18] != 0 || r[19] != 1 || (cfg!(feature = "phy-lab") && r[23] != 1) {

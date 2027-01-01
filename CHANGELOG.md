@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.40 · 2027-01-01
+
+- 中文 · 纯 Rust 实测 CCA 计时、接收状态和全部 79 个增益索引。接收开关均能触发计时，未取得有效空口帧。[验证报告](verification/v40/README.md)
+- English · Add C6 short and long timer profiles, two-way gain sweeps, RX policy and end-status sampling, MCP replay, native and WASM validation, and nine Lean proofs.
+- 日本語 · C6 の CCA タイマーと利得応答を測定し、受信終了状態と設定の復元を確認しました。MCP と Skill も更新しました。
+
 ## 0.0.39 · 2027-01-01
 
 - 中文 · C6 新增零时钟初态启动、六组接收时钟及 AGC 对照、队列轮询和恢复核验。第二次断电后同一固件的两个增益索引响应改变。全部八个开启窗口均未收到有效 FCS 帧。[实测报告](verification/v39/README.md)

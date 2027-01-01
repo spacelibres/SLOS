@@ -6,6 +6,8 @@ use core::sync::atomic::{Ordering::SeqCst, fence};
 #[cfg(feature = "gain-lab")]
 pub(super) mod gain;
 
+#[cfg(feature = "meter6-lab")]
+pub(super) mod meter;
 #[cfg(feature = "cold6-lab")]
 pub(super) mod path;
 

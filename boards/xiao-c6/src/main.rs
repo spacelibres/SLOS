@@ -119,6 +119,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "span6-lab") {
+    "span6"
+} else if cfg!(feature = "meter6-lab") {
+    "meter6"
 } else if cfg!(feature = "agc6-lab") {
     "agc6"
 } else if cfg!(feature = "clock6-lab") {
@@ -503,11 +507,31 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "meter6-lab")]
+            [b'S', b'L', b'4', b'0', b'A'..=b'Z'] => {
+                let id = usize::from(cmd[4] - b'A');
+                let (tag, i, from, to) = match id {
+                    0..=3 => ("METER", id, 100, 116),
+                    4..=15 => {
+                        let offset = 116 + (id - 4) % 3 * 12;
+                        ("CCA", (id - 4) / 3, offset, offset + 12)
+                    }
+                    _ => {
+                        let offset = 152 + (id - 16) % 5 * 16;
+                        ("INDEX", 1 + (id - 16) / 5, offset, (offset + 16).min(231))
+                    }
+                };
+                write!(tx, "{tag} {id} {i}").unwrap();
+                for v in &wifi[i][from..to] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
             #[cfg(feature = "cold6-lab")]
             [b'S', b'L', b'O', b'S', b'w'..=b'z'] => {
                 let i = usize::from(cmd[4] - b'w');
                 write!(tx, "PATH {i}").unwrap();
-                for v in &wifi[i][88..] {
+                for v in &wifi[i][88..100] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();

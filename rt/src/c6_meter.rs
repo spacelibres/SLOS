@@ -1,0 +1,151 @@
+//! Audit frozen C6 measurements. A moving timer is not carrier detection.
+use crate::{c6_cold, c6_reference::fields};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Audit {
+    pub gain: [u32; 79],
+    pub duration_us: [[u32; 3]; 4],
+    pub counts: [[[u32; 2]; 3]; 4],
+    pub policy: [[u32; 3]; 4],
+    pub rx_info: [[u32; 4]; 4],
+}
+
+impl Audit {
+    pub fn distinct(&self) -> usize {
+        self.gain
+            .iter()
+            .enumerate()
+            .filter(|(i, x)| !self.gain[..*i].contains(x))
+            .count()
+    }
+    /// Observed digital responses only. Matching projections do not imply
+    /// that the gain SRAM words are identical.
+    pub fn changes(&self, other: &Self) -> (usize, u32) {
+        let mut mask = 0;
+        let mut n = 0;
+        for (&a, &b) in self.gain.iter().zip(&other.gain) {
+            mask |= a ^ b;
+            n += usize::from(a != b);
+        }
+        (n, mask)
+    }
+}
+
+pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<Audit> {
+    let unit = match mode {
+        "meter6" => 1_000,
+        "span6" => 15_000,
+        _ => return None,
+    };
+    let mut out = Audit {
+        gain: [0; 79],
+        duration_us: [[0; 3]; 4],
+        counts: [[[0; 2]; 3]; 4],
+        policy: [[0; 3]; 4],
+        rx_info: [[0; 4]; 4],
+    };
+    for i in 0..4 {
+        let [
+            w,
+            initial,
+            restored,
+            p0,
+            p1,
+            p2,
+            changes,
+            info,
+            stat0,
+            stat1,
+            ports,
+            visits,
+            unstable,
+            diffs,
+            idle,
+            recovered,
+            end,
+        ] = fields(records[i], "METER", i)?;
+        let active = matches!(i, 1 | 2);
+        let n = if active { 158 } else { 0 };
+        if w != i as u32
+            || initial != 0x8001_0000
+            || restored != 1
+            || (p0 | p1 | p2) & !0x452 != 0
+            || changes != 0
+            || info > 3
+            || ports != 250
+            || [visits, unstable, diffs, idle, recovered] != [n, 0, 0, n, u32::from(active)]
+            || end > 250
+            || (end == 0) != (cold.path[i][8] == 0)
+        {
+            return None;
+        }
+        out.policy[i] = [p0, p1, p2];
+        out.rx_info[i] = [info, stat0, stat1, end];
+        for j in 0..3 {
+            let id = 4 + i * 3 + j;
+            let [
+                window,
+                target,
+                start,
+                staged,
+                armed,
+                prior,
+                first,
+                edges,
+                low,
+                high,
+                last,
+                a,
+                b,
+            ] = fields(records[id], "CCA", id)?;
+            let nominal = unit * if j == 1 { 4 } else { 1 };
+            let schedule = 20_000 + 80_000 * j as u32;
+            // Start bits are self-clearing. Require a low sample and a new high
+            // edge after arming, not just a previously latched completion.
+            if window != w
+                || target != 80 * nominal
+                || !(schedule..schedule + 100).contains(&start)
+                || staged != 0x8000_0000 | target
+                || armed != staged
+                || [prior, first, edges, low, last] != [1, 0, 1, 1, 1]
+                || high == 0
+                || (high - 1).abs_diff(nominal) > 20
+                || a > target
+                || b > target
+            {
+                return None;
+            }
+            out.duration_us[i][j] = high - 1;
+            out.counts[i][j] = [a, b];
+        }
+    }
+    for i in 0..2 {
+        let mut gain = [0; 79];
+        for j in 0..5 {
+            let id = 16 + 5 * i + j;
+            let mut line = records[id].split_ascii_whitespace();
+            if line.next()? != "INDEX"
+                || line.next()?.parse::<usize>().ok()? != id
+                || line.next()?.parse::<usize>().ok()? != i + 1
+            {
+                return None;
+            }
+            for v in &mut gain[16 * j..(16 * j + 16).min(79)] {
+                *v = line.next()?.parse::<u32>().ok()?;
+                if *v > 0x3ffff {
+                    return None;
+                }
+            }
+            if line.next().is_some() {
+                return None;
+            }
+        }
+        if [gain[0], gain[50], gain[78], gain[0]] != cold.trial.steps[i]
+            || (i == 1 && out.gain != gain)
+        {
+            return None;
+        }
+        out.gain = gain;
+    }
+    Some(out)
+}

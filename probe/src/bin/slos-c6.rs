@@ -525,6 +525,8 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--meter6") => "meter6",
+        Some("--span6") => "span6",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -564,6 +566,22 @@ fn main() -> Result<()> {
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
+    let mut meter_rows = Vec::new();
+    if mode != "stall" {
+        for suffix in b'A'..=b'Z' {
+            let cmd = [b'S', b'L', b'4', b'0', suffix];
+            let line = request(p, &cmd)?;
+            if matches!(mode, "meter6" | "span6") {
+                if request(p, &cmd)? != line {
+                    return Err("unstable meter".into());
+                }
+                println!("{line}");
+                meter_rows.push(line);
+            } else if line != "DENY" {
+                return Err("unexpected meter".into());
+            }
+        }
+    }
     let mut path_rows = Vec::new();
     if mode != "stall" {
         for k in b'w'..=b'z' {
@@ -704,14 +722,22 @@ fn main() -> Result<()> {
             .ok_or("invalid reference observations")?;
         }
         let audit = if cold {
-            slos_rt::c6_cold::verify(
+            let cold_audit = slos_rt::c6_cold::verify(
                 mode,
                 core::array::from_fn(|i| path_rows[i].as_str()),
                 core::array::from_fn(|i| observations[i].as_str()),
                 core::array::from_fn(|i| records[i].as_str()),
             )
-            .ok_or("invalid cold path")?
-            .front
+            .ok_or("invalid cold path")?;
+            if matches!(mode, "meter6" | "span6") {
+                slos_rt::c6_meter::verify(
+                    mode,
+                    core::array::from_fn(|i| meter_rows[i].as_str()),
+                    &cold_audit,
+                )
+                .ok_or("invalid clock or gain sweep")?;
+            }
+            cold_audit.front
         } else {
             let verify = if retained {
                 slos_rt::c6_wifi::verify_retained
