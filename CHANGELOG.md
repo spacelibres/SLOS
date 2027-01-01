@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.62 · 2027-01-01
+
+- 中文 · 增加 [C6 增益索引交叉验证](verification/v62/README.md)、独立边界检查、MCP 回放与 Lean 证明。索引 48 和 50 均能设置和恢复，未收到无线帧。电脑热点核对遇到资源忙时增加有限重试。
+- English · Added C6 receive index crossover tests, secondary boundary checks, MCP replay and Lean proofs. Both indices were restored. No wireless frames returned. The Windows AP witness now bounds retries on busy requests.
+- 日本語 · C6 の受信インデックスの交差試験、第 2 領域の境界確認、MCP 再検証と Lean 証明を追加しました。復元は成功しましたが、受信フレームは 0 件でした。Windows の AP 確認では使用中の再試行回数を制限しました。
+
 ## 0.0.61 · 2027-01-01
 
 - 中文 · 增加 [C6 只读接收状态对照](verification/v61/README.md)、启动与监听阶段分离的 MCP 回放和 Lean 记录边界证明。纯 Rust 队列归还 0 帧，独立被动对照报告 14 次目标回调。两板全片恢复一致。

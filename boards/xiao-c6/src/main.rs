@@ -130,6 +130,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "reverse6-lab") {
+    "reverse6"
+} else if cfg!(feature = "index6-lab") {
+    "index6"
 } else if cfg!(feature = "analog6-lab") {
     "analog6"
 } else if cfg!(feature = "fe6-lab") {
@@ -392,7 +396,11 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "analog6-lab") {
+                if cfg!(feature = "reverse6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " reverse6\n").as_bytes()
+                } else if cfg!(feature = "index6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " index6\n").as_bytes()
+                } else if cfg!(feature = "analog6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " analog6\n").as_bytes()
                 } else if cfg!(feature = "fe6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " fe6\n").as_bytes()
@@ -820,6 +828,15 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "index6-lab")]
+            [b'S', b'6', b'2', b'I', b'1'..=b'2'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "INDEX {i}").unwrap();
+                for v in &wifi[i][383..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "analog6-lab")]
             [b'S', b'6', b'1', b'0'..=b'3', b'0'..=b'4'] => {

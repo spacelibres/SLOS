@@ -2,6 +2,44 @@
 //! no persistent profiles, identifiers or frame export.
 #[cfg(windows)]
 mod native;
+// A busy request did not start a scan. Never reissue a successful one.
+#[cfg(any(windows, test))]
+fn request_scan(
+    mut attempt: impl FnMut() -> Result<(), u32>,
+    mut pause: impl FnMut(u64),
+) -> Result<(), u32> {
+    for backoff_ms in [250, 500] {
+        match attempt() {
+            Err(170) => pause(backoff_ms),
+            result => return result,
+        }
+    }
+    attempt()
+}
+#[test]
+fn busy_is_bounded_and_other_failures_are_final() {
+    for (errors, expected, waits) in [
+        (vec![0], Ok(()), vec![]),
+        (vec![170, 0], Ok(()), vec![250]),
+        (vec![170, 170, 0], Ok(()), vec![250, 500]),
+        (vec![170, 170, 170], Err(170), vec![250, 500]),
+        (vec![170, 13], Err(13), vec![250]),
+        (vec![5], Err(5), vec![]),
+    ] {
+        let mut errors = errors.into_iter();
+        let mut actual = Vec::new();
+        let result = request_scan(
+            || match errors.next().unwrap() {
+                0 => Ok(()),
+                v => Err(v),
+            },
+            |ms| actual.push(ms),
+        );
+        assert_eq!(result, expected);
+        assert_eq!(actual, waits);
+        assert!(errors.next().is_none());
+    }
+}
 #[cfg(windows)]
 fn main() -> Result<(), &'static str> {
     use std::io::{self, IsTerminal};

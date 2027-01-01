@@ -68,6 +68,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + 23
         + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
         + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
+        + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -254,6 +255,8 @@ fn run(
     let can_arm = pending.configure(r);
     #[cfg(not(feature = "queue6-lab"))]
     let can_arm = read(RX_NEXT) == 0;
+    #[cfg(feature = "index6-lab")]
+    let index = front::index::Index::enter(r);
     #[cfg(feature = "ckgen6-lab")]
     let clock = sync::Clock::enter(r);
     #[cfg(feature = "free6-lab")]
@@ -310,6 +313,10 @@ fn run(
                         }
                         #[cfg(feature = "free6-lab")]
                         if !overrides.poll(sys, r) {
+                            break;
+                        }
+                        #[cfg(feature = "index6-lab")]
+                        if index.as_ref().is_some_and(|x| !x.poll(r)) {
                             break;
                         }
                         if state() != r[21] {
@@ -449,6 +456,10 @@ fn run(
     held.release();
     #[cfg(feature = "ckgen6-lab")]
     clock.restore(r);
+    #[cfg(feature = "index6-lab")]
+    if let Some(i) = index {
+        i.restore(r);
+    }
     #[cfg(feature = "ready6-lab")]
     queue::checkpoint(r, 3);
     #[cfg(feature = "cold6-lab")]

@@ -64,6 +64,24 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let crossover = &rx["index_v62"];
+    assert_eq!(crossover["target_beacon_verified"], false);
+    assert_eq!(crossover["historical_offset_from_80"], 71);
+    assert_eq!(crossover["verified_host_observations"], 3);
+    assert_eq!(crossover["host"][0]["follow_up"]["error"], 170);
+    assert!(crossover["host"][0]["follow_up"]["rssi_dbm"].is_null());
+    for (mode, order) in [("index6", [48, 50]), ("reverse6", [50, 48])] {
+        for (i, index) in order.into_iter().enumerate() {
+            let w = &crossover[mode]["index_windows"][i];
+            assert_eq!(w["index"], index);
+            assert_eq!(w["before"], w["restored"]);
+            assert_eq!(w["active"], w["stopped"]);
+            assert_eq!(w["polls"], 250);
+            assert_eq!(w["ranges"]["gain_index"], json!([index, index]));
+            assert_eq!(w["ranges"]["selector"], json!([0, 0]));
+            assert_eq!(w["ranges"]["fe_gain_field"], json!([192, 192]));
+        }
+    }
     let analog = &rx["analog_v61"];
     assert_eq!(analog["target_beacon_verified"], false);
     assert_eq!(analog["lock"], "unknown");

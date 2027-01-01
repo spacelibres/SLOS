@@ -8,6 +8,7 @@ const _: () = assert!(
         == BASE
             + slos_rt::c6_clock::WORDS
             + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
+            + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
 );
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;

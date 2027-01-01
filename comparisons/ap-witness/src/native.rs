@@ -68,10 +68,17 @@ pub(super) fn observe(name: &[u8]) -> Result<Option<(i32, u64)>, u32> {
         ..Default::default()
     };
     target.ucSSID[..name.len()].copy_from_slice(name);
-    let start = time();
+    let mut start = 0;
     let deadline = Instant::now();
-    // SAFETY: GUID and exact target remain live. No custom information elements.
-    unsafe { check(WlanScan(client.0, &interface, &target, null(), null()))? }
+    super::request_scan(
+        || {
+            start = time();
+            // SAFETY: GUID and exact target remain live. No custom information elements.
+            unsafe { check(WlanScan(client.0, &interface, &target, null(), null())) }
+        },
+        |ms| sleep(Duration::from_millis(ms)),
+    )?;
+    let mut busy = false;
     while deadline.elapsed() < Duration::from_secs(5) {
         sleep(Duration::from_millis(200));
         let mut p = null_mut();
@@ -87,7 +94,8 @@ pub(super) fn observe(name: &[u8]) -> Result<Option<(i32, u64)>, u32> {
                 null(),
                 &mut p,
             );
-            if rc == 1168 {
+            busy = rc == 170;
+            if busy || rc == 1168 {
                 continue;
             }
             check(rc)?;
@@ -116,5 +124,5 @@ pub(super) fn observe(name: &[u8]) -> Result<Option<(i32, u64)>, u32> {
             }
         }
     }
-    Ok(None)
+    if busy { Err(170) } else { Ok(None) }
 }

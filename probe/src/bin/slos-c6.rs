@@ -534,6 +534,8 @@ fn main() -> Result<()> {
         Some("--free6") => "free6",
         Some("--fe6") => "fe6",
         Some("--analog6") => "analog6",
+        Some("--index6") => "index6",
+        Some("--reverse6") => "reverse6",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
@@ -568,7 +570,8 @@ fn main() -> Result<()> {
     let p = &mut dev;
     // live6 uses ckgen6's transport with its own handshake and RX controls.
     let image_mode = mode;
-    let clock_trial = matches!(image_mode, "free6" | "fe6" | "analog6");
+    let index = matches!(image_mode, "index6" | "reverse6");
+    let clock_trial = index || matches!(image_mode, "free6" | "fe6" | "analog6");
     let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
@@ -619,12 +622,30 @@ fn main() -> Result<()> {
         .into());
     }
     println!("{hello}");
-    if image_mode == "analog6" {
+    if index {
+        for i in 1..=2u8 {
+            let cmd = [b'S', b'6', b'2', b'I', b'0' + i];
+            let row = request(p, &cmd)?;
+            if request(p, &cmd)? != row
+                || slos_rt::c6_index::verify(&row, image_mode, usize::from(i)).is_none()
+            {
+                return Err("RX index change or restore".into());
+            }
+            println!("{row}");
+        }
+    } else if mode != "stall" && request(p, b"S62I1")? != "DENY" {
+        return Err("unexpected index controls".into());
+    }
+    if index || image_mode == "analog6" {
         for i in 0..20u8 {
             let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
             let row = request(p, &cmd)?;
-            if request(p, &cmd)? != row || slos_rt::c6_analog::pure(&row, usize::from(i)).is_none()
-            {
+            let parsed = if index {
+                slos_rt::c6_index::running(&row, image_mode, usize::from(i))
+            } else {
+                slos_rt::c6_analog::pure(&row, usize::from(i))
+            };
+            if request(p, &cmd)? != row || parsed.is_none() {
                 return Err("invalid analog receipt".into());
             }
             println!("{row}");

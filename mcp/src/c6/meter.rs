@@ -1,6 +1,7 @@
 //! Compare actual CCA timing and FE response projections across complete boots.
 pub(super) mod analog;
 pub(super) mod hold;
+pub(super) mod index;
 use crate::tools::Result;
 use serde_json::{Value, json};
 use slos_rt::{c6_cold, c6_meter, c6_synth};
@@ -50,13 +51,27 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let analog = mode == "analog6" && version == 61;
+    let indexed = matches!(mode, "index6" | "reverse6") && version == 62;
+    let mut receipts = Vec::new();
+    if indexed {
+        for i in 1..=2 {
+            let v = slos_rt::c6_index::verify(lines.next().ok_or("missing index")?, mode, i)
+                .ok_or("gain index readbacks")?;
+            receipts.push(v);
+        }
+    }
+    let analog = indexed || (mode == "analog6" && version == 61);
     let mut analog_rows = Vec::new();
     if analog {
         for i in 0..20 {
+            let row = lines.next().ok_or("missing analog row")?;
             analog_rows.push(
-                slos_rt::c6_analog::pure(lines.next().ok_or("missing analog row")?, i)
-                    .ok_or("analog projection")?,
+                if indexed {
+                    slos_rt::c6_index::running(row, mode, i)
+                } else {
+                    slos_rt::c6_analog::pure(row, i)
+                }
+                .ok_or("analog projection")?,
             );
         }
     }
@@ -301,6 +316,18 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "lock":"unknown", "measured_hz":Value::Null
         });
         result["queues"] = json!(queues);
+    }
+    if indexed {
+        let mut by_window = Vec::new();
+        for (i, [before, on, tail, after, limits, restored, polls]) in
+            receipts.into_iter().enumerate()
+        {
+            let start = (i + 1) * 5;
+            let ranges = analog::ranges(&analog_rows[start..start + 5])?;
+            by_window.push(json!({"window":i+1,"index":on>>24,"before":before,"active":on,"stopped":tail,
+                "restored":after,"limits":limits,"limits_restored":restored,"polls":polls,"ranges":ranges}));
+        }
+        result["index_windows"] = json!(by_window);
     }
     if analog {
         result["analog_ranges"] = json!({"before":analog::ranges(&analog_rows[..5])?,

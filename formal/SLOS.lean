@@ -2980,4 +2980,32 @@ theorem rx61_controls (power fe adc bb : ℕ)
 #print axioms rx61_wait
 #print axioms rx61_controls
 
+-- Digital index only. The low 24 bits include the force bit.
+theorem rx62_index (lo index : ℕ) (h : lo < 2^24) (i : index = 48 ∨ index = 50) :
+    let before := 48 * 2^24 + lo
+    let active := index * 2^24 + before % 2^24
+    active < 2^32 ∧ active / 2^24 = index ∧ active % 2^24 = lo ∧
+    active / 2^23 % 2 = before / 2^23 % 2 ∧
+    48 * 2^24 + active % 2^24 = before := by
+  omega
+
+-- A field formed from the second segment base and its bounded count
+-- cannot denote a primary index. It cannot have the reset value 192.
+theorem rx62_segments (primary n : ℕ) (p : primary < 79) (h : n ≤ 79) :
+    let boundary := 80 + n
+    primary < boundary ∧ boundary ≤ 159 ∧ boundary - 80 = n ∧
+    boundary ≠ 192 ∧ (boundary = 151 ↔ n = 71) := by
+  omega
+
+theorem rx62_cross (window : ℕ) (h : window = 1 ∨ window = 2) :
+    let forward := if window = 1 then 48 else 50
+    let backward := if window = 1 then 50 else 48
+    forward ≠ backward ∧ forward + backward = 98 ∧
+    forward = (if 3 - window = 1 then 50 else 48) := by
+  rcases h with h | h <;> subst window <;> decide
+
+#print axioms rx62_index
+#print axioms rx62_segments
+#print axioms rx62_cross
+
 end SLOS
