@@ -1,5 +1,6 @@
 //! C6 synthesizer register model for a single receive-only channel.
-/// Nominal crystal 40 MHz. Fractional step 60 MHz / 65536.
+pub mod divider;
+/// Historical two-byte approximation. Kept for unchanged log replay.
 pub const CHANNEL6: u16 = ((37u32 * 65536 + 30) / 60) as u16;
 
 /// Nearest Hz in the nominal model. This does not measure the local oscillator.
@@ -14,6 +15,9 @@ pub const fn packed(word: u16) -> u32 {
 pub struct Audit {
     pub status: [u8; 4],
     pub restored: usize,
+    /// Projected readback at baseline, programmed, stopped and restored.
+    /// Neither a command nor a lock indication.
+    pub code: [[u16; 4]; 2],
 }
 impl core::fmt::Display for Audit {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -33,7 +37,7 @@ impl core::fmt::Display for Audit {
 pub const NRX6: u32 = (23 << 24) | ((80 << 23) / 2437);
 pub const MASK: u32 = 0x1fff_ffff;
 pub fn verify(rows: [&str; 4], nrx: &str) -> Option<Audit> {
-    check(rows, nrx, 99)
+    check(rows, nrx, 99, CHANNEL6)
 }
 /// Only the isolated reference campaign observed both reset profiles.
 /// Require a single BBPLL reference byte throughout all 16 snapshots.
@@ -47,9 +51,9 @@ pub fn verify_reference(rows: [&str; 4], nrx: &str) -> Option<Audit> {
     if nrx.split_ascii_whitespace().nth(1)?.parse::<u32>().ok()? != initial {
         return None;
     }
-    check(rows, nrx, reference)
+    check(rows, nrx, reference, CHANNEL6)
 }
-fn check(rows: [&str; 4], nrx: &str, reference: u32) -> Option<Audit> {
+fn check(rows: [&str; 4], nrx: &str, reference: u32, target: u16) -> Option<Audit> {
     let mut words = nrx
         .strip_prefix("NRX ")?
         .strip_suffix(" rf=0")?
@@ -96,13 +100,15 @@ fn check(rows: [&str; 4], nrx: &str, reference: u32) -> Option<Audit> {
             }
             let tuned = matches!(phase, 1 | 2);
             if r[0] != (0x5b700300 | reference)
-                || r[1] != packed(if tuned { CHANNEL6 } else { RESET })
+                || r[1] != packed(if tuned { target } else { RESET })
                 || r[2] != 42
                 || r[4] != 0x0100ab24
             {
                 return None;
             }
-            let [_, _, status, _] = r[3].to_le_bytes();
+            let [low, _, status, _] = r[3].to_le_bytes();
+            let flags = r[0].to_le_bytes()[1];
+            a.code[i - 1][phase] = divider::readback(low, flags);
             if r[3] & 0xffff00 != if tuned { 0x040c00 } else { 0xc00 } {
                 return None;
             }

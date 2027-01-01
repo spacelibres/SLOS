@@ -2775,4 +2775,44 @@ theorem link54_chunks (n first second : ℕ) (h : first + second ≤ (n+28)*88) 
 #print axioms link54_phase
 #print axioms link54_chunks
 
+-- Candidate divider model at 40 MHz, with the observed tail preserved.
+def divider55 (w : ℕ) : ℕ := (8*w + 7) * 60000000
+
+theorem divider55_best (w : ℕ) (h : w ≠ 40413) :
+    divider55 w + 4000000 < 37000000*524288 ∨
+      37000000*524288 + 4000000 < divider55 w := by
+  unfold divider55
+  omega
+
+theorem divider55_error :
+    divider55 40413 = 37000000*524288 + 4000000 ∧
+    divider55 40414 = 37000000*524288 + 484000000 := by decide
+
+theorem divider55_bytes :
+    40413 % 256 = 56797 % 256 ∧ 40413 / 256 = 157 ∧ 56797 / 256 = 221 ∧
+      157 + 64 = 221 := by decide
+
+theorem divider55_round (tail : ℕ) (ht : tail < 8) :
+    let w := (37000000*524288 - tail*60000000 + 4*60000000) / (8*60000000)
+    (8*w + tail)*60000000 ≤ 37000000*524288 + 240000000 ∧
+    37000000*524288 ≤ (8*w + tail)*60000000 + 240000000 := by
+  dsimp
+  omega
+
+theorem divider55_code (low high : ℕ) (hl : low < 256) (hh : high < 2) :
+    let code := low + 256 * high
+    code ≤ 511 ∧ code % 256 = low ∧ code / 256 = high := by
+  dsimp
+  omega
+
+theorem divider55_duplicate (a b : ℕ) (ha : a < 65536) :
+    (a + b*65536) % 65536 = (a + b*65536) / 65536 ↔ a = b := by omega
+
+#print axioms divider55_best
+#print axioms divider55_error
+#print axioms divider55_bytes
+#print axioms divider55_round
+#print axioms divider55_code
+#print axioms divider55_duplicate
+
 end SLOS

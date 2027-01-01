@@ -13,6 +13,8 @@ fn read(addr: usize) -> u32 {
 fn byte(bus: &Ana, slave: u8, reg: u8) -> Option<u8> {
     let (mask, master) = match (slave, reg) {
         (0x62, 0 | 5 | 6 | 7 | 11 | 12 | 17) => (5, 1),
+        #[cfg(feature = "sync6-lab")]
+        (0x62, 1 | 2) => (5, 1),
         (0x63, 0..=6) => (4, 1),
         (0x66, 4) => (
             7,
@@ -81,9 +83,34 @@ fn scale(value: u32) {
     unsafe { core::ptr::without_provenance_mut::<u32>(NRX).write_volatile(word) }
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
 }
+#[cfg(not(feature = "sync6-lab"))]
 const TARGET: u16 = slos_rt::c6_synth::CHANNEL6;
+#[cfg(feature = "sync6-lab")]
+use slos_rt::c6_synth::divider::{TARGET, stable};
+
+#[cfg(feature = "sync6-lab")]
+fn coarse() -> u32 {
+    if power().rf_pwc().read().bits() >> 28 != 10 || super::read(super::RX_CTL) != 0 {
+        return u32::MAX;
+    }
+    access(|bus| {
+        let pair = || {
+            Some(u16::from_le_bytes([
+                byte(bus, 0x62, 1)?,
+                byte(bus, 0x62, 2)?,
+            ]))
+        };
+        match (pair(), pair()) {
+            (Some(a), Some(b)) => u32::from(a) | (u32::from(b) << 16),
+            _ => u32::MAX,
+        }
+    })
+}
+// The caller passes row[26..]. Only sync6 reserves these four words.
+#[cfg(feature = "sync6-lab")]
+const CODE: usize = 236 - 26;
 fn program(value: u16) -> bool {
-    // Only two fractional bytes. No analog gain, calibration or TX commands.
+    // Only changed fractional bytes. No analog gain, calibration or TX commands.
     assert!(matches!(value, DEFAULT | TARGET));
     if power().rf_pwc().read().bits() >> 28 != 10 || super::read(super::RX_CTL) != 0 {
         return false;
@@ -95,7 +122,8 @@ fn program(value: u16) -> bool {
         }
         // SAFETY: fixed C6 synthesizer bank 0x63, selector bit 4.
         bus.ana_conf1().write(|w| unsafe { w.bits(0x00ff_ffef) });
-        for (reg, data) in [4u8, 5].into_iter().zip(value.to_be_bytes()) {
+        let changes = if cfg!(feature = "sync6-lab") { 1 } else { 2 };
+        for (reg, data) in [4u8, 5].into_iter().zip(value.to_be_bytes()).take(changes) {
             // SAFETY: no externally supplied values or addressing.
             ctrl.write(|w| unsafe {
                 w.slave_addr()
@@ -178,9 +206,22 @@ impl Radio {
                 rf.modify(|_, w| w.xpd_pll_i2c().clear_bit());
                 panic!("unrecognized reset state")
             }
+            #[cfg(feature = "sync6-lab")]
+            {
+                row[CODE] = coarse();
+                if stable(row[CODE]).is_none() {
+                    rf.modify(|_, w| w.xpd_pll_i2c().clear_bit());
+                    panic!("unstable coarse control")
+                }
+            }
             let changed = program(TARGET);
             let check = snapshot();
             row[5..10].copy_from_slice(&check);
+            #[cfg(feature = "sync6-lab")]
+            let changed = {
+                row[CODE + 1] = coarse();
+                changed && row[CODE + 1] == row[CODE]
+            };
             if !changed
                 || check[1] != 0x08000007 | (u32::from(TARGET) << 8)
                 || check[2] & 0x2f != 42
@@ -212,6 +253,10 @@ impl Radio {
         row[10..15].copy_from_slice(&snapshot());
         let rf = power().rf_pwc();
         let mut restored = !self.active;
+        #[cfg(feature = "sync6-lab")]
+        if self.active {
+            row[CODE + 2] = coarse();
+        }
         if self.active {
             for _ in 0..2 {
                 if program(DEFAULT) && baseline(snapshot(), self.reference) {
@@ -221,10 +266,20 @@ impl Radio {
             }
         }
         let final_state = snapshot();
+        #[cfg(feature = "sync6-lab")]
+        if self.active {
+            row[CODE + 3] = coarse();
+        }
         row[15..20].copy_from_slice(&final_state);
         rf.modify(|_, w| w.xpd_pll_i2c().clear_bit());
         delay(100);
         assert_eq!(rf.read().bits(), self.original);
+        #[cfg(feature = "sync6-lab")]
+        assert_eq!(
+            row[CODE..CODE + 4],
+            [row[CODE]; 4],
+            "coarse control changed"
+        );
         let mut off = OFF;
         off[0] = self.reference;
         off[2] |= self.original >> 28;

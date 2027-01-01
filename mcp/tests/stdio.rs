@@ -80,6 +80,15 @@ fn real_stdio_all_tools() {
         let trial = &v51["trials"][t];
         assert_eq!(trial["mode"], mode);
         assert_eq!(trial["matched_beacons"], 0);
+        let synth = &trial["synthesizer"];
+        assert_eq!(synth["recalculated_hz"], 2_437_000_923u64);
+        assert_eq!(synth["lock"], "unknown");
+        assert!(synth["control_codes"].is_null() && synth["measured_hz"].is_null());
+        for bank in 0..2 {
+            for phase in 0..4 {
+                assert_eq!(synth["readback_codes"][bank][phase], 172);
+            }
+        }
         for i in 1..=2 {
             assert_eq!(trial["layers"][i]["queue_completions"], 0);
             let queue = &trial["queues"][i];

@@ -797,6 +797,12 @@ fn main() -> ! {
                 tx.write_str("\n").unwrap();
             }
             #[cfg(feature = "sync6-lab")]
+            [b'S', b'5', b'5', b'P', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                let [a, b, c, d] = wifi[i][236..240].first_chunk::<4>().unwrap();
+                writeln!(tx, "COARSE {i} {a} {b} {c} {d}").unwrap();
+            }
+            #[cfg(feature = "sync6-lab")]
             [b'S', b'5', b'2', b'G' | b'P' | b'T', b'0'..=b'3'] => {
                 let i = usize::from(cmd[4] - b'0');
                 let (tag, range) = match cmd[3] {

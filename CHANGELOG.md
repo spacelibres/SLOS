@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.55 · 2027-01-01
+
+- 中文 · [C6 分频](verification/v55/README.md)补入保留的最低三位。sync6 只改一个字节，分开记录粗调控制和读回。复核 39 份历史日志。未上板。
+- English · Included the three retained divider bits, limited sync6 to a one-byte update and separated coarse control from readback. Replayed 39 logs. No hardware run.
+- 日本語 · 分周値の下位 3 ビットを考慮し、sync6 の変更を 1 バイトに限定しました。粗調整の設定と読み戻しを区別し、過去の 39 記録を再検証しました。実機試験は未実施です。
+
 ## 0.0.54 · 2027-01-01
 
 - 中文 · [纯 Rust DSSS 数据链路](verification/v54/README.md)接通 Station、流式调制和接收。主机完成 8 组数字往返。新增独立逐码片回归、C6 数字自测和 MCP 汇总。尚未验证空口收发。

@@ -222,3 +222,7 @@ The stopped queue comparison never reads memory through a device-provided addres
 ### 0.0.54
 
 The digital link accepts only the bounded plain data subset. The caller is responsible for BSS and address checks before delivery to an application. FCS does not authenticate a sender. The receiver lends a complete checked frame locally. Do not forward payloads to MCP or diagnostic logs. The C6 digital test uses fixed inputs, has no RF backend and takes no commands to transmit.
+
+### 0.0.55
+
+The new sync6 mode writes one fixed divider byte and reads two additional coarse control bytes only with RX stopped. No address or value comes from the host. Unstable controls invalidate the trial. Calibration, oscillator search and TX remain outside the experiment. A version-specific approval for an earlier image does not apply to this one.

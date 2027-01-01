@@ -55,6 +55,8 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
     236 + 18 * 24 + 28 * 32 + 14 + 9
+} else if cfg!(feature = "sync6-lab") {
+    236 + 4 + 23
 } else if cfg!(feature = "quiet6-lab") {
     236 + 23
 } else if cfg!(feature = "tap6-lab") {

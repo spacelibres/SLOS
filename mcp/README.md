@@ -163,3 +163,7 @@ In `slos_c6_verify`, each replayed RX layer now includes `queue_completions`. It
 ### 0.0.54
 
 `slos_c6_verify({}).digital_link_v54` executes the [pure Rust DSSS link test](../verification/v54/README.md) on the host. It requires eight pairs and 456896 chips. The tool accepts no frames and returns only totals and provenance. It does not access the C6 or attest to RF reception.
+
+### 0.0.55
+
+`slos_c6_verify({}).rx_v51.trials[].synthesizer` includes the original two-byte word, frequency recalculated with the three retained bits, and readback codes per active window. Historical trials have no coarse control readings or measured frequency. Those fields remain null. Do not infer lock. See the [divider model](../verification/v55/README.md).

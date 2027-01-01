@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 divider** — See [v55](https://github.com/spacelibres/SLOS/blob/main/verification/v55/README.md). `slos_c6_verify({}).rx_v51.trials[].synthesizer` reinterprets historical fields only. The 19-bit model preserves three low bits. The v55 sync6 image changes one byte and reads control pairs separately. Do not substitute it for an approved older image. Require the existing live scope plus approval for this version's divider and coarse reads. No coarse writes, PLL search, calibration or TX. Avoid inferring lock from a repeated read, register status or a calculated frequency.
+
 - **DSSS data link** — Read `slos_c6_verify({}).digital_link_v54`. This runs eight synthetic downlink and uplink pairs on the host. It is independent of the embedded C6 logs. Never label it hardware RX/TX, Wi-Fi 6 or a successful connection. The separate C6 dsss-lab image reports a synthetic summary via SL54D. Keep this experiment distinct from sync6 and check the [limits](https://github.com/spacelibres/SLOS/blob/main/verification/v54/README.md). Do not request frame bytes or credentials.
 
 - **C6 stopped queue** — Use the [v53 rules](https://github.com/spacelibres/SLOS/blob/main/verification/v53/README.md) for sync6. Compare `layers[].queue_completions` with same-slot FCS and target evidence. The region register supplies only the high 12 address bits. Never require it to duplicate the low offset. The final trace bucket includes the stop interval. Synthetic late returns are regression tests only. Keep the live approval and restoration requirements below.

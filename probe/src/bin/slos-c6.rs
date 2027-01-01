@@ -645,7 +645,7 @@ fn main() -> Result<()> {
             return Err("unexpected target access".into());
         }
         if mode != "sync6" {
-            for cmd in [b"S52G0", b"S52P0", b"S52T0"] {
+            for cmd in [b"S52G0", b"S52P0", b"S52T0", b"S55P0"] {
                 if request(p, cmd)? != "DENY" {
                     return Err("unexpected BB report".into());
                 }
@@ -996,13 +996,33 @@ fn main() -> Result<()> {
         if request(p, b"SLOS9")? != nrx {
             return Err("unstable NRX".into());
         }
-        let verify = if cold || mode == "ref6" {
-            slos_rt::c6_synth::verify_reference
+        let div = if mode == "sync6" {
+            let mut codes: [String; 4] = core::array::from_fn(|_| String::new());
+            for (i, row) in codes.iter_mut().enumerate() {
+                let cmd = [b'S', b'5', b'5', b'P', b'0' + i as u8];
+                *row = request(p, &cmd)?;
+                println!("{row}");
+                if request(p, &cmd)? != *row {
+                    return Err("unstable coarse report".into());
+                }
+            }
+            slos_rt::c6_synth::divider::verify(
+                core::array::from_fn(|i| records[i].as_str()),
+                &nrx,
+                codes.each_ref().map(String::as_str),
+            )
+            .ok_or("invalid full divider evidence")?
+            .to_string()
         } else {
-            slos_rt::c6_synth::verify
+            let verify = if cold || mode == "ref6" {
+                slos_rt::c6_synth::verify_reference
+            } else {
+                slos_rt::c6_synth::verify
+            };
+            verify(core::array::from_fn(|i| records[i].as_str()), &nrx)
+                .ok_or("invalid divider evidence")?
+                .to_string()
         };
-        let div = verify(core::array::from_fn(|i| records[i].as_str()), &nrx)
-            .ok_or("invalid divider evidence")?;
         if cold && !records[0].starts_with("SYN 0 99 ") {
             return Err("unexpected reference clock".into());
         }

@@ -208,6 +208,14 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "restored":div.restored,"usb":usb
     });
     if version >= 50 {
+        use c6_synth::{CHANNEL6, divider, packed};
+        result["synthesizer"] = json!({
+            "readback_codes":div.code,
+            "control_codes":Value::Null,
+            "original_word":CHANNEL6,
+            "recalculated_hz":divider::modeled_hz(packed(CHANNEL6)),
+            "lock":"unknown", "measured_hz":Value::Null
+        });
         result["queues"] = json!(queues);
     }
     if version >= 49 {
