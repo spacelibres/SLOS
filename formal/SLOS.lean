@@ -3091,4 +3091,45 @@ theorem rx65_slots (phase k : ℕ) (hp : phase < 2) (hk : k < 8) :
 #print axioms rx65_orders
 #print axioms rx65_slots
 
+-- 0.0.66: live controls, a bounded prefix of passive callbacks, and the
+-- pointwise stable-bit rule. No implication from matching words to an FCS.
+theorem rx66_slots (tick col : ℕ) (ht : tick < 5) (hc : col < 9) :
+    let i := 383 + tick * 9 + col
+    i < 428 ∧ 383 ≤ i ∧ (i-383)/9 = tick ∧ (i-383)%9 = col := by
+  omega
+
+theorem rx66_prefix (count index : ℕ) :
+    index < min count 32 ↔ index < count ∧ index < 32 := by
+  omega
+
+theorem rx66_bracket (before after nextBefore nextAfter total : ℕ)
+    (a : before ≤ after) (b : after ≤ nextBefore)
+    (c : nextBefore ≤ nextAfter) (d : nextAfter ≤ total) :
+    nextBefore - after ≤ nextAfter - before ∧ nextAfter - before ≤ total := by
+  omega
+
+-- For a bit, each pair encodes (all, any). Differences are accepted
+-- exactly when the groups are constant with opposite values.
+theorem rx66_diff (a b c d : Bool) :
+    (xor a c && !(xor a b || xor c d)) = true ↔
+      a = b ∧ c = d ∧ a ≠ c := by
+  cases a <;> cases b <;> cases c <;> cases d <;> decide
+
+#print axioms rx66_slots
+#print axioms rx66_prefix
+#print axioms rx66_bracket
+#print axioms rx66_diff
+
+-- Replacing the 6- and 7-bit codes leaves the low half and top three
+-- controls invariant. This is a layout theorem, not permission to write.
+theorem rx66_fields (lo narrow wide ctrl : ℕ)
+    (hl : lo < 65536) (ha : narrow < 64) (hb : wide < 128) (hc : ctrl < 8) :
+    let word := lo + 65536 * narrow + 4194304 * wide + 536870912 * ctrl
+    word < 4294967296 ∧ word % 65536 = lo ∧
+    word / 65536 % 64 = narrow ∧ word / 4194304 % 128 = wide ∧
+    word / 536870912 = ctrl := by
+  omega
+
+#print axioms rx66_fields
+
 end SLOS

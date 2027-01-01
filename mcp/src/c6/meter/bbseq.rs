@@ -11,7 +11,7 @@ const IQ_CORR: u32 = 0x6000_6000;
 const REG_SET: u32 = 0x8000_8000;
 const BOTH: u32 = IQ_CORR | REG_SET;
 // Fields touched by fe_reg_init, reg_set_new, bb_reg_init_new, in BBIN order.
-const FIELDS: [(u32, u32); INPUTS] = [
+pub(super) const FIELDS: [(u32, u32); INPUTS] = [
     (4, 4),
     (0x0a40_0000, 0x0a00_0000),
     (BOTH, BOTH),

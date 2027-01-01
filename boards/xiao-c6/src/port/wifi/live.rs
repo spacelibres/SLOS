@@ -11,6 +11,7 @@ const _: () = assert!(
         + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
         + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
         + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
+        + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
         == super::DETAIL
 );
 
@@ -51,6 +52,13 @@ pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
     {
         let a = 343 + j * slos_rt::c6_analog::WORDS;
         r[a..a + slos_rt::c6_analog::WORDS].copy_from_slice(&super::analog::sample());
+    }
+    #[cfg(feature = "bbread6-lab")]
+    {
+        use slos_rt::c6_digital::{BASE, WORDS as N};
+        const _: () = assert!(BASE + slos_rt::c6_digital::WINDOW == super::DETAIL);
+        let k = BASE + j * N;
+        r[k..k + N].copy_from_slice(&super::digital::sample());
     }
     let q1 = queue(head);
     let e1 = read(EVENTS);

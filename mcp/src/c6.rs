@@ -799,6 +799,7 @@ pub fn verify() -> Result<Value> {
     report["index_v62"] = meter::index::verify()?;
     report["bbadc_v63"] = meter::bbadc::verify()?;
     report["rfpath_v64"] = meter::rfpath::verify()?;
+    report["digital_v66"] = meter::digital::verify()?;
     report["bbseq_v65"] = meter::bbseq::verify()?;
     let mut link = slos_rt::dsss::link::lab::Trial::begin();
     for _ in 0..slos_rt::dsss::link::lab::CASES {

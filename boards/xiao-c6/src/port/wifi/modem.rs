@@ -12,6 +12,7 @@ const _: () = assert!(
             + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
             + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
             + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
+            + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
 );
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;

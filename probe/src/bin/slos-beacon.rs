@@ -19,19 +19,40 @@ fn line(port: &mut impl Read) -> Result<String> {
     Err("unexpected station output".into())
 }
 
+fn digital_row(port: &mut impl Read, log: &mut String, tag: &str, index: u32) -> Result<()> {
+    let raw = line(port)?;
+    let mut parts = raw.split_ascii_whitespace();
+    if parts.next() != Some(tag) || parts.next().ok_or("index")?.parse::<u32>()? != index {
+        return Err("input order".into());
+    }
+    log.push_str(&format!("{tag} {index}"));
+    for _ in 0..slos_rt::c6_digital::WORDS {
+        let word = parts.next().ok_or("short input")?.parse::<u32>()?;
+        log.push_str(&format!(" {word}"));
+    }
+    if parts.next().is_some() {
+        return Err("long input".into());
+    }
+    log.push('\n');
+    Ok(())
+}
+
 fn main() -> Result<()> {
     if io::stdin().is_terminal() {
         return Err("private input pipe required".into());
     }
     let device = std::env::args().nth(1).ok_or("serial port required")?;
     let arg = std::env::args().nth(2);
-    let analog = arg.as_deref() == Some("--analog");
+    let digital = arg.as_deref() == Some("--digital");
+    let analog = digital || arg.as_deref() == Some("--analog");
     let counters = match arg.as_deref() {
         None => false,
-        Some("--counters" | "--analog") => true,
+        Some("--counters" | "--analog" | "--digital") => true,
         _ => return Err("unexpected mode".into()),
     };
-    let label = if analog {
+    let label = if digital {
+        "REF66"
+    } else if analog {
         "REF61"
     } else if counters {
         "REF58"
@@ -65,6 +86,7 @@ fn main() -> Result<()> {
                 data.fill(0);
                 let mut log = String::new();
                 let mut sample = 0;
+                let mut callbacks = 0;
                 for step in 0..if counters { 16 } else { 12 } {
                     let i = step - sample;
                     let s = line(&mut port)?;
@@ -91,6 +113,9 @@ fn main() -> Result<()> {
                     if fields.len() != width || fields[0] != idx {
                         return Err("invalid reference row".into());
                     }
+                    if tag == "TARGET" {
+                        callbacks = fields[1];
+                    }
                     log.push_str(tag);
                     for v in fields {
                         log.push_str(&format!(" {v}"))
@@ -106,13 +131,26 @@ fn main() -> Result<()> {
                         }
                         log.push_str(&extra);
                         log.push('\n');
+                        if digital {
+                            digital_row(&mut port, &mut log, "INPUT", idx)?;
+                        }
+                    }
+                }
+                if digital {
+                    for i in 0..callbacks.min(slos_rt::c6_digital::LIMIT as u32) {
+                        digital_row(&mut port, &mut log, "CALL", i)?;
                     }
                 }
                 if line(&mut port)? != format!("END {label}") {
                     return Err("incomplete reference".into());
                 }
                 log.push_str(&format!("END {label}\n"));
-                if analog {
+                if digital {
+                    if slos_rt::c6_queue::reference66(&log).is_none() {
+                        eprint!("{log}");
+                        return Err("inconsistent passive digital record".into());
+                    }
+                } else if analog {
                     slos_rt::c6_queue::reference61(&log)
                         .ok_or("inconsistent passive analog record")?;
                 } else if counters {

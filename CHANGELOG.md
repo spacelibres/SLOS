@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.66 · 2027-01-02
+
+- 中文 · C6 纯 Rust 与独立对照共用 9 个只读观测点。自主驱动归还 0 帧，独立对照收到 15 次目标信标通知。新增接收校正字段编解码、MCP 逐位差异核对、Skill 和 Lean 证明。两板全片恢复核对通过。[实测与字段分析](verification/v66/README.md)
+- English · Compared nine C6 control words during RX and in 15 matching callbacks from the independent reference. Pure Rust returned no frames. Added a signed RX correction model and offline replay. Verified recovery of both boards.
+- 日本語 · C6 の制御語 9 個を受信中と独立対照の通知 15 件で比較しました。純 Rust の返却は 0 件でした。符号付き受信補正モデルと記録の検証を追加し、両基板の復元を確認しました。
+
 ## 0.0.65 · 2027-01-02
 
 - 中文 · 新增 C6 纯 Rust 基带使能顺序交叉试验、完整控制字核验、8 个只读输入观测点和 MCP 离线复核。结合反编译和指令检查拆分 IQ 校正相关字段。四次开收共归还 0 帧。保留电脑一次刷新失败记录。两板恢复验证通过。[实测与限制](verification/v65/README.md)

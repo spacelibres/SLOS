@@ -91,25 +91,39 @@ pub struct Reference {
     pub buckets: [u32; 16],
 }
 pub fn reference(log: &str) -> Option<Reference> {
-    reference_rows(log, false, None).map(|(legacy, _)| legacy)
+    reference_rows(log, false, None, None).map(|(legacy, _)| legacy)
 }
 
 /// Callback totals bracket the ten adjacent-read counter projections.
 /// Keep the control nibble, power, queue state and selector on each row.
 pub type CounterSamples = [[u32; 16]; 4];
 pub fn reference58(log: &str) -> Option<(Reference, CounterSamples)> {
-    reference_rows(log, true, None)
+    reference_rows(log, true, None, None)
 }
 pub type AnalogSamples = [crate::c6_analog::Pair; 4];
 pub fn reference61(log: &str) -> Option<(Reference, CounterSamples, AnalogSamples)> {
     let mut a = [[0; crate::c6_analog::WORDS]; 4];
-    let (reference, samples) = reference_rows(log, true, Some(&mut a))?;
+    let (reference, samples) = reference_rows(log, true, Some(&mut a), None)?;
     Some((reference, samples, a))
+}
+pub fn reference66(
+    log: &str,
+) -> Option<(
+    Reference,
+    CounterSamples,
+    AnalogSamples,
+    crate::c6_digital::Capture,
+)> {
+    let mut a = [[0; crate::c6_analog::WORDS]; 4];
+    let mut d = crate::c6_digital::Capture::new();
+    let (legacy, samples) = reference_rows(log, true, Some(&mut a), Some(&mut d))?;
+    Some((legacy, samples, a, d))
 }
 fn reference_rows(
     log: &str,
     counters: bool,
     mut analog: Option<&mut AnalogSamples>,
+    mut digital: Option<&mut crate::c6_digital::Capture>,
 ) -> Option<(Reference, CounterSamples)> {
     let mut samples = [[0; 16]; 4];
     use crate::c6_reference::fields;
@@ -174,6 +188,9 @@ fn reference_rows(
                 }
                 if let Some(a) = analog.as_mut() {
                     a[j] = crate::c6_analog::parse(lines.next()?, j, r[3])?;
+                    if let Some(d) = digital.as_mut() {
+                        d.inputs[j] = crate::c6_digital::input(lines.next()?, j, a[j])?;
+                    }
                     if j > 0 && a[j][1] & 8192 == 0 {
                         return None;
                     }
@@ -193,6 +210,9 @@ fn reference_rows(
             seen |= mask as u32
         }
     }
+    if let Some(d) = digital.as_mut() {
+        d.read_calls(&mut lines, count)?;
+    }
     if sum != count
         || combined != seen
         || est > count
@@ -200,7 +220,9 @@ fn reference_rows(
         || (count > 0 && (min < 49 || min > max || max > 16383))
         || (counters && samples[3][1] > count)
         || lines.next()?
-            != if analog.is_some() {
+            != if digital.is_some() {
+                "END REF66"
+            } else if analog.is_some() {
                 "END REF61"
             } else if counters {
                 "END REF58"

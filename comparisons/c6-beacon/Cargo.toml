@@ -1,6 +1,6 @@
 [package]
 name = "c6-beacon-reference"
-version = "0.0.61"
+version = "0.0.66"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -10,6 +10,7 @@ publish = false
 [features]
 counter-lab = []
 analog-lab = ["counter-lab"]
+digital-lab = ["analog-lab"]
 
 [dependencies]
 esp-hal = { version = "=1.3.0", features = ["esp32c6","unstable"] }

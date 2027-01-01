@@ -34,6 +34,15 @@ mod port;
             feature = "rfpath6-lab"
         )
     ),
+    all(
+        feature = "bbread6-lab",
+        any(
+            feature = "bbseq6-lab",
+            feature = "rfpath6-lab",
+            feature = "bbadc6-lab",
+            feature = "index6-lab"
+        )
+    ),
     all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
@@ -143,6 +152,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "bbread6-lab") {
+    "bbread6"
 } else if cfg!(feature = "bbrev6-lab") {
     "bbrev6"
 } else if cfg!(feature = "bbseq6-lab") {
@@ -441,7 +452,9 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "bbrev6-lab") {
+                if cfg!(feature = "bbread6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbread6\n").as_bytes()
+                } else if cfg!(feature = "bbrev6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbrev6\n").as_bytes()
                 } else if cfg!(feature = "bbseq6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbseq6\n").as_bytes()
@@ -930,6 +943,18 @@ fn main() -> ! {
                 let i = usize::from(cmd[4] - b'0');
                 write!(tx, "INDEX {i}").unwrap();
                 for v in &wifi[i][383..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
+            }
+            #[cfg(feature = "bbread6-lab")]
+            [b'S', b'6', b'6', b'0'..=b'3', b'0'..=b'4'] => {
+                use slos_rt::c6_digital::{BASE, WORDS};
+                let i = usize::from(cmd[3] - b'0');
+                let j = usize::from(cmd[4] - b'0');
+                let start = BASE + j * WORDS;
+                write!(tx, "INPUT {}", 5 * i + j).unwrap();
+                for v in &wifi[i][start..start + WORDS] {
                     write!(tx, " {v}").unwrap();
                 }
                 writeln!(tx).unwrap();

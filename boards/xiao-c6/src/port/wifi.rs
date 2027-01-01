@@ -5,6 +5,8 @@ mod analog;
 mod bbseq;
 #[cfg(feature = "sync6-lab")]
 mod counters;
+#[cfg(feature = "bbread6-lab")]
+mod digital;
 #[cfg(feature = "phy-lab")]
 mod front;
 #[cfg(feature = "live6-lab")]
@@ -76,6 +78,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
         + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
         + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
+        + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {

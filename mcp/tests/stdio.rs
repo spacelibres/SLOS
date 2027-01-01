@@ -64,6 +64,43 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let inputs = &rx["digital_v66"];
+    assert_eq!(inputs["target_beacon_verified"], false);
+    assert_eq!(inputs["pure"]["returned"], json!([0, 0]));
+    assert_eq!(
+        inputs["reference_init_disagreement"],
+        json!([0, 0, 0, 0, 0, 0, 0, 0, 0])
+    );
+    assert_eq!(
+        inputs["outside_v65_masks"],
+        json!([0, 0, 0, 0x1dff0002, 0, 0, 0x5c00, 0, 0])
+    );
+    assert_eq!(inputs["rx_iq_codes"]["pure"], json!([0, 0]));
+    assert_eq!(inputs["rx_iq_codes"]["reference"], json!([-1, -9]));
+    let comparison = &inputs["separate_reference"];
+    assert_eq!(comparison["saved"], 15);
+    assert_eq!(
+        comparison["interval_bounds"],
+        json!([[1, 1], [1, 1], [13, 13]])
+    );
+    assert_eq!(comparison["raw_fcs"], false);
+    for row in comparison["callback_rows"].as_array().unwrap() {
+        assert_eq!(
+            row,
+            &json!([
+                268437506,
+                819207,
+                236077640,
+                4261404674u32,
+                0,
+                370148880,
+                639913988,
+                68739840,
+                54528
+            ])
+        );
+    }
+
     let gates = &rx["bbseq_v65"];
     assert_eq!(gates["verified_host_observations"], 3);
     assert_eq!(gates["host"][0][0]["error"], 170);

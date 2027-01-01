@@ -9,9 +9,14 @@ mod beacon;
 #[cfg(feature = "counter-lab")]
 #[path = "../../../boards/xiao-c6/src/port/wifi/counters.rs"]
 mod counters;
+#[cfg(feature = "digital-lab")]
+#[path = "../../../boards/xiao-c6/src/port/wifi/digital.rs"]
+mod digital;
 #[path = "../../../boards/xiao-c6/src/port/wifi/snapshot.rs"]
 mod snapshot;
-#[cfg(feature = "analog-lab")]
+#[cfg(feature = "digital-lab")]
+const LABEL: &str = "REF66";
+#[cfg(all(feature = "analog-lab", not(feature = "digital-lab")))]
 const LABEL: &str = "REF61";
 #[cfg(all(feature = "counter-lab", not(feature = "analog-lab")))]
 const LABEL: &str = "REF58";
@@ -64,6 +69,21 @@ static ESTIMATE: AtomicU32 = AtomicU32::new(0);
 static BUCKETS: [AtomicU32; 16] = [const { AtomicU32::new(0) }; 16];
 static INTERFACES: AtomicU32 = AtomicU32::new(0);
 
+// A fixed prefix of matched callbacks. Never copy the frame or print in RX.
+#[cfg(feature = "digital-lab")]
+static NEXT: AtomicU32 = AtomicU32::new(0);
+#[cfg(feature = "digital-lab")]
+static RECORDS: [[AtomicU32; 9]; 32] = [const { [const { AtomicU32::new(u32::MAX) }; 9] }; 32];
+
+#[cfg(feature = "digital-lab")]
+fn report(usb: &mut Console, tag: &str, i: usize, values: [u32; 9]) {
+    write!(usb, "{tag} {i}").unwrap();
+    for x in values {
+        write!(usb, " {x}").unwrap();
+    }
+    writeln!(usb).unwrap();
+}
+
 fn receive(packet: PromiscuousPkt<'_>) {
     let meta = packet.rx_cntl;
     if meta.rx_state != 0
@@ -78,6 +98,12 @@ fn receive(packet: PromiscuousPkt<'_>) {
     let target = NAME.each_ref().map(|x| x.load(SeqCst));
     if n == 0 || !beacon::matches(packet.data, &target[..n]) {
         return;
+    }
+    #[cfg(feature = "digital-lab")]
+    if let Some(row) = RECORDS.get(NEXT.fetch_add(1, SeqCst) as usize) {
+        for (cell, value) in row.iter().zip(digital::sample()) {
+            cell.store(value, SeqCst);
+        }
     }
     MIN.fetch_min(meta.sig_len, SeqCst);
     MAX.fetch_max(meta.sig_len, SeqCst);
@@ -132,6 +158,8 @@ fn counters_at(i: usize, usb: &mut Console) {
     });
     #[cfg(feature = "analog-lab")]
     let paired = analog::sample();
+    #[cfg(feature = "digital-lab")]
+    let inputs = digital::sample();
     let after = MATCHES.load(SeqCst);
     write!(
         usb,
@@ -151,6 +179,8 @@ fn counters_at(i: usize, usb: &mut Console) {
         }
         writeln!(usb).unwrap();
     }
+    #[cfg(feature = "digital-lab")]
+    report(usb, "INPUT", i, inputs);
     usb.end();
 }
 
@@ -199,6 +229,15 @@ fn measure(wifi: &mut WifiController<'_>, usb: &mut Console) -> Result<(), u8> {
         write!(usb, " {}", bucket.load(SeqCst)).unwrap();
     }
     writeln!(usb).unwrap();
+    #[cfg(feature = "digital-lab")]
+    {
+        if NEXT.load(SeqCst) != count {
+            return Err(9);
+        }
+        for (i, row) in RECORDS.iter().take(count as usize).enumerate() {
+            report(usb, "CALL", i, row.each_ref().map(|x| x.load(SeqCst)));
+        }
+    }
     usb.end();
     Ok(())
 }
@@ -222,7 +261,9 @@ fn main() -> ! {
     let mut beat = Instant::now();
     while pos < token.len() {
         if beat.elapsed() > Duration::from_millis(250) {
-            let _ = usb.write(if cfg!(feature = "analog-lab") {
+            let _ = usb.write(if cfg!(feature = "digital-lab") {
+                b"WAIT REF66\n"
+            } else if cfg!(feature = "analog-lab") {
                 b"WAIT REF61\n"
             } else if cfg!(feature = "counter-lab") {
                 b"WAIT REF58\n"

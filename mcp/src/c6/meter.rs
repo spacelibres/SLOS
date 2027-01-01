@@ -2,6 +2,7 @@
 pub(super) mod analog;
 pub(super) mod bbadc;
 pub(super) mod bbseq;
+pub(super) mod digital;
 pub(super) mod hold;
 pub(super) mod index;
 pub(super) mod rfpath;
@@ -89,7 +90,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 .push(slos_rt::c6_bbseq::verify([gate, inputs], mode, i).ok_or("enable sequence")?);
         }
     }
-    let analog = sequence || rf || adc || indexed || (mode == "analog6" && version == 61);
+    let digital = mode == "bbread6" && version == 66;
+    let mut inputs = Vec::new();
+    let analog =
+        digital || sequence || rf || adc || indexed || (mode == "analog6" && version == 61);
     let mut analog_rows = Vec::new();
     if analog {
         for i in 0..20 {
@@ -104,6 +108,16 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 }
                 .ok_or("analog projection")?,
             );
+            if digital {
+                inputs.push(
+                    slos_rt::c6_digital::input(
+                        lines.next().ok_or("missing live inputs")?,
+                        i,
+                        analog_rows[i],
+                    )
+                    .ok_or("live input projection")?,
+                );
+            }
             if sequence && !gates65[i / 5].matches_analog(analog_rows[i], i % 5) {
                 return Err("gate / analog mismatch");
             }
@@ -368,6 +382,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "stopped":bbadc::describe(r.samples[2]),"restored":bbadc::describe(r.samples[3]),
             "digital_polls":r.polls
         })).collect::<Vec<_>>());
+    }
+    if digital {
+        result["live_inputs"] = json!(inputs);
     }
     if sequence {
         result["gate_sequence"] = json!(gates65.iter().map(bbseq::describe).collect::<Vec<_>>());

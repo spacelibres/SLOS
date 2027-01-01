@@ -539,6 +539,7 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--bbread6") => "bbread6",
         Some("--bbseq6") => "bbseq6",
         Some("--bbrev6") => "bbrev6",
         Some("--retained") => "retained",
@@ -590,9 +591,14 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let rfpath = image_mode == "rfpath6";
+    let digital = image_mode == "bbread6";
     let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
-    let clock_trial =
-        sequence || rfpath || adc || index || matches!(image_mode, "free6" | "fe6" | "analog6");
+    let clock_trial = digital
+        || sequence
+        || rfpath
+        || adc
+        || index
+        || matches!(image_mode, "free6" | "fe6" | "analog6");
     let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
@@ -718,7 +724,10 @@ fn main() -> Result<()> {
     {
         return Err("unexpected BB sequence".into());
     }
-    if sequence || rfpath || adc || index || image_mode == "analog6" {
+    if !digital && mode != "stall" && request(p, b"S6600")? != "DENY" {
+        return Err("unexpected live input access".into());
+    }
+    if digital || sequence || rfpath || adc || index || image_mode == "analog6" {
         for i in 0..20u8 {
             let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
             let row = request(p, &cmd)?;
@@ -740,6 +749,17 @@ fn main() -> Result<()> {
                 return Err("invalid analog receipt".into());
             }
             println!("{row}");
+            if digital {
+                let cmd = [b'S', b'6', b'6', b'0' + i / 5, b'0' + i % 5];
+                let input = request(p, &cmd)?;
+                if request(p, &cmd)? != input
+                    || slos_rt::c6_digital::input(&input, i.into(), parsed.ok_or("missing analog")?)
+                        .is_none()
+                {
+                    return Err("invalid live inputs".into());
+                }
+                println!("{input}");
+            }
         }
     } else if mode != "stall" && request(p, b"S6100")? != "DENY" {
         return Err("unexpected analog access".into());

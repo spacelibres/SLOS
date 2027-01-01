@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 运行中数字输入
+
+`slos_c6_verify({}).digital_v66` 复核[同板记录](../verification/v66/README.md)。`pure.live_inputs` 按每窗五组排列，索引 5 至 14 属于开收窗口。独立对照在 `separate_reference` 下保存开启监听前、监听中、目标回调内的读数，`interval_bounds` 是相邻两组读取间的回调增量上下界。只比较两侧各自恒定而方向相反的位。对照组存在不稳定的位时，`reference_init_disagreement` 在原掩码内标出这些位。校正码 `rx_iq_codes` 按 6 位、7 位排列，字段不稳定或超出模型范围时返回空值。只有自主驱动的证据影响 `target_beacon_verified`。
+
 ## 基带使能顺序
 
 `slos_c6_verify({}).bbseq_v65` 离线复核[两组交叉试验](../verification/v65/README.md)。`bbseq6.gate_sequence` 和 `bbrev6.gate_sequence` 按关、开、开、关排列。用 `edge` 区分开收前有无再次使能。`input_addresses` 给出 `inputs` 和 `tail_inputs` 的地址顺序，`input_xor` 和 `tail_xor` 只对照反编译确认的初始化字段。`input_0450` 将该地址的差异按 `iq_corr_enable` 和 `reg_set_new` 分开，每对数值按切换前、停收后排列。静态比较掩码只用于离线分析。读数相同与否见 `paired_inputs_equal`，只比较顺序交换后的同类开收窗口。此版 `vendor_live_readback=false`。电脑未能刷新的记录保留数字错误码，不能充当未发现热点的证据。
