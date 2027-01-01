@@ -69,6 +69,33 @@ fn completion() {
     lines[step] = "STEP 2 201367 201309 201542 201367 1";
     let valid = lines.join("\n");
     let a = replay("agc6", &valid).unwrap();
+    let project = |record: &str, states: [u32; 3]| {
+        let mut states = states.into_iter();
+        record
+            .lines()
+            .map(|line| {
+                if line.starts_with("OBS 2 ") {
+                    line.replace(" 13 ", &format!(" {} ", states.next().unwrap()))
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(replay("agc6", &project(&valid, [13, 29, 29])).is_some());
+    assert!(replay("agc6", &project(&valid, [13, 29, 21])).is_none());
+    let double = valid.replace("131360 131328 1082261760 1 17", "0 131360 1082130432 1 51");
+    for states in [[13, 29, 21], [13, 21, 21], [13, 13, 13]] {
+        assert!(replay("agc6", &project(&double, states)).is_some());
+    }
+    for states in [[13, 21, 29], [29, 13, 21], [13, 5, 21]] {
+        assert!(replay("agc6", &project(&double, states)).is_none());
+    }
+    assert_eq!(
+        replay("agc6", &valid.replace(" 1082261760 ", " 1082130432 ")).unwrap(),
+        a
+    );
     assert_eq!(
         (a.front.returned, a.front.beacons, a.trial.channel6),
         ([0, 1], [0, 1], 1)
@@ -77,7 +104,7 @@ fn completion() {
         (" 17 0 0 ", " 17 1 0 "),
         (" 16384 ", " 0 "),
         (" 131360 ", " 131328 "),
-        (" 1082261760 ", " 1082130432 "),
+        (" 1082261760 ", " 1083179008 "),
         (" 17 0 0 ", " 1 0 0 "),
     ] {
         assert!(replay("agc6", &valid.replace(from, to)).is_none())

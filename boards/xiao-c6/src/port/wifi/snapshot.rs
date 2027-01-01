@@ -30,7 +30,7 @@ pub fn sample(us: u32) -> [u32; WIDTH] {
     row[7] = (read(0x600a4ddc) & 3)
         | ((read(0x600a4080) >> 31) << 2)
         | (u32::from(read(0x600a4088) != 0) << 3)
-        | (u32::from(read(0x600a408c) != 0) << 4);
+        | (u32::from(read(0x600a408c) & 0xfffff != 0) << 4);
     row[8] = read(0x600a0914) & 0x3ffff;
     row[9] = read(0x600a7068) & 0xffff;
     row[10] = u32::from(read(0x600a9814) & 0x1ffff == clk);

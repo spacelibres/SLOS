@@ -2702,4 +2702,43 @@ theorem boundary52_envelope (written extra frame : ℕ)
 #print axioms boundary52_descriptor
 #print axioms boundary52_envelope
 
+-- Address projections are compared to the allocated slots, never dereferenced.
+def last53 (region last : ℕ) := region / 1048576 * 1048576 + last % 1048576
+
+theorem last53_fields (region last : ℕ) :
+    last53 region last / 1048576 = region / 1048576 ∧
+    last53 region last % 1048576 = last % 1048576 := by
+  unfold last53
+  omega
+
+theorem last53_unique (a b c d : ℕ) :
+    last53 a b = last53 c d ↔
+    a / 1048576 = c / 1048576 ∧ b % 1048576 = d % 1048576 := by
+  unfold last53
+  omega
+
+theorem last53_prefix (region slot : ℕ)
+    (hr : region / 1048576 = 1032) (hs : slot < 1048576) :
+    last53 region slot = 1082130432 + slot := by
+  unfold last53
+  omega
+
+theorem last53_banks (a b i j : ℕ)
+    (ha : a ≤ 1) (hb : b ≤ 1) (hi : i ≤ 1) (hj : j ≤ 1) :
+    last53 1082130432 (131328 + 131072*a + 32*i) =
+      last53 1082130432 (131328 + 131072*b + 32*j) ↔ a = b ∧ i = j := by
+  unfold last53
+  omega
+
+theorem last53_rejection (slot : ℕ) (hs : 0 < slot ∧ slot < 1048576) :
+    last53 1082130432 slot ≠ 1082130432 := by
+  unfold last53
+  omega
+
+#print axioms last53_fields
+#print axioms last53_unique
+#print axioms last53_prefix
+#print axioms last53_banks
+#print axioms last53_rejection
+
 end SLOS

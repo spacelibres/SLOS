@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.53 · 2027-01-01
+
+- 中文 · [C6 接收队列](verification/v53/README.md)修复末描述符地址误拒，停收后复读队尾，检查双槽推进顺序。仅离线验证。
+- English · Fixed split RX descriptor address validation, sampled the stopped queue twice and rejected backwards progress. Offline only.
+- 日本語 · 末尾記述子のアドレス検査を修正し、受信停止後の再読とキューの逆行検査を追加しました。オフライン検証のみです。
+
 ## 0.0.52 · 2027-01-01
 
 - 中文 · [C6 离线验证](verification/v52/README.md)新增独立数字基带复位实验、十项接收统计双读和同一描述符的长度与 FCS 校验。MCP 新增 slos_c6_boundary。实机待验证。

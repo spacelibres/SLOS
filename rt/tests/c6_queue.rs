@@ -93,3 +93,44 @@ fn controls_and_buffer_order() {
     }
     assert!(ready51(&format!("{b} 0"), 2, true).is_none());
 }
+
+#[test]
+fn split_bits() {
+    for bit in 0..32 {
+        let mask = 1u32 << bit;
+        assert_eq!(last_address(mask, 0), if bit < 20 { mask } else { 0 });
+        assert_eq!(last_address(0, mask), if bit < 20 { 0 } else { mask });
+    }
+    for bank in 0..2 {
+        let head = [0x20100, 0x40100][bank];
+        for (n, event, next, last, status) in [
+            (0, 0, head, 0, 0),
+            (1, 16384, head + 32, head, 17),
+            (2, 16384, 0, head + 32, 51),
+        ] {
+            let check = |b, e, x, l, h, s| completions(b, e, x, l, h, s);
+            assert_eq!(check(bank, event, next, last, REGION, status), Some(n));
+            assert_eq!(
+                check(
+                    bank,
+                    event,
+                    next,
+                    last | !OFFSET_MASK,
+                    REGION | OFFSET_MASK,
+                    status
+                ),
+                Some(n)
+            );
+            for other in [1 - bank, 2, usize::MAX] {
+                assert!(check(other, event, next, last, REGION, status).is_none());
+            }
+            for bit in 0..32 {
+                let flip = 1u32 << bit;
+                assert!(check(bank, event ^ flip, next, last, REGION, status).is_none());
+                assert!(check(bank, event, next ^ flip, last, REGION, status).is_none());
+                assert!(check(bank, event, next, last ^ flip, REGION ^ flip, status).is_none());
+                assert!(check(bank, event, next, last, REGION, status ^ flip).is_none());
+            }
+        }
+    }
+}

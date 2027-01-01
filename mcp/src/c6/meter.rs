@@ -127,7 +127,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 .ok_or("unbacked target match")?;
                 matches += mask.count_ones();
             }
-            layers.push(json!({"field_transitions":r[0],"events":r[1],"returned_mask":r[2],
+            layers.push(json!({"field_transitions":r[0],"events":r[1],"returned_mask":r[2],"queue_completions":r[2].count_ones(),
                 "descriptor_lengths":&r[3..5],"frame_lengths":&r[5..7],"fcs_mask":r[7],"classified_mask":r[8]}));
         }
     }
@@ -1223,4 +1223,41 @@ fn rejects_swapped_ready_and_buffer_records() {
         assert!(replay("buf6", "buf6", &log, 51).is_err());
     }
     assert!(replay("buf6", "buf6", &READY51.replacen("ready6", "buf6", 1), 51).is_err());
+}
+
+#[test]
+fn late_beacon_replay() {
+    // Synthetic last-bucket completion on an existing transcript. Never
+    // embedded in the report and never evidence of over-air reception.
+    let log = READY51
+        .replace("SETUP 1 0 0 0 32768 0", "SETUP 1 0 0 0 32768 1")
+        .replace(
+            "PHY 1 129 129 1 0 250 WIFI 1",
+            "PHY 1 129 129 1 1 250 WIFI 1",
+        )
+        .replace(
+            "250001 0 262400 0 1082130432 1 0",
+            "250001 16384 262432 262400 1082130432 1 17",
+        )
+        .replace(
+            "LAYER 1 0 0 0 0 0 0 0 0 0",
+            "LAYER 1 0 16384 1 440 0 343 0 1 1",
+        )
+        .replace("MATCH 0 0", "MATCH 0 1")
+        .replace("TRACE 1 0 0 0 ", "TRACE 1 250002 250002 250002 ")
+        .replace(
+            "returned=0,0 data=0,0 beacons=0,0",
+            "returned=0,1 data=0,0 beacons=0,1",
+        );
+    let trial = replay("ready6", "ready6", &log, 51).unwrap().1;
+    assert_eq!(trial["matched_beacons"], 1);
+    assert_eq!(trial["layers"][1]["queue_completions"], 1);
+    for (from, to) in [
+        ("MATCH 0 1", "MATCH 0 2"),
+        ("343 0 1 1", "343 0 0 1"),
+        ("250002 250002 250002", "250002 250002 250003"),
+        ("16384 262432 262400", "16384 262432 262432"),
+    ] {
+        assert!(replay("ready6", "ready6", &log.replace(from, to), 51).is_err());
+    }
 }

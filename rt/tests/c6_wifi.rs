@@ -104,3 +104,23 @@ fn distinct_evidence() {
         assert!(layer45(&row.replace(a, b), 1, phy, ends).is_none());
     }
 }
+
+#[test]
+fn split_last_pointer() {
+    // RX_LAST supplies the offset even if the region register holds only a prefix.
+    let one = "WIFI 0 16383999 16383999 3 1 5 8519936 131328 2147483648 131328 250000 16384 131360 131328 1082130432 1 17 1 0 1 rf=0";
+    let two = "WIFI 1 16383999 16383999 3 1 6 8651008 262400 2147483648 262400 250100 16384 0 262432 1082130432 1 51 3 0 1 rf=0";
+    let audit = verify([one, two]).unwrap();
+    assert_eq!((audit.completions, audit.data_fcs), (3, 3));
+    for broken in [
+        one.replace(" 1082130432 ", " 1083179008 "),
+        one.replace(" 131360 131328 ", " 131360 262400 "),
+        one.replace(" 131360 131328 ", " 131360 131360 "),
+        one.replace(" 131360 131328 ", " 131360 0 "),
+        one.replace(" 16384 ", " 0 "),
+        one.replace(" 16384 ", " 16512 "),
+        one.replace(" 17 1 ", " 1 1 "),
+    ] {
+        assert!(verify([&broken, two]).is_none());
+    }
+}

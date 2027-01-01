@@ -155,3 +155,7 @@ Use `slos_c6_verify({}).rx_v51` to replay [READY and RX buffer trials](../verifi
 ### 0.0.52
 
 Give `slos_c6_boundary` only the 12 lines starting with BBGATE, BBPRE or BBPOST from one sync6 run, three lines per window in that order. The output separates the two reads at each endpoint. Inspect ambiguous fields before changed fields. Neither result establishes counter enablement, source identity, synchronization or reception. Input is limited to aggregate rows, with no paths, credentials or packet bytes. See the [field table](../verification/v52/README.md).
+
+### 0.0.53
+
+In `slos_c6_verify`, each replayed RX layer now includes `queue_completions`. It counts returned slots after cross-checking the event, next pointer, split last address and descriptor changes. Check the FCS and target masks separately. A synthetic last-bucket test exercises the replay code only. The [address model](../verification/v53/README.md) does not turn historical zero returns into new evidence.

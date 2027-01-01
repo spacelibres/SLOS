@@ -214,3 +214,7 @@ The ready6 and buf6 RAM labs require explicit receiver and buffer approval. Both
 ### 0.0.52
 
 The sync6 experiment pulses only the digital Wi-Fi baseband reset, with RF power off and no queue published. Require explicit authorization for live tests. Never write statistics controls or infer reception from them. A corrupt descriptor pointer prevents parsing that slot. The new offline MCP tool accepts only typed aggregate rows and cannot touch the board or certify a physical signal.
+
+### 0.0.53
+
+The stopped queue comparison never reads memory through a device-provided address. Inconsistent samples, damaged guards, mixed event causes and invalid returns suppress classification. A consistent snapshot alone cannot establish DMA quiescence. Keep the post-reset ownership check before accessing the reserved buffers.

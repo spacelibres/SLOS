@@ -15,6 +15,7 @@ mod tap;
 const COUNT: usize = if cfg!(feature = "phy-lab") { 4 } else { 2 };
 use crate::now;
 use core::sync::atomic::{Ordering::SeqCst, fence};
+use slos_rt::c6_queue::{OFFSET_MASK, REGION, completions};
 
 const MAC: usize = 0x600a_4000;
 const READY: usize = 0xddc;
@@ -23,7 +24,7 @@ const RX_CTL: usize = 0x080;
 const RX_BASE: usize = 0x084;
 const RX_NEXT: usize = 0x088;
 const RX_LAST: usize = 0x08c;
-const LAST_FULL: usize = 0xc70;
+const LAST_REGION: usize = 0xc70;
 const GATES: u32 = 0x00f9_ffff;
 fn read(off: usize) -> u32 {
     // SAFETY: fixed aligned offsets with MAC and APB clocks running.
@@ -91,7 +92,7 @@ fn idle() -> bool {
         && read(RX_BASE) == 0x800000
         && read(RX_NEXT) == 0
         && read(RX_LAST) == 0
-        && read(LAST_FULL) == 0x40800000
+        && read(LAST_REGION) == REGION
         && read(EVENTS) == 0
 }
 fn request_ready(r: &mut Row) {
@@ -308,7 +309,7 @@ fn run(
                             r[96] |= end;
                             r[97] |= stats;
                             r[98] += u32::from(read(RX_NEXT) != ptr);
-                            r[99] += u32::from(read(RX_LAST) != 0);
+                            r[99] += u32::from(read(RX_LAST) & OFFSET_MASK != 0);
                             path.observe(sys, &mut r[92..96]);
                             #[cfg(feature = "meter6-lab")]
                             meter.observe(&mut r[100..116]);
@@ -319,7 +320,7 @@ fn run(
                     #[cfg(feature = "direct6-lab")]
                     {
                         let next = read(RX_NEXT);
-                        let last = read(RX_LAST);
+                        let last = read(RX_LAST) & OFFSET_MASK;
                         let events = read(EVENTS);
                         r[11] |= events;
                         let tick = (now() - start) as u32 + 1;
@@ -344,18 +345,8 @@ fn run(
                 }
                 r[10] = (now() - start) as u32;
                 r[11] |= read(EVENTS);
-                r[12] = read(RX_NEXT);
-                r[13] = read(RX_LAST);
-                r[14] = read(LAST_FULL);
                 #[cfg(feature = "direct6-lab")]
                 {
-                    let limit = r[10] + 1;
-                    let tail = [r[12] != ptr, r[13] != 0, r[11] != 0];
-                    for (slot, seen) in r[152..155].iter_mut().zip(tail) {
-                        if *slot == 0 && seen {
-                            *slot = limit;
-                        }
-                    }
                     r[156] = front::sample() >> 9;
                 }
                 #[cfg(feature = "phy-lab")]
@@ -377,6 +368,37 @@ fn run(
     delay(10);
     if read(RX_CTL) == 0 {
         r[3] |= 2;
+        // A frame can complete between the last poll and clearing RX_CTL.
+        // Sample only the documented projections used by the RX helper.
+        // Never dereference either value. Preserve the failure if unstable.
+        let sample = || {
+            [
+                read(RX_NEXT),
+                read(RX_LAST) & OFFSET_MASK,
+                read(LAST_REGION) & !OFFSET_MASK,
+                read(EVENTS),
+            ]
+        };
+        let tail = sample();
+        fence(SeqCst);
+        let check = sample();
+        if tail != check || read(RX_CTL) != 0 {
+            r[3] |= 4;
+        }
+        r[12..15].copy_from_slice(&check[..3]);
+        r[11] |= tail[3] | check[3];
+        #[cfg(feature = "direct6-lab")]
+        {
+            // No timestamp is available inside the stop interval. The last
+            // bucket includes observations made at the stopped boundary.
+            let limit = r[10] + 1;
+            let seen = [r[12] != r[9], r[13] != 0, r[11] != 0];
+            for (slot, observed) in r[152..155].iter_mut().zip(seen) {
+                if *slot == 0 && observed {
+                    *slot = limit;
+                }
+            }
+        }
     }
     #[cfg(feature = "queue6-lab")]
     pending.withdraw(r);
@@ -444,7 +466,17 @@ fn run(
     #[cfg(feature = "queue6-lab")]
     pending.verify_reset(r);
     r[15] = 1;
-    let status = chain.retire(target);
+    let mut status = chain.retire(target);
+    // Preserve raw retirement diagnostics for the probe, but never report
+    // a classified frame from a torn, inconsistent or damaged chain.
+    if r[3] != 3
+        || status[2] != 0
+        || completions(bank, r[11], r[12], r[13], r[14], status[0]).is_none()
+    {
+        status[1] = 0;
+        status[3..5].fill(0);
+        status[9..11].fill(0);
+    }
     #[cfg(feature = "beacon6-lab")]
     {
         r[171] = status[10];

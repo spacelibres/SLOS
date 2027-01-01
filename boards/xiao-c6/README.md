@@ -1,6 +1,8 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.52
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.53
 
-[验证与边界](../../verification/v52/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[验证与边界](../../verification/v53/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+
+sync6-lab 使用同版主机程序。停收后双读队尾，将末描述符地址拆成区域和偏移校验。仅允许经确认的 RAM 被动实验。Use a matching probe and check the stopped queue before counting frames. 同じ版のプローブで停止後のキューを確認してください。
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 

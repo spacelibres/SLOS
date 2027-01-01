@@ -1,5 +1,41 @@
 //! C6 passive filter projection and early DMA publication evidence.
 //! No device addresses are taken from host input.
+/// Low address bits supplied by RX_LAST.
+pub const OFFSET_MASK: u32 = 0x000f_ffff;
+pub const REGION: u32 = 0x4080_0000;
+/// Reconstruct only for comparison with locally assigned slots. Never dereference.
+pub const fn last_address(last: u32, region: u32) -> u32 {
+    (region & !OFFSET_MASK) | (last & OFFSET_MASK)
+}
+
+/// Resolve the stopped two-descriptor chain, never an arbitrary pointer.
+/// An empty chain has a zero LAST offset and no event. The report requires
+/// the RX success event alone for a return, even if hardware can coalesce
+/// other causes. Never credit a TX completion or a pointer by itself.
+pub fn completions(
+    bank: usize,
+    events: u32,
+    next: u32,
+    last: u32,
+    region: u32,
+    changes: u32,
+) -> Option<u32> {
+    if bank > 1 {
+        return None;
+    }
+    let head = 0x20100 + 0x20000 * bank as u32;
+    let (count, expected_next, expected_last) = match changes {
+        0 => (0, head, 0),
+        0x11 => (1, head + 32, head),
+        0x33 => (2, 0, head + 32),
+        _ => return None,
+    };
+    (events == if count == 0 { 0 } else { 1 << 14 }
+        && next == expected_next
+        && last_address(last, region) == (REGION | expected_last))
+        .then_some(count)
+}
+
 pub const LISTEN: u32 = 1 << 17;
 pub const MASK: u32 = LISTEN | 0x38f;
 pub const fn passive(original: u32) -> u32 {

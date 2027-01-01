@@ -120,8 +120,16 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
         }
         channel6 += mask.count_ones();
         steps[i] = [a, b, c, d];
-        let mut last = false;
+        // NEXT and LAST are sampled in that order. The finite chain can
+        // skip an intermediate observation, but never reloads during RX.
+        let mut previous = 0;
         for s in samples {
+            let progress = match s.queue {
+                13 => 0, // NEXT present, no LAST
+                29 => 1, // NEXT and LAST present
+                21 => 2, // exhausted
+                _ => return None,
+            };
             let forced = match p {
                 0 => 131071,
                 1 => 98303,
@@ -144,13 +152,12 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                     } else {
                         0
                     }
-                || s.queue & 7 != 5
-                || (returned == 0 && s.queue != 13)
-                || (last && s.queue & 16 == 0)
+                || progress < previous
+                || progress > (returned & 3).count_ones()
             {
                 return None;
             }
-            last = s.queue & 16 != 0;
+            previous = progress;
         }
         Some(samples)
     };

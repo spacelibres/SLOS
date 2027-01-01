@@ -192,17 +192,8 @@ fn verify_pair(rows: [&str; 2], beacons: [u32; 2]) -> Option<Audit> {
         }
         // A receive event alone is insufficient. Last, next, ownership and
         // buffer changes must all agree with a finite linked list.
-        let (count, next, last) = match r[16] {
-            0 => (0, base, 0),
-            0x11 => (1, base + 32, base),
-            0x33 => (2, 0, base + 32),
-            _ => return None,
-        };
-        if r[11] != if count == 0 { 0 } else { 1 << 14 }
-            || r[12..15] != [next, last, 0x40800000 | last]
-            || (r[17] | beacons[i]) & !(r[16] & 3) != 0
-            || r[17] & beacons[i] != 0
-        {
+        let count = crate::c6_queue::completions(i, r[11], r[12], r[13], r[14], r[16])?;
+        if (r[17] | beacons[i]) & !(r[16] & 3) != 0 || r[17] & beacons[i] != 0 {
             return None;
         }
         audit.ready_us[i] = r[5];

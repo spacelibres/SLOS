@@ -74,6 +74,7 @@ fn real_stdio_all_tools() {
         assert_eq!(trial["mode"], mode);
         assert_eq!(trial["matched_beacons"], 0);
         for i in 1..=2 {
+            assert_eq!(trial["layers"][i]["queue_completions"], 0);
             let queue = &trial["queues"][i];
             assert_eq!(queue["armed_filter"], 131072);
             assert_eq!(queue["quiescent"], true);

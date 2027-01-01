@@ -248,7 +248,7 @@ pub fn trace47(line: &str, i: usize, phy: &str, path: &[u32; 12]) -> Option<[u32
         || tail > 0x3ffff
         || next.max(last).max(event) > elapsed + 1
         || (next == 0 && (path[10] != 0 || field(20)? != field(17)?))
-        || (last == 0 && (path[11] != 0 || field(21)? != 0))
+        || (last == 0 && (path[11] != 0 || field(21)? & crate::c6_queue::OFFSET_MASK != 0))
         || (event == 0) != (field(19)? == 0)
         || (matches!(i, 0 | 3) && tail != 0)
     {
