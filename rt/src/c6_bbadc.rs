@@ -97,14 +97,14 @@ pub struct Audit {
 }
 
 pub fn verify(line: &str, mode: &str, i: usize) -> Option<Audit> {
-    if !matches!(i, 1 | 2) || !matches!(mode, "bbadc6" | "rate6") {
+    if !matches!(i, 1 | 2) || !matches!(mode, "bbadc6" | "rate6" | "speed6" | "pace6") {
         return None;
     }
     let row: [u32; WORDS] = fields(line, "BBADC", i)?;
     let samples: [Snapshot; 4] = row[..12].as_chunks::<3>().0.try_into().ok()?;
     let [before, armed, tail, after] = samples;
     let polls = row[12];
-    let changed = mode == "rate6" && i == 2;
+    let changed = matches!(mode, "rate6" | "speed6" | "pace6") && i == 2;
     let expected = if changed { alternate(before)? } else { before };
     if !valid(before)
         || before[0] as u8 != 0x63
@@ -118,6 +118,21 @@ pub fn verify(line: &str, mode: &str, i: usize) -> Option<Audit> {
         return None;
     }
     Some(Audit { samples, polls })
+}
+
+/// Both checks apply in manual mode. A matching clock bit alone is insufficient.
+pub fn running_mode(
+    line: &str,
+    i: usize,
+    receipts: &[Audit],
+    mode: &str,
+) -> Option<crate::c6_analog::Pair> {
+    let pair = running(line, i, receipts)?;
+    match mode {
+        "pace6" => crate::c6_gain_plan::running_mode(line, i, mode).filter(|v| *v == pair),
+        "speed6" | "rate6" | "bbadc6" => Some(pair),
+        _ => None,
+    }
 }
 
 pub fn running(line: &str, i: usize, receipts: &[Audit]) -> Option<crate::c6_analog::Pair> {

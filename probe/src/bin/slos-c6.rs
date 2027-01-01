@@ -540,6 +540,8 @@ fn main() -> Result<()> {
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
         Some("--aux6") => "aux6",
+        Some("--speed6") => "speed6",
+        Some("--pace6") => "pace6",
         Some("--stream6") => "stream6",
         Some("--noise6") => "noise6",
         Some("--sdm6") => "sdm6",
@@ -589,7 +591,7 @@ fn main() -> Result<()> {
     // live6 uses ckgen6's transport with its own handshake and RX controls.
     let image_mode = mode;
     let index = matches!(image_mode, "index6" | "reverse6");
-    let adc = matches!(image_mode, "bbadc6" | "rate6");
+    let adc = matches!(image_mode, "bbadc6" | "rate6" | "speed6" | "pace6");
     if image_mode == "retained" {
         let reply = request(p, b"S64R?")?;
         if reply != format!("SLOS C6 {} retained rf=0", env!("CARGO_PKG_VERSION")) {
@@ -605,7 +607,7 @@ fn main() -> Result<()> {
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
     let switches = matches!(
         image_mode,
-        "aux6" | "cfg6" | "rfsel6" | "track6" | "sdm6" | "noise6" | "stream6"
+        "aux6" | "cfg6" | "rfsel6" | "track6" | "sdm6" | "noise6" | "stream6" | "pace6"
     );
     let pbus = switches || image_mode == "pbus6";
     let gaincode = pbus || image_mode == "gaincode6";
@@ -767,7 +769,7 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
     }
-    if image_mode == "stream6" {
+    if matches!(image_mode, "stream6" | "speed6" | "pace6") {
         let mut valid = true;
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'5', b'F', b'0' + i];
@@ -782,7 +784,7 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S75F0")? != "DENY" {
         return Err("unexpected stream access".into());
     }
-    if matches!(image_mode, "noise6" | "stream6") {
+    if matches!(image_mode, "noise6" | "stream6" | "pace6") {
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'4', b'N', b'0' + i];
             let line = request(p, &cmd)?;
@@ -807,7 +809,10 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S73D1")? != "DENY" {
         return Err("unexpected SDM access".into());
     }
-    if matches!(image_mode, "track6" | "sdm6" | "noise6" | "stream6") {
+    if matches!(
+        image_mode,
+        "track6" | "sdm6" | "noise6" | "stream6" | "pace6"
+    ) {
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'2', b'A', b'0' + i];
             let line = request(p, &cmd)?;
@@ -835,7 +840,7 @@ fn main() -> Result<()> {
             let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
             let row = request(p, &cmd)?;
             let parsed = if adc {
-                slos_rt::c6_bbadc::running(&row, usize::from(i), &adc_rows)
+                slos_rt::c6_bbadc::running_mode(&row, usize::from(i), &adc_rows, image_mode)
             } else if gaincode {
                 slos_rt::c6_gain_plan::running_mode(&row, usize::from(i), image_mode)
             } else if index {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.76 · 2027-01-02
+
+- 中文 · [C6 分频与增益交叉验证](verification/v76/README.md)同时检查采样结果和 ADC 控制。改为在调用方直接填写 Wi-Fi 报告，消除大型返回值造成的栈副本。未取得有效无线帧。
+- English · Captured C6 snapshots under two ADC settings with automatic and manual receiver controls. Building reports in place removed a large stack copy. No radio frame returned.
+- 日本語 · 自動と手動の受信設定で ADC の分周を比較しました。記録先に直接書き込むことでスタック上の複製を解消しました。無線フレームは 0 件です。
+
 ## 0.0.75 · 2027-01-02
 
 - 中文 · [C6 同窗采样](verification/v75/README.md)将数据采集和 MAC 队列放到互不重叠的 SRAM 区间。开收时两个候选分量恒为 −63，仅位 28 至 30 变化，每隔 64 字重复。未收到无线帧。

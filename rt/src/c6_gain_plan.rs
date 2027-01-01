@@ -175,7 +175,7 @@ pub fn for_window(mode: &str, window: usize) -> Option<u32> {
     expected(
         if matches!(
             mode,
-            "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6" | "stream6"
+            "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6" | "stream6" | "pace6"
         ) && window == 2
         {
             1

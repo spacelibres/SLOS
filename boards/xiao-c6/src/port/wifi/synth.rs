@@ -1,5 +1,5 @@
 //! C6 RF synthesizer observations with exclusive startup ownership.
-#[cfg(feature = "bbadc6-lab")]
+#[cfg(any(feature = "bbadc6-lab", feature = "pace6-lab"))]
 pub(super) mod bbadc;
 #[cfg(feature = "rfpath6-lab")]
 pub(super) mod rfpath;
@@ -24,7 +24,7 @@ fn byte(bus: &Ana, slave: u8, reg: u8) -> Option<u8> {
         #[cfg(feature = "rfpath6-lab")]
         (0x67, 2 | 3 | 24 | 25) => (2, 1),
         (0x63, 0..=6) => (4, 1),
-        #[cfg(feature = "bbadc6-lab")]
+        #[cfg(any(feature = "bbadc6-lab", feature = "pace6-lab"))]
         (0x66, 8..=10) => (
             7,
             usize::from(!bus.ana_conf2().read().bbpll_mst_sel().bit()),

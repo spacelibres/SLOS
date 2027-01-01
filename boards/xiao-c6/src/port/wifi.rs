@@ -22,7 +22,7 @@ mod queue;
 mod rx;
 #[cfg(feature = "ref6-lab")]
 mod snapshot;
-#[cfg(feature = "stream6-lab")]
+#[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
 mod stream;
 #[cfg(feature = "sync6-lab")]
 mod sync;
@@ -81,7 +81,8 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
         + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
         + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
-        + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
+        + (cfg!(any(feature = "bbadc6-lab", feature = "pace6-lab")) as usize)
+            * slos_rt::c6_bbadc::WORDS
         + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
         + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
         + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
@@ -91,7 +92,8 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
         + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
         + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
-        + (cfg!(feature = "stream6-lab") as usize) * slos_rt::c6_stream::WORDS
+        + (cfg!(any(feature = "stream6-lab", feature = "speed6-lab")) as usize)
+            * slos_rt::c6_stream::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -125,6 +127,18 @@ fn state() -> u32 {
 type Row = [u32; WIDTH];
 #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
 pub(crate) const DETAIL: usize = WIDTH - 23;
+// The automatic gain variant omits all manual selector records.
+// Both new modes append the ADC receipt after the capture statistics.
+#[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+pub(crate) const FLOW_BASE: usize = if cfg!(feature = "speed6-lab") {
+    383
+} else {
+    slos_rt::c6_stream::BASE
+};
+#[cfg(any(feature = "bbadc6-lab", feature = "pace6-lab"))]
+pub(crate) const ADC_BASE: usize = DETAIL - slos_rt::c6_bbadc::WORDS;
+#[cfg(any(feature = "speed6-lab", feature = "pace6-lab"))]
+const _: () = assert!(FLOW_BASE + slos_rt::c6_stream::WORDS == ADC_BASE);
 fn idle() -> bool {
     read(READY) == 0
         && read(RX_CTL) == 0x8000_0000
@@ -294,7 +308,7 @@ fn run(
     let can_arm = can_arm && front::HeldRx::fault() == 0;
     #[cfg(feature = "free6-lab")]
     let overrides = modem::Override::enter(sys, r);
-    #[cfg(feature = "bbadc6-lab")]
+    #[cfg(all(feature = "bbadc6-lab", not(feature = "speed6-lab")))]
     let adc = synth::bbadc::Adc::enter(r);
     #[cfg(feature = "rfpath6-lab")]
     synth::rfpath::observe(r, false);
@@ -316,8 +330,18 @@ fn run(
     let mut owned = 0;
     #[cfg(feature = "noise6-lab")]
     let can_arm = prepared && front::noise::start(r, &mut owned);
-    #[cfg(feature = "stream6-lab")]
-    let mut capture = can_arm.then(|| stream::Capture::prepare(sys, bank, chain.address(), r));
+    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+    let mut capture = (can_arm && r[4] == 1 && read(EVENTS) == 0)
+        .then(|| stream::Capture::prepare(sys, bank, chain.address(), r));
+    // Do not touch the ADC divider on a failed capture preflight.
+    #[cfg(any(feature = "speed6-lab", feature = "pace6-lab"))]
+    let can_arm = capture.is_some();
+    #[cfg(any(feature = "speed6-lab", feature = "pace6-lab"))]
+    let adc = if can_arm {
+        synth::bbadc::Adc::enter(r)
+    } else {
+        None
+    };
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -358,7 +382,7 @@ fn run(
                 };
                 let start = now();
                 while now() - start < 250_000 {
-                    #[cfg(feature = "stream6-lab")]
+                    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
                     if let Some(c) = &mut capture {
                         c.poll(start, r);
                     }
@@ -380,7 +404,7 @@ fn run(
                         if index.as_ref().is_some_and(|x| !x.poll(r)) {
                             break;
                         }
-                        #[cfg(feature = "bbadc6-lab")]
+                        #[cfg(any(feature = "bbadc6-lab", feature = "pace6-lab"))]
                         if adc.as_ref().is_some_and(|s| !s.poll(r)) {
                             break;
                         }
@@ -519,7 +543,7 @@ fn run(
             }
         }
     }
-    #[cfg(feature = "stream6-lab")]
+    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
     if let Some(c) = &mut capture {
         c.stop(sys, r);
     }
@@ -535,7 +559,7 @@ fn run(
     bbseq::tail(sys, r);
     #[cfg(feature = "rfpath6-lab")]
     synth::rfpath::observe(r, true);
-    #[cfg(feature = "bbadc6-lab")]
+    #[cfg(any(feature = "bbadc6-lab", feature = "pace6-lab"))]
     if let Some(adc) = adc {
         adc.finish(r);
     }
@@ -617,7 +641,7 @@ fn run(
     #[cfg(feature = "queue6-lab")]
     pending.verify_reset(r);
     r[15] = 1;
-    #[cfg(feature = "stream6-lab")]
+    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
     if let Some(c) = capture {
         c.inspect(r);
     }
@@ -654,7 +678,12 @@ fn run(
         r[161] = status[4];
     }
 }
-pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
+pub(crate) type Report = [Row; COUNT];
+pub(crate) const EMPTY: Report = [[0; WIDTH]; COUNT];
+
+/// Construct the receipt in place. Returning a full report by value can
+/// allocate a second stack copy that overlaps the LP image on large labs.
+pub fn start(mut feed: impl FnMut(), target: &[u8], rows: &mut Report) {
     // SAFETY: exclusive startup before LP, ADC or timer initialization.
     let (sys, lp, pmu, hp) = unsafe {
         (
@@ -664,7 +693,7 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
             &*esp32c6::HP_SYS::ptr(),
         )
     };
-    let mut rows = [[0; WIDTH]; COUNT];
+    debug_assert!(rows.iter().flatten().all(|&x| x == 0));
     let clk = sys.clk_conf1();
     let force = sys.clk_conf1_force_on();
     let initial = clk.read().bits();
@@ -721,7 +750,7 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
             crate::port::stop_diagnostic(msg);
         }
 
-        return rows;
+        return;
     }
     for (i, r) in rows.iter_mut().enumerate() {
         r[0] = (i % 2) as u32;
@@ -798,6 +827,10 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
                 && pmu.rf_pwc().read().bits() == radio
                 && hp.sram_usage_conf().read().bits() == owner,
         );
+        #[cfg(feature = "speed6-lab")]
+        if r[FLOW_BASE + 8..FLOW_BASE + 11] != [1, 0, 0] {
+            break;
+        }
         #[cfg(feature = "rfsel6-lab")]
         {
             // Do not report an incomplete window as a generic later failure.
@@ -810,9 +843,9 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
                     failure = 74;
                 }
             }
-            #[cfg(feature = "stream6-lab")]
+            #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
             {
-                use slos_rt::c6_stream::BASE;
+                use self::FLOW_BASE as BASE;
                 if r[BASE + 8..BASE + 11] != [1, 0, 0] {
                     failure = 75;
                 }
@@ -863,5 +896,4 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
         }
         feed();
     }
-    rows
 }

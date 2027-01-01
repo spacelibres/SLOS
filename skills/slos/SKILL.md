@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 ADC comparison** — Read `slos_c6_verify({}).adc_flow_v76` alongside the [two trials](https://github.com/spacelibres/SLOS/blob/main/verification/v76/README.md). Check both ADC snapshots and the matching live digital samples. Compare the four active windows with the front end off. A constant under both gain policies and divider settings does not identify an ADC fault or prove RF activity.
+
 - **C6 parallel capture** — Inspect `slos_c6_verify({}).stream_v75` with the [window records](https://github.com/spacelibres/SLOS/blob/main/verification/v75/README.md). Check delivery, SRAM guard and restoration before comparing the two fields. A nonzero constant has zero transitions. Compare upper mismatches with the reported lags. Keep periodic flags, MAC returns, original FCS and target matches separate.
 
 - **C6 noise observation** — Read `slos_c6_verify({}).noise_v74` and the [four windows](https://github.com/spacelibres/SLOS/blob/main/verification/v74/README.md). If `different_active_controls` is false, the two active windows are repeats. Distinguish the low 12 bits from the adjacent seven bits. Neither the raw code nor its arithmetic projection is calibrated antenna power or an ADC sample count.

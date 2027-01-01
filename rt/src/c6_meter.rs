@@ -266,6 +266,7 @@ pub fn trace_for_mode(
                 | "sdm6"
                 | "noise6"
                 | "stream6"
+                | "pace6"
         ) && matches!(i, 1 | 2)
         {
             field(2)?

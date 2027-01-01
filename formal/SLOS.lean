@@ -3381,4 +3381,28 @@ theorem flow75_repeat {α : Type} (v : ℕ → α)
 #print axioms flow75_lanes
 #print axioms flow75_transitions
 
+-- FLOW storage precedes the ADC receipt in both 0.0.76 capture modes.
+theorem pace76_disjoint (base f a tail : ℕ) (hf : f < 34) (ha : a < 13)
+    (ht : tail < 23) :
+    base+f < base+34+a ∧ base+34+a < base+47+tail ∧
+    base+47+tail < base+70 := by omega
+
+-- These are linked main frame sizes only, not a bound on nested calls.
+theorem pace76_stack :
+    let reserved : ℕ := 0x40820000 - 0x4081b4f0
+    0x100 + 0x5450 > reserved ∧
+    0x100 + 0x34f0 + 5408 = reserved := by decide
+
+theorem pace76_pair (hi low : ℕ) (hh : hi < 4) (hl : low < 536870912) :
+    let digital := hi * 1073741824 + 536870912 + low
+    let alternate := digital - 536870912
+    digital < 4294967296 ∧ alternate / 1073741824 = hi ∧
+    alternate % 1073741824 = low ∧ alternate + 536870912 = digital ∧
+    (107:ℕ) / 4 % 4 = 2 ∧ (99:ℕ) / 4 % 4 = 0 ∧
+    (107:ℕ) / 16 = 99 / 16 ∧ (107:ℕ) % 4 = 99 % 4 := by omega
+
+#print axioms pace76_disjoint
+#print axioms pace76_stack
+#print axioms pace76_pair
+
 end SLOS

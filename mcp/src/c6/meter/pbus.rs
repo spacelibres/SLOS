@@ -55,7 +55,7 @@ fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result
     let host = host
         .lines()
         .map(|v| match v {
-            "WITNESS MISS" if matches!(version, 70 | 72..=75) => Ok(json!({"observed":false})),
+            "WITNESS MISS" if matches!(version, 70 | 72..=76) => Ok(json!({"observed":false})),
             _ => hold::witness(v),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -118,6 +118,75 @@ fn refuse_reordered_windows_and_mismatched_control_reads() {
         assert!(replay(mode, mode, &log.replacen(old, new, 1), 71).is_err());
     }
     verify71().unwrap();
+}
+const MANUAL: &str = include_str!("../../../../verification/v76/c6-pace6.txt");
+const AUTOMATIC: &str = include_str!("../../../../verification/v76/c6-speed6.txt");
+pub(in crate::c6) fn verify76() -> Result<Value> {
+    let auto = check(
+        "speed6",
+        76,
+        AUTOMATIC,
+        include_str!("../../../../verification/v76/host-speed6.txt"),
+        include_str!("../../../../verification/v76/speed6-normal.txt"),
+    )?;
+    let manual = check(
+        "pace6",
+        76,
+        MANUAL,
+        include_str!("../../../../verification/v76/host-pace6.txt"),
+        include_str!("../../../../verification/v76/pace6-normal.txt"),
+    )?;
+    let mut states = Vec::new();
+    for (kind, trial) in [("automatic", &auto), ("manual", &manual)] {
+        let r = &trial["pure_rust"];
+        for i in 1..=2 {
+            let adc = &r["adc_windows"][i - 1]["armed"];
+            let flow = &r["flow"][i];
+            states.push(json!({"reception":kind,"divider":adc["adc_div_code"],
+                "select":adc["digital_selection"],"constant_signed10":flow["constant_signed10"],
+                "changed_mask":flow["upper_changed_mask"],"upper_changes":flow["upper_changes"],
+                "mismatches_64":flow["upper_mismatches"][3]}));
+        }
+    }
+    let fixed = states[0]["constant_signed10"].is_array()
+        && states
+            .iter()
+            .all(|v| v["constant_signed10"] == states[0]["constant_signed10"]);
+    let matched =
+        auto["target_beacon_verified"] == true || manual["target_beacon_verified"] == true;
+    Ok(
+        json!({"automatic":auto,"manual":manual,"active_windows":states,"same_constant":fixed,
+        "target_beacon_verified":matched,"upper_lags_words":slos_rt::c6_stream::LAGS,
+        "sample_rate_hz":Value::Null,"rf_iq_verified":false}),
+    )
+}
+
+#[test]
+fn require_both_rate_and_selector_evidence() {
+    for (before, after) in [
+        ("BBADC 2 ", "BBADC 1 "),
+        ("60211819 60211819", "60211811 60211811"),
+        ("ANALOG 10 16384 8206 201328", "ANALOG 10 16384 8206 0"),
+        (
+            "INPUT 10 2 819203 72499784 0 256 370148880",
+            "INPUT 10 2 819203 72499784 0 256 907019792",
+        ),
+        ("FLOW 2 4 ", "FLOW 2 2 "),
+        ("FLOW 1 2 ", "FLOW 1 4 "),
+    ] {
+        assert!(MANUAL.contains(before));
+        assert!(replay("pace6", "pace6", &MANUAL.replacen(before, after, 1), 76).is_err());
+    }
+    assert!(
+        replay(
+            "speed6",
+            "speed6",
+            &AUTOMATIC.replace("FLOW 1 2 ", "FLOW 1 4 "),
+            76
+        )
+        .is_err()
+    );
+    verify76().unwrap();
 }
 const FLOW: &str = include_str!("../../../../verification/v75/c6-stream6.txt");
 pub(in crate::c6) fn verify75() -> Result<Value> {

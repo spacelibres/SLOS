@@ -9,7 +9,8 @@ const _: () = assert!(
             + slos_rt::c6_clock::WORDS
             + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
             + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
-            + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
+            + (cfg!(any(feature = "bbadc6-lab", feature = "pace6-lab")) as usize)
+                * slos_rt::c6_bbadc::WORDS
             + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
             + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
             + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
@@ -19,7 +20,8 @@ const _: () = assert!(
             + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
             + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
             + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
-            + (cfg!(feature = "stream6-lab") as usize) * slos_rt::c6_stream::WORDS
+            + (cfg!(any(feature = "stream6-lab", feature = "speed6-lab")) as usize)
+                * slos_rt::c6_stream::WORDS
 );
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;

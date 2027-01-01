@@ -1,8 +1,9 @@
 //! Capture in the half opposite the MAC. Only arm while RX_CTL is stopped.
 //! No access to either DMA buffer until both masters have released ownership.
+use super::FLOW_BASE as BASE;
 use super::{RX_CTL, Row, Sys, delay, now, read as mac};
 use core::sync::atomic::{Ordering::SeqCst, fence};
-use slos_rt::c6_stream::{self as model, BASE, HALF, LANES, LIMIT, MARK, N, START};
+use slos_rt::c6_stream::{self as model, HALF, LANES, LIMIT, MARK, N, START};
 
 const CTRL: usize = 0x600a9004;
 const SOURCE: usize = 0x600a9008;

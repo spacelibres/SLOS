@@ -1,13 +1,15 @@
-//! Fixed C6 ADC observations. Only rate6 may change the divider in
+//! Fixed C6 ADC observations. Only rate6 and its capture variants may change the divider in
 //! the second active window. No analog transaction while MAC RX runs.
 use super::super::{RX_CTL, Row, read as mac};
 use super::{access, byte, power, read};
-#[cfg(feature = "rate6-lab")]
+#[cfg(any(feature = "rate6-lab", feature = "pace6-lab"))]
 use super::{delay, now};
 use slos_rt::c6_bbadc::{self as model, Snapshot};
 
 const DIGITAL: usize = 0x600a046c;
-const BASE: usize = 383;
+use super::super::ADC_BASE as BASE;
+#[cfg(not(any(feature = "speed6-lab", feature = "pace6-lab")))]
+const _: () = assert!(BASE == 383);
 const _: () = assert!(BASE + model::WORDS == super::super::DETAIL);
 
 fn stopped() -> bool {
@@ -33,9 +35,9 @@ fn sample() -> Option<Snapshot> {
     (stopped() && read(DIGITAL) == d && model::valid(pair)).then_some(pair)
 }
 
-#[cfg(feature = "rate6-lab")]
+#[cfg(any(feature = "rate6-lab", feature = "pace6-lab"))]
 struct Port(u32);
-#[cfg(feature = "rate6-lab")]
+#[cfg(any(feature = "rate6-lab", feature = "pace6-lab"))]
 impl model::RatePort for Port {
     fn read(&mut self) -> Option<Snapshot> {
         sample()
@@ -105,13 +107,13 @@ impl Adc {
             return None;
         }
         let before = sample().expect("ADC entry");
-        #[cfg(feature = "rate6-lab")]
+        #[cfg(any(feature = "rate6-lab", feature = "pace6-lab"))]
         let armed = if r[88] == 24 {
             model::apply(&mut Port(before[2]), before).expect("ADC rate")
         } else {
             sample().expect("ADC baseline")
         };
-        #[cfg(not(feature = "rate6-lab"))]
+        #[cfg(not(any(feature = "rate6-lab", feature = "pace6-lab")))]
         let armed = sample().expect("ADC control");
         r[BASE..BASE + 3].copy_from_slice(&before);
         r[BASE + 3..BASE + 6].copy_from_slice(&armed);
@@ -125,13 +127,13 @@ impl Adc {
     pub(in crate::port::wifi) fn finish(self, r: &mut Row) {
         let tail = sample();
         // Attempt rollback before examining or rejecting the tail.
-        #[cfg(feature = "rate6-lab")]
+        #[cfg(any(feature = "rate6-lab", feature = "pace6-lab"))]
         let after = if r[88] == 24 {
             model::restore(&mut Port(self.before[2]), self.before).ok()
         } else {
             sample()
         };
-        #[cfg(not(feature = "rate6-lab"))]
+        #[cfg(not(any(feature = "rate6-lab", feature = "pace6-lab")))]
         let after = sample();
         let after = after.expect("ADC restore");
         let tail = tail.expect("ADC tail");

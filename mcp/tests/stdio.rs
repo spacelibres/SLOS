@@ -64,6 +64,17 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let pair = &rx["adc_flow_v76"];
+    assert_eq!(pair["target_beacon_verified"], false);
+    assert_eq!(pair["same_constant"], true);
+    for i in 0..4 {
+        let r = &pair["active_windows"][i];
+        assert_eq!(r["divider"], [0, 2, 0, 2][i]);
+        assert_eq!(r["select"], [1, 0, 1, 0][i]);
+        assert_eq!(r["constant_signed10"], serde_json::json!([-63, -63]));
+        assert_eq!(r["mismatches_64"], 0);
+        assert_eq!(r["changed_mask"], 0x700);
+    }
     let stream = &rx["stream_v75"];
     assert_eq!(stream["target_beacon_verified"], false);
     assert_eq!(stream["rf_iq_verified"], false);

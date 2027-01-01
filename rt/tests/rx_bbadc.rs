@@ -132,5 +132,10 @@ fn paired_observations_and_live_selection_must_agree() {
     }
     let line = "ANALOG 10 16384 8206 0 3195071 16384 8206 0 3195071";
     assert!(running(line, 10, &[audit; 2]).is_some());
+    assert!(running_mode(line, 10, &[audit; 2], "speed6").is_some());
+    assert!(running_mode(line, 10, &[audit; 2], "pace6").is_none());
+    let manual = line.replace("8206 0", "8206 201328");
+    assert!(running_mode(&manual, 10, &[audit; 2], "pace6").is_some());
+    assert!(running_mode(&manual.replace("8206", "12302"), 10, &[audit; 2], "pace6").is_none());
     assert!(running(&line.replace("8206", "12302"), 10, &[audit; 2]).is_none());
 }

@@ -67,7 +67,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             receipts.push(v);
         }
     }
-    let adc = matches!(mode, "bbadc6" | "rate6") && version == 63;
+    let adc = matches!(
+        (mode, version),
+        ("bbadc6" | "rate6", 63) | ("speed6" | "pace6", 76)
+    );
     let mut adc_rows = Vec::new();
     if adc {
         for i in 1..=2 {
@@ -106,7 +109,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     let mut watch = Vec::new();
     let mut flow = Vec::new();
-    if mode == "stream6" && version == 75 {
+    if matches!((mode, version), ("stream6", 75) | ("speed6" | "pace6", 76)) {
         use slos_rt::{c6_stream::parse, window::signed10};
         for i in 0..4 {
             let r = parse(lines.next().ok_or("missing FLOW")?, i).ok_or("invalid FLOW")?;
@@ -124,7 +127,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut noise = Vec::new();
-    if matches!((mode, version), ("noise6", 74) | ("stream6", 75)) {
+    if matches!(
+        (mode, version),
+        ("noise6", 74) | ("stream6", 75) | ("pace6", 76)
+    ) {
         use slos_rt::c6_noise::{MASK, parse, projection};
         for i in 0..4 {
             let row = parse(lines.next().ok_or("missing noise trace")?, i)
@@ -145,7 +151,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     if matches!(
         (mode, version),
-        ("track6", 72) | ("sdm6", 73) | ("noise6", 74) | ("stream6", 75)
+        ("track6", 72) | ("sdm6", 73) | ("noise6", 74) | ("stream6", 75) | ("pace6", 76)
     ) {
         for i in 0..4 {
             watch.push(
@@ -163,6 +169,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             | ("sdm6", 73)
             | ("noise6", 74)
             | ("stream6", 75)
+            | ("pace6", 76)
     );
     let gaincode = bus || (mode == "gaincode6" && version == 68);
     let digital = gaincode || iq || (mode == "bbread6" && version == 66);
@@ -175,7 +182,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             let row = lines.next().ok_or("missing analog row")?;
             analog_rows.push(
                 if adc {
-                    slos_rt::c6_bbadc::running(row, i, &adc_rows)
+                    slos_rt::c6_bbadc::running_mode(row, i, &adc_rows, mode)
                 } else if gaincode {
                     slos_rt::c6_gain_plan::running_mode(row, i, mode)
                 } else if indexed {
@@ -489,13 +496,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if iq {
         result["rx_iq"] = json!(receipts67.iter().map(iq::describe).collect::<Vec<_>>());
     }
+    if !flow.is_empty() {
+        result["flow"] = json!(flow);
+    }
     if digital {
         result["live_inputs"] = json!(inputs);
         if !watch.is_empty() {
             result["agc_watch"] = json!(watch);
-            if !flow.is_empty() {
-                result["flow"] = json!(flow);
-            }
             if !noise.is_empty() {
                 result["noise"] = json!(noise);
             }

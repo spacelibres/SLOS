@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.76 C6 分频与增益对照](v76/README.md) · [自动](v76/c6-speed6.txt) · [手动](v76/c6-pace6.txt)
+
 [0.0.75 C6 同窗采样](v75/README.md) · [实测](v75/c6-stream6.txt) · [恢复](v75/stream6-normal.txt)
 
 [0.0.74 C6 接收噪声观测](v74/README.md) · [实测](v74/c6-noise6.txt) · [恢复](v74/noise6-normal.txt)

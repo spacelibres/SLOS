@@ -1488,7 +1488,7 @@ dependencies = [
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.75"
+version = "0.0.76"
 
 [[package]]
 name = "slos-pair-reference"
@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "slos-rt"
-version = "0.0.75"
+version = "0.0.76"
 dependencies = [
  "slos-ipc",
 ]
