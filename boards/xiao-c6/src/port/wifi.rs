@@ -49,7 +49,7 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
-    236 + 18 * 24 + 34 * 28
+    236 + 18 * 24 + 34 * 30 + 9
 } else if cfg!(feature = "tap6-lab") {
     236 + 18 * 22
 } else if cfg!(feature = "meter6-lab") {
@@ -287,6 +287,13 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     }
     r[15] = 1;
     let status = chain.retire();
+    #[cfg(feature = "split6-lab")]
+    {
+        r[1689] = r[11];
+        r[1690] = status[0] & 3;
+        r[1691..1696].copy_from_slice(&status[5..10]);
+        r[1696] = status[1] | status[3];
+    }
     r[16..19].copy_from_slice(&status[..3]);
     r[24] = status[3];
     #[cfg(feature = "ref6-lab")]

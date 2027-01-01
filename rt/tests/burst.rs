@@ -98,9 +98,31 @@ fn last_chip_boundary() {
         assert!(acquire_compact(&input[..end + 8], Clock::M16).is_ok());
         for n in end - 8..=end + 8 {
             assert_eq!(
+                acquire_cached(&input[..n], Clock::M16, &mut [0; 5]),
+                acquire_compact(&input[..n], Clock::M16)
+            );
+            assert_eq!(
                 acquire_fast(&input[..n], Clock::M16),
                 acquire_compact(&input[..n], Clock::M16)
             );
+        }
+    }
+}
+
+#[test]
+fn reuse() {
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i).unwrap();
+        let mut work = [u32::MAX; 5];
+        assert!(check_work(input, i, 3, &mut work));
+        assert_eq!(
+            acquire_cached(input, Clock::M16, &mut work),
+            acquire_compact(input, Clock::M16)
+        );
+        if i == 14 {
+            assert_eq!(work[..3], [576; 3]);
+            assert!(work[3] > work[4] && work[3] + work[4] <= 1728);
         }
     }
 }

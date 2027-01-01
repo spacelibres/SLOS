@@ -1,5 +1,5 @@
 //! Startup-only digital cursor survey. RX_CTL is stopped and no descriptors
-//! exist yet. Bank 2 must be back with the HP and erased before Chain::prepare.
+//! exist yet. All banks must be back with the HP and erased before Chain::prepare.
 use super::{Sys, delay, now};
 use core::sync::atomic::{Ordering::SeqCst, fence};
 use slos_rt::window::{Window, signed10};
@@ -48,13 +48,13 @@ pub(super) fn measure(sys: &Sys, rows: &mut [u32]) {
     survey(sys, rows, None)
 }
 pub(super) fn survey(sys: &Sys, rows: &mut [u32], route: Option<u32>) {
-    observe(sys, rows, route, |_, _| {})
+    observe(sys, rows, route.map(|s| (s, 0, 4)), |_, _, _| {})
 }
 pub(super) fn observe(
     sys: &Sys,
     rows: &mut [u32],
-    route: Option<u32>,
-    mut capture: impl FnMut(&[u32; N], u32),
+    route: Option<(u32, u32, u8)>,
+    mut capture: impl FnMut(&[u32; N], u32, u32),
 ) {
     // SAFETY: sole peripheral user before timer/LP startup.
     let hp = unsafe { &*esp32c6::HP_SYS::ptr() };
@@ -82,7 +82,12 @@ pub(super) fn observe(
     write(LANES, order);
     assert_eq!(read(LANES), order);
     for (index, row) in rows.as_chunks_mut::<22>().0.iter_mut().enumerate() {
-        let (source, div) = route.map_or_else(|| slos_rt::c6_tap::plan(index), |s| (s, 0));
+        let (source, div, owner) = route.unwrap_or_else(|| {
+            let (s, d) = slos_rt::c6_tap::plan(index);
+            (s, d, 4)
+        });
+        assert!(matches!(owner, 2 | 4) && matches!(div, 0 | 1 | 3) && source < 16);
+        let start = if owner == 2 { 0 } else { 2 * N };
         let route = (src & !0x78000) | (source << 15);
         write(SOURCE, route);
         assert_eq!(read(SOURCE) & !0x3fff, route & !0x3fff);
@@ -95,10 +100,11 @@ pub(super) fn observe(
         let cfg = N as u32 | (div << 15) | (1 << 17);
         write(CTRL, cfg | DONE);
         assert_eq!(read(CTRL) & 0x7ffff, cfg);
-        // SAFETY: lend only bank 2. No CPU bank access until ownership is restored.
-        bank.modify(|_, w| unsafe { w.sram_usage().bits(4) });
+        // SAFETY: one reserved bank only. No CPU access until ownership is restored.
+        bank.modify(|_, w| unsafe { w.sram_usage().bits(owner) });
         fence(SeqCst);
-        assert_eq!(bank.read().bits(), 0x400);
+        let lent = bank.read().bits();
+        assert_eq!(lent, u32::from(owner) << 8);
         write(CTRL, cfg | RUN);
         track(row);
         write(CTRL, 0);
@@ -107,9 +113,9 @@ pub(super) fn observe(
         fence(SeqCst);
         assert_eq!(bank.read().bits(), 0);
         // SAFETY: owner is HP, writer disabled, no descriptors, bounded bank.
-        let words = unsafe { &*mem.add(2 * N).cast::<[u32; N]>() };
+        let words = unsafe { &*mem.add(start).cast::<[u32; N]>() };
         row[21] = slos_rt::c6_tap::period(words);
-        capture(words, row[21]);
+        capture(words, row[21], lent >> 8);
         let mut w = Window::default();
         let mut prev = None;
         let mut high_or = 0u32;
@@ -124,7 +130,7 @@ pub(super) fn observe(
                 p.write_volatile(0);
                 v
             };
-            if (2 * N..3 * N).contains(&i) {
+            if (start..start + N).contains(&i) {
                 if x == MARK {
                     w.push(None, -512, 511);
                     continue;

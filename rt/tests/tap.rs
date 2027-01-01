@@ -84,3 +84,36 @@ fn sweeps() {
     }
     assert!(route_record(&r.replace("17 ", "68 "), 68).is_none());
 }
+
+#[test]
+fn paths() {
+    use slos_rt::c6_tap::{decimation45, path_record, path45};
+    for i in 1..68 {
+        if i % 17 == 0 {
+            continue;
+        }
+        let (s, d, b) = path45(i);
+        let (x, y, z) = path45(i - 1);
+        assert!(u8::from(s != x) + u8::from(d != y) + u8::from(b != z) <= 1);
+    }
+    let base = core::array::from_fn(|i| i as u32);
+    for (div, step) in [(0, 1), (1, 2), (3, 5)] {
+        for k in 0..64 {
+            let mut other = core::array::from_fn(|i| base[(k + i * step) % 64]);
+            assert_eq!(decimation45(&base, &other, div), k as u32);
+            other[63] = 99;
+            assert_eq!(decimation45(&base, &other, div), 64);
+        }
+    }
+    let r = "PATH45 17 0 8 1638 131104 98 2 16384 16384 0 0 0 0 16384 0 0 0 2304 3 0 0 15 64 0 0 0 0 189 189 4 0";
+    assert!(path_record(r, 17).is_some());
+    for (a, b) in [
+        ("189 4 0", "189 2 0"),
+        ("189 4 0", "189 4 1"),
+        ("15 64", "15 32"),
+        ("17 0", "17 1"),
+        ("189 189", "573 573"),
+    ] {
+        assert!(path_record(&r.replace(a, b), 17).is_none());
+    }
+}

@@ -105,13 +105,13 @@ fn matched(body: &[Chip], index: &mut usize, phase: &mut u32, step: u32) -> Opti
 /// then run the unchanged preamble, PLCP and MPDU checks at most three times.
 /// Can miss frames under interference. Use acquire for exhaustive replay.
 pub fn acquire_fast(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
-    ranked::<false>(input, clock)
+    ranked::<false, false>(input, clock, &mut [0; 5])
 }
 
 /// Identical ranking, but carry the whole sample advance once per symbol.
 /// After a valid PLCP, discard a trial if even its last chip cannot fit.
 pub fn acquire_compact(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
-    ranked::<true>(input, clock)
+    ranked::<true, false>(input, clock, &mut [0; 5])
 }
 
 #[inline(always)]
@@ -139,7 +139,71 @@ fn symbol<const COMPACT: bool>(
     Some(z)
 }
 
-fn ranked<const COMPACT: bool>(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+/// Counts complete symbols per ranked candidate, template hits and rebuilds.
+/// Only the sample offsets are cached. Signal values and the FCS are recomputed.
+pub fn acquire_cached(
+    input: &[Chip],
+    clock: Clock,
+    work: &mut [u32; 5],
+) -> Result<Acquisition, Error> {
+    *work = [0; 5];
+    ranked::<true, true>(input, clock, work)
+}
+
+#[derive(Default)]
+struct Template {
+    lower: u32,
+    upper: u32,
+    taps: [usize; 11],
+}
+impl Template {
+    // With a fixed step, tap j selects floor((frac + j*step) / Q).
+    // Intersect its 11 half-open validity intervals. The next symbol
+    // can reuse the offsets only inside the intersection.
+    fn rebuild(&mut self, frac: u32, step: u32) {
+        self.lower = 0;
+        self.upper = 1 << 20;
+        let mut t = frac;
+        for k in &mut self.taps {
+            *k = (t >> 20) as usize;
+            let rem = t & 0xfffff;
+            self.lower = self.lower.max(frac.saturating_sub(rem));
+            self.upper = self.upper.min(frac + 0x100000 - rem);
+            t += step;
+        }
+    }
+    #[inline(always)]
+    fn apply(&self, samples: &[Chip; 16]) -> [i32; 2] {
+        // At M16, 0<=floor((frac + 10*step)/Q)<=15. Index masking
+        // allows a single checked 16-sample load window per symbol.
+        let mut z = [0i32; 2];
+        macro_rules! tap {
+            ($i:literal) => {
+                let [a, b] = samples[self.taps[$i] & 15];
+                z[0] += super::BARKER[$i] * i32::from(a);
+                z[1] += super::BARKER[$i] * i32::from(b);
+            };
+        }
+        tap!(0);
+        tap!(1);
+        tap!(2);
+        tap!(3);
+        tap!(4);
+        tap!(5);
+        tap!(6);
+        tap!(7);
+        tap!(8);
+        tap!(9);
+        tap!(10);
+        z
+    }
+}
+
+fn ranked<const COMPACT: bool, const CACHE: bool>(
+    input: &[Chip],
+    clock: Clock,
+    work: &mut [u32; 5],
+) -> Result<Acquisition, Error> {
     let start = onset(input)?;
     let body = &input[start..];
     let symbols = (body.len() / clock.mhz() as usize).min(192 + 8 * 1504);
@@ -175,7 +239,7 @@ fn ranked<const COMPACT: bool>(input: &[Chip], clock: Clock) -> Result<Acquisiti
             }
         }
     }
-    for trial in best {
+    for (candidate, trial) in best.into_iter().enumerate() {
         if trial.score == 0 {
             break;
         }
@@ -187,11 +251,32 @@ fn ranked<const COMPACT: bool>(input: &[Chip], clock: Clock) -> Result<Acquisiti
                 || ((u64::from(trial.phase) + last as u64 * u64::from(trial.step)) >> 20)
                     < body.len() as u64
         };
-        if let Ok(frame) = super::demod_checked(
-            0,
-            || symbol::<COMPACT>(body, &mut index, &mut fraction, trial.step),
-            fits,
-        ) {
+        let mut cache = Template::default();
+        let mut next = || {
+            let z = if CACHE
+                && clock == Clock::M16
+                && let Some(window) = body.get(index..)?.first_chunk::<16>()
+            {
+                if fraction >= cache.lower && fraction < cache.upper {
+                    work[3] += 1;
+                } else {
+                    cache.rebuild(fraction, trial.step);
+                    work[4] += 1;
+                }
+                let v = cache.apply(window);
+                let t = fraction + 11 * trial.step;
+                index += (t >> 20) as usize;
+                fraction = t & 0xfffff;
+                v
+            } else {
+                symbol::<COMPACT>(body, &mut index, &mut fraction, trial.step)?
+            };
+            if CACHE {
+                work[candidate] += 1;
+            }
+            Some(z)
+        };
+        if let Ok(frame) = super::demod_checked(0, &mut next, fits) {
             return Ok(Acquisition {
                 start_sample: start,
                 trial_ppm: trial.ppm,
@@ -200,4 +285,37 @@ fn ranked<const COMPACT: bool>(input: &[Chip], clock: Clock) -> Result<Acquisiti
         }
     }
     Err(Error::Sync)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn template_boundaries() {
+        // Every change of any of the eleven floor functions starts a new
+        // interval. Check each side of every boundary for all M16 trials.
+        for ppm in [0, -100, 100, -200, 200, -50, 50, -150, 150] {
+            let step = ((Q * 16 * ((1_000_000 + ppm) as u64) + 5_500_000) / 11_000_000) as u32;
+            assert!(step <= 1_526_000);
+            for chip in 0..11u32 {
+                let boundary = (chip * step).wrapping_neg() & 0xfffff;
+                for frac in [boundary, boundary.wrapping_sub(1) & 0xfffff] {
+                    let mut plan = Template::default();
+                    plan.rebuild(frac, step);
+                    assert!(plan.lower <= frac && frac < plan.upper && plan.upper <= 1 << 20);
+                    let offsets =
+                        |p: u32| core::array::from_fn(|j| ((p + j as u32 * step) >> 20) as usize);
+                    assert_eq!(plan.taps, offsets(plan.lower));
+                    assert_eq!(plan.taps, offsets(plan.upper - 1));
+                    assert!(plan.taps.iter().all(|&x| x < 16));
+                    if plan.lower != 0 {
+                        assert_ne!(plan.taps, offsets(plan.lower - 1));
+                    }
+                    if plan.upper != 1 << 20 {
+                        assert_ne!(plan.taps, offsets(plan.upper));
+                    }
+                }
+            }
+        }
+    }
 }

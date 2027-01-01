@@ -155,6 +155,8 @@ impl Meter {
 /// Read-only RX end evidence. Never export metadata or hardware addresses.
 pub(in crate::port::wifi) struct Ends {
     before: [u32; 6],
+    #[cfg(feature = "split6-lab")]
+    previous: [u32; 6],
     last: u32,
 }
 fn end_fields() -> [u32; 6] {
@@ -178,7 +180,12 @@ impl Ends {
     pub(in crate::port::wifi) fn new(row: &mut [u32]) -> Self {
         let before = end_fields();
         row[2] = mask(before, [0; 6]);
-        Self { before, last: 0 }
+        Self {
+            before,
+            last: 0,
+            #[cfg(feature = "split6-lab")]
+            previous: before,
+        }
     }
     pub(in crate::port::wifi) fn poll(&mut self, us: u32, row: &mut [u32]) {
         // Exactly 7,500 deadlines in the first 240 ms. No retries after RX stop.
@@ -186,6 +193,12 @@ impl Ends {
             return;
         }
         let v = end_fields();
+        #[cfg(feature = "split6-lab")]
+        {
+            // row starts at index 231. First field after 34 path records.
+            row[1688 - 231] += u32::from(self.previous != v);
+            self.previous = v;
+        }
         row[0] += 1;
         row[1] = row[1].max(us - self.last);
         self.last = us;

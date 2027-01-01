@@ -180,3 +180,7 @@ The dedicated split6 RAM image uses the untuned test selector only while the TX 
 ### 0.0.44
 
 The untuned selector and baseband sweeps run separately before the RX queue is published. Fixed USB commands expose frozen statistics only. The 64-word reference stays on the board. Readback and a matching offset cannot establish an antenna path. The compact search checks the last chip only after header validation and retains all frame checks. The normal RAM image was restored. No Flash, vendor PHY, RF calibration, gain table writes or transmissions were authorized for this run.
+
+### 0.0.45
+
+Only one of the two previously verified SRAM destinations is lent to the writer at a time. The HP checks ownership, untouched guard regions and erasure before publishing RX descriptors. A change in end fields is a polled observation. Classify wireless reception separately from the USB and synthetic fixtures. The cache stores only integer sample offsets, with independent bounds, status, length and FCS checks. Hardware permission expires with this version.

@@ -173,20 +173,72 @@ pub fn route_record(line: &str, i: usize) -> Option<[u32; 28]> {
     validate(row[..22].try_into().ok()?, i, (route44(i), 0))?;
     let [x, y, cov, shift, before, after]: [u32; 6] = row[22..].try_into().ok()?;
     let expected = if i % 34 < 17 { 0x23d } else { 0xbd };
+    if before != expected || after != expected || (row[21] != 64 && shift != 64) {
+        return None;
+    }
+    valid_stats(&row, i, x, y, cov, shift).then_some(row)
+}
+fn valid_stats(row: &[u32], i: usize, x: u32, y: u32, cov: u32, shift: u32) -> bool {
     let bound = 1023 * 1023 * 1024;
-    if i >= 68
-        || before != expected
-        || after != expected
+    !(i >= 68
         || shift > 64
-        || (row[21] != 64 && shift != 64)
         || (i.is_multiple_of(17) && row[21] == 64 && shift != 0)
         || x > bound
         || y > bound
         || i64::from(cov as i32).pow(2) > i64::from(x + 1) * i64::from(y + 1)
         || (row[8] == 0 && x != 0)
-        || (row[9] == 0 && y != 0)
-    {
-        return None;
-    }
-    Some(row)
+        || (row[9] == 0 && y != 0))
+}
+
+/// Source, divider field, SRAM ownership field. Only one changes per step.
+pub fn path45(i: usize) -> (u32, u32, u8) {
+    let j = i % 17;
+    let (a, b) = if i < 34 { (4, 6) } else { (6, 4) };
+    let route = match j {
+        3..=5 | 9 => a,
+        6..=8 | 10 => b,
+        _ => 15,
+    };
+    let div = match j {
+        12 => 1,
+        14 => 3,
+        _ => 0,
+    };
+    let owner = if matches!(j, 1 | 4 | 7) { 2 } else { 4 };
+    (route, div, owner)
+}
+
+/// Predict the stored cycle at 80, 40 or 16 positions per microsecond.
+/// No inferred RF sample rate. 64 means no exact match.
+pub fn decimation45(base: &[u32; 64], cycle: &[u32; 64], div: u32) -> u32 {
+    let step = match div {
+        0 => 1,
+        1 => 2,
+        3 => 5,
+        _ => return 64,
+    };
+    (0..64)
+        .find(|k| {
+            cycle
+                .iter()
+                .enumerate()
+                .all(|(j, v)| base[(k + step * j) % 64] == *v)
+        })
+        .unwrap_or(64) as u32
+}
+
+pub fn path_record(line: &str, i: usize) -> Option<[u32; 30]> {
+    let row: [u32; 30] = crate::c6_reference::fields(line, "PATH45", i)?;
+    let (route, div, owner) = path45(i);
+    validate(row[..22].try_into().ok()?, i, (route, div))?;
+    let [x, y, cov, shift, before, after, bank, jumps]: [u32; 8] = row[22..].try_into().ok()?;
+    let expected = if i % 34 < 17 { 573 } else { 189 };
+    (valid_stats(&row, i, x, y, cov, shift)
+        && before == expected
+        && after == expected
+        && bank == u32::from(owner)
+        && jumps <= row[8]
+        && (row[10] > 8 || jumps == 0)
+        && (shift == 64 || row[21] == if div == 1 { 32 } else { 64 }))
+    .then_some(row)
 }

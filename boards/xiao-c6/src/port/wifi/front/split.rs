@@ -107,28 +107,35 @@ pub(in crate::port::wifi) fn clock(sys: &Sys, r: &mut Row) {
 // No tuning, descriptors or simultaneous test and baseband bits. Retain a
 // single periodic reference locally only until this sweep ends.
 fn routes(sys: &Sys, r: &mut Row, test: bool) {
-    use slos_rt::c6_tap::{lane_stats, rotation, route44};
+    use slos_rt::c6_tap::{decimation45, lane_stats, path45};
     let mut reference = None;
     let bank = usize::from(!test) * 17;
     let direction = usize::from(r[88] == 5) * 34;
     let expected = if test { 0x23d } else { 0xbd };
     for j in 0..17 {
         let i = direction + bank + j;
-        let p = 668 + (bank + j) * 28;
-        let (capture, extra) = r[p..p + 28].split_at_mut(22);
+        let p = 668 + (bank + j) * 30;
+        let (capture, extra) = r[p..p + 30].split_at_mut(22);
         extra[4] = control();
         assert_eq!(extra[4], expected);
-        let route = route44(i);
-        wifi::tap::observe(sys, capture, Some(route), |words, period| {
+        let route = path45(i);
+        wifi::tap::observe(sys, capture, Some(route), |words, period, owner| {
+            extra[6] = owner;
+            extra[7] = words
+                .windows(2)
+                .filter(|w| {
+                    slos_rt::window::signed10(w[0]).abs_diff(slos_rt::window::signed10(w[1])) > 8
+                })
+                .count() as u32;
             extra[..3].copy_from_slice(&lane_stats(words));
             extra[3] = 64;
-            if period == 64 {
+            if period == if route.1 == 1 { 32 } else { 64 } {
                 let cycle: &[u32; 64] = words[..64].try_into().unwrap();
                 if j == 0 {
                     reference = Some(*cycle);
                 }
                 if let Some(base) = &reference {
-                    extra[3] = rotation(base, cycle);
+                    extra[3] = decimation45(base, cycle, route.1);
                 }
             }
         });

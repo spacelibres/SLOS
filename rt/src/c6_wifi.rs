@@ -13,6 +13,10 @@ pub fn rx_fcs(bytes: &[u8]) -> bool {
     classify(bytes) == Some(Kind::Data)
 }
 fn checked_data(bytes: &[u8]) -> Option<&[u8]> {
+    checked_mpdu(envelope(bytes)?)
+}
+/// Status and bounds only. The FCS is a separate check.
+fn envelope(bytes: &[u8]) -> Option<&[u8]> {
     let header = bytes.get(..84)?;
     let extra = u16::from_le_bytes([header[33], header[34]]) as usize;
     let rest = bytes.get(84 + extra..)?;
@@ -20,7 +24,44 @@ fn checked_data(bytes: &[u8]) -> Option<&[u8]> {
         return None;
     }
     let len = usize::from(u16::from_le_bytes([rest[0], rest[1]]) & 0x3fff);
-    checked_mpdu(rest.get(8..8 + len)?)
+    if !(HEADER + FCS..=MAX_RAW + FCS).contains(&len) {
+        return None;
+    }
+    rest.get(8..8 + len)
+}
+pub fn length_and_fcs(bytes: &[u8]) -> Option<(u32, bool)> {
+    let frame = envelope(bytes)?;
+    Some((frame.len() as u32, checked_mpdu(frame).is_some()))
+}
+
+/// Relate independent aggregate fields to the existing PHY and ENDS rows.
+/// A transition in polled metadata is not a latched receive-end interrupt.
+pub fn layer45(line: &str, i: usize, phy: &str, ends: [u32; 5]) -> Option<[u32; 9]> {
+    let r: [u32; 9] = crate::c6_reference::fields(line, "LAYER", i)?;
+    let [changes, events, returned, n0, n1, l0, l1, fcs, classified] = r;
+    let field = |j| phy.split_ascii_whitespace().nth(j)?.parse::<u32>().ok();
+    if i >= 4
+        || changes > ends[0]
+        || (changes == 0) != (ends[4] == 0)
+        || events != field(19)?
+        || returned != field(24)? & 3
+        || classified != field(25)? | field(5)?
+        || classified & !fcs != 0
+        || fcs & !returned != 0
+    {
+        return None;
+    }
+    for (j, (n, len)) in [(n0, l0), (n1, l1)].into_iter().enumerate() {
+        if (returned >> j & 1 != 0) != (n != 0)
+            || n > 1700
+            || (len != 0
+                && (!(HEADER + FCS..=MAX_RAW + FCS).contains(&(len as usize)) || len + 92 > n))
+            || (fcs >> j & 1 != 0 && len == 0)
+        {
+            return None;
+        }
+    }
+    Some(r)
 }
 
 pub(crate) fn checked_mpdu(frame: &[u8]) -> Option<&[u8]> {

@@ -54,9 +54,9 @@ impl Chain {
         unsafe { core::ptr::without_provenance::<u32>(self.base + off).read_volatile() }
     }
     /// Only after MAC reset, zero NEXT and the original base readback.
-    pub(super) fn retire(self) -> [u32; 5] {
+    pub(super) fn retire(self) -> [u32; 10] {
         fence(SeqCst);
-        let mut status = [0; 5];
+        let mut status = [0; 10];
         for i in 0..2 {
             let d = FIRST + i * 32;
             let buf = BUFFER + i * PITCH;
@@ -82,6 +82,14 @@ impl Chain {
                 // SAFETY: RX is quiescent, use only the known local buffer.
                 let bytes =
                     unsafe { core::slice::from_raw_parts((self.base + buf) as *const u8, n) };
+                #[cfg(feature = "split6-lab")]
+                {
+                    status[5 + i] = n as u32;
+                    if let Some((len, valid)) = slos_rt::c6_wifi::length_and_fcs(bytes) {
+                        status[7 + i] = len;
+                        status[9] |= u32::from(valid) << i;
+                    }
+                }
                 match slos_rt::c6_wifi::classify(bytes) {
                     Some(slos_rt::c6_wifi::Kind::Data) => status[1] |= 1 << i,
                     Some(slos_rt::c6_wifi::Kind::Beacon) if cfg!(feature = "phy-lab") => {

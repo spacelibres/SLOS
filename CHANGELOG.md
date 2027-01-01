@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.45 · 2027-01-01
+
+- 中文 · 验证两块 SRAM 的写入位置与分频后的周期序列。拆分接收结束字段变化、队列归还、长度与 FCS 证据。加入 16 MS/s DSSS 码片位置缓存和 MCP 复算。真实无线帧仍为零。[实测报告](verification/v45/README.md)
+- English · Verified SRAM routing and decimated digital cycles, separated RX evidence by stage and added exact reuse of sample offsets for synthetic DSSS. No verified air link.
+- 日本語 · SRAM の書き込み先と分周後の系列を検証しました。受信段階ごとの記録、チップ位置の再利用、MCP による再検証を追加しました。
+
 ## 0.0.44 · 2027-01-01
 
 - 中文 · 新增 16 路正反对照、64 字循环匹配、双路方差与协方差。优化 DSSS 采样推进与截断判定，分开测量损坏帧和截断帧。MCP 复核接收实验与恢复记录。未收到有效无线帧。[实测报告](verification/v44/README.md)

@@ -578,7 +578,19 @@ fn main() -> Result<()> {
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
+    let mut end_rows = [[0; 5]; 4];
     if mode != "stall" {
+        let cache = request(p, b"SL45D")?;
+        if mode == "drift" {
+            println!("{cache}");
+            if request(p, b"SL45D")? != cache
+                || slos_rt::dsss::burst::lab::cached45(&cache).is_none()
+            {
+                return Err("invalid cache".into());
+            }
+        } else if cache != "DENY" {
+            return Err("unexpected cache".into());
+        }
         let burst = request(p, b"SL44D")?;
         if mode == "drift" {
             use slos_rt::dsss::burst::lab::{COUNT, SIZE, check_method, fill, timing44};
@@ -596,6 +608,9 @@ fn main() -> Result<()> {
         } else if burst != "DENY" {
             return Err("unexpected burst test".into());
         }
+        if mode != "split6" && request(p, b"S45L0")? != "DENY" {
+            return Err("unexpected layer".into());
+        }
         let digital = request(p, b"SL41B")?;
         if mode == "dsss" {
             use slos_rt::dsss::fixture::{CASE_COUNT, SIZE, check, verify};
@@ -611,12 +626,12 @@ fn main() -> Result<()> {
             return Err("unexpected baseband test".into());
         }
         for i in 0..if mode == "split6" { 68u8 } else { 1 } {
-            let cmd = [b'S', b'4', b'4', b'0' + i / 17, b'A' + i % 17];
+            let cmd = [b'S', b'4', b'5', b'0' + i / 17, b'A' + i % 17];
             let row = request(p, &cmd)?;
             if mode == "split6" {
                 println!("{row}");
                 if request(p, &cmd)? != row
-                    || slos_rt::c6_tap::route_record(&row, i.into()).is_none()
+                    || slos_rt::c6_tap::path_record(&row, i.into()).is_none()
                 {
                     return Err("invalid route".into());
                 }
@@ -654,7 +669,7 @@ fn main() -> Result<()> {
                 return Err("unstable RX end fields".into());
             }
             println!("{row}");
-            slos_rt::c6_meter::ends(&row).ok_or("invalid RX end fields")?;
+            end_rows = slos_rt::c6_meter::ends(&row).ok_or("invalid RX end fields")?;
         } else if row != "DENY" {
             return Err("unexpected RX end fields".into());
         }
@@ -796,6 +811,18 @@ fn main() -> Result<()> {
             let row = request(p, cmd)?;
             println!("{row}");
             records.push(row);
+        }
+        if mode == "split6" {
+            for i in 0..4 {
+                let cmd = [b'S', b'4', b'5', b'L', b'0' + i as u8];
+                let row = request(p, &cmd)?;
+                println!("{row}");
+                if request(p, &cmd)? != row
+                    || slos_rt::c6_wifi::layer45(&row, i, &records[i], end_rows[i]).is_none()
+                {
+                    return Err("layer mismatch".into());
+                }
+            }
         }
         if let Some((map, rows)) = evidence {
             slos_rt::c6_gain::verify(

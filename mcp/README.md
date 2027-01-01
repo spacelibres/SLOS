@@ -122,3 +122,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.44
 
 Read `slos_c6_verify({}).rx_v44` for the [paired trials](../verification/v44/README.md). Each `trials[].survey.routes` has four sweeps of 17 rows. `shift` is an exact cyclic offset within a sweep, or null when unavailable. Divide `variance4096` and signed `covariance4096` by 4096. Compare `digital.baseline`, `digital.ranked` and `digital.compact` on synthetic cases only. `normal` validates the final 32-frame ADC check. Replay checks the recorded image identifiers for consistency and has no live board access.
+
+### 0.0.45
+
+Use `slos_c6_verify({}).rx_v45` for [the paired runs](../verification/v45/README.md). In `trials[].survey.routes[].rows`, compare `owner`, `divider`, `period`, `shift` and `jumps` within a group. Null shift means no exact comparison. Read `layers` alongside `ends`. Changes between polls may be missed. Use `digital.damaged_work` for the three candidate symbol counts and the cache hit and rebuild totals. The replay recomputes these counts and the synthetic verdicts, without board access.

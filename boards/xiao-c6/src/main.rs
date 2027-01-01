@@ -239,16 +239,22 @@ fn main() -> ! {
     wdt.feed();
     #[cfg(feature = "drift-lab")]
     let burst = {
-        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_method, fill};
+        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_work, fill};
         static SCRATCH: StaticCell<Buffer> = StaticCell::new();
         let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
-        let mut times = [[0u32; 6]; 3];
+        let mut times = [[0u32; 6]; 4];
+        let mut damaged = [0u32; 5];
         for i in 0..COUNT {
             let input = fill(buf, i).unwrap();
-            for j in [i % 3, (i + 1) % 3, (i + 2) % 3] {
+            for offset in 0..4 {
+                let j = (i + offset) % 4;
+                let mut work = [0; 5];
                 let t = now();
-                let passed = check_method(input, i, j);
+                let passed = check_work(input, i, j, &mut work);
                 let us = (now() - t) as u32;
+                if i == 14 && j == 3 {
+                    damaged = work;
+                }
                 let slot = &mut times[j];
                 slot[0] |= u32::from(passed) << i;
                 slot[1 + usize::from(i >= VALID)] += us;
@@ -259,7 +265,7 @@ fn main() -> ! {
                 wdt.feed();
             }
         }
-        times
+        (times, damaged)
     };
     #[cfg(feature = "dsss-lab")]
     let digital = {
@@ -558,9 +564,17 @@ fn main() -> ! {
         pos = 0;
         match &cmd {
             #[cfg(feature = "drift-lab")]
+            b"SL45D" => {
+                tx.write_str("CACHE 0").unwrap();
+                for v in burst.0[3].iter().chain(&burst.1) {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "drift-lab")]
             b"SL44D" => {
                 tx.write_str("COST 0").unwrap();
-                for v in burst.iter().flatten() {
+                for v in burst.0[..3].iter().flatten() {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();
@@ -570,11 +584,20 @@ fn main() -> ! {
                 writeln!(tx, "DSSS synthetic {} {}", digital.0, digital.1).unwrap();
             }
             #[cfg(feature = "split6-lab")]
-            [b'S', b'4', b'4', b'0'..=b'3', b'A'..=b'Q'] => {
+            [b'S', b'4', b'5', b'L', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "LAYER {i}").unwrap();
+                for v in &wifi[i][1688..] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "split6-lab")]
+            [b'S', b'4', b'5', b'0'..=b'3', b'A'..=b'Q'] => {
                 let i = usize::from(cmd[3] - b'0') * 17 + usize::from(cmd[4] - b'A');
-                let p = 668 + i % 34 * 28;
-                write!(tx, "ROUTE {i}").unwrap();
-                for v in &wifi[1 + i / 34][p..p + 28] {
+                let p = 668 + i % 34 * 30;
+                write!(tx, "PATH45 {i}").unwrap();
+                for v in &wifi[1 + i / 34][p..p + 30] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();

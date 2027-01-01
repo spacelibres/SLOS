@@ -61,6 +61,17 @@ fn envelope() {
         append_fcs(&mut bytes[frame..], 32).unwrap();
         let end = frame + 36;
         assert!(rx_fcs(&bytes[..end]));
+        assert_eq!(
+            slos_rt::c6_wifi::length_and_fcs(&bytes[..end]),
+            Some((36, true))
+        );
+        bytes[end - 1] ^= 1;
+        assert_eq!(
+            slos_rt::c6_wifi::length_and_fcs(&bytes[..end]),
+            Some((36, false))
+        );
+        assert_eq!(slos_rt::c6_wifi::length_and_fcs(&bytes[..end - 1]), None);
+        bytes[end - 1] ^= 1;
         for n in 0..end {
             assert!(!rx_fcs(&bytes[..n]));
         }
@@ -72,5 +83,24 @@ fn envelope() {
         bytes[frame] = 0x80;
         append_fcs(&mut bytes[frame..], 32).unwrap();
         assert!(!rx_fcs(&bytes));
+    }
+}
+
+#[test]
+fn distinct_evidence() {
+    use slos_rt::c6_wifi::layer45;
+    let phy = "PHY 1 129 129 1 0 250 WIFI 0 16383999 16383999 3 1 5 8519936 131328 2147483648 131328 250000 16384 131360 131328 1082261760 1 17 1 0 1 rf=0";
+    let ends = [7500, 40, 48, 49, 1];
+    let row = "LAYER 1 2 16384 1 128 0 36 0 1 1";
+    assert!(layer45(row, 1, phy, ends).is_some());
+    for (a, b) in [
+        (" 2 ", " 0 "),
+        ("16384", "0"),
+        ("128", "127"),
+        ("36", "0"),
+        ("0 1 1", "0 0 1"),
+        (" 1 128", " 3 128"),
+    ] {
+        assert!(layer45(&row.replace(a, b), 1, phy, ends).is_none());
     }
 }

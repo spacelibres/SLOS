@@ -72,11 +72,15 @@ pub fn check_with(input: &[Chip], i: usize, fast: bool) -> bool {
     check_method(input, i, usize::from(fast))
 }
 pub fn check_method(input: &[Chip], i: usize, method: usize) -> bool {
+    check_work(input, i, method, &mut [0; 5])
+}
+pub fn check_work(input: &[Chip], i: usize, method: usize, work: &mut [u32; 5]) -> bool {
     let input = core::hint::black_box(input);
     let got = match method {
         0 => acquire(input, Clock::M16),
         1 => super::acquire_fast(input, Clock::M16),
         2 => super::acquire_compact(input, Clock::M16),
+        3 => super::acquire_cached(input, Clock::M16, work),
         _ => return false,
     };
     if i >= VALID {
@@ -122,17 +126,35 @@ pub fn timing(line: &str) -> Option<[[u32; 4]; 2]> {
 pub fn timing44(line: &str) -> Option<[[u32; 6]; 3]> {
     let row: [u32; 18] = crate::c6_reference::fields(line, "COST", 0)?;
     let times = *row.as_chunks::<6>().0.first_chunk::<3>()?;
-    for [mask, yes, no, peak, damaged, short] in times {
-        if mask != (1 << COUNT) - 1
-            || !(1..1_000_000).contains(&peak)
-            || !(12..=12 * peak).contains(&yes)
-            || !(1..=peak).contains(&damaged)
-            || !(1..=peak).contains(&short)
-            || !(2..=2 * peak).contains(&no.checked_sub(damaged + short)?)
-            || (peak > damaged.max(short) && yes < peak + 11 && no - damaged - short < peak + 1)
-        {
+    for t in times {
+        valid_time(t)?;
+    }
+    Some(times)
+}
+fn valid_time([mask, yes, no, peak, damaged, short]: [u32; 6]) -> Option<()> {
+    if mask != (1 << COUNT) - 1
+        || !(1..1_000_000).contains(&peak)
+        || !(12..=12 * peak).contains(&yes)
+        || !(1..=peak).contains(&damaged)
+        || !(1..=peak).contains(&short)
+        || !(2..=2 * peak).contains(&no.checked_sub(damaged + short)?)
+        || (peak > damaged.max(short) && yes < peak + 11 && no - damaged - short < peak + 1)
+    {
+        return None;
+    }
+    Some(())
+}
+/// Recompute all synthetic results and the damaged-frame work counters.
+pub fn cached45(line: &str) -> Option<[u32; 11]> {
+    let r: [u32; 11] = crate::c6_reference::fields(line, "CACHE", 0)?;
+    valid_time(r[..6].try_into().ok()?)?;
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i)?;
+        let mut work = [0; 5];
+        if !check_work(input, i, 3, &mut work) || (i == 14 && work != r[6..]) {
             return None;
         }
     }
-    Some(times)
+    Some(r)
 }

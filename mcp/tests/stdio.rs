@@ -64,6 +64,30 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let path = &rx["rx_v45"];
+    assert_eq!(path["normal"]["samples"], 1024);
+    assert_eq!(path["rf_verified"], false);
+    assert_eq!(path["digital"]["damaged_work"]["hits"], 1715);
+    assert_eq!(path["digital"]["cached"]["damaged_us"], 4314);
+    assert_eq!(path["trials"].as_array().unwrap().len(), 2);
+    for trial in path["trials"].as_array().unwrap() {
+        let layers = trial["layers"].as_array().unwrap();
+        assert_eq!(layers.len(), 4);
+        assert!(
+            layers
+                .iter()
+                .all(|r| r["returned_mask"] == 0 && r["fcs_mask"] == 0)
+        );
+        let sweeps = trial["survey"]["routes"].as_array().unwrap();
+        assert_eq!(sweeps.len(), 4);
+        for s in sweeps {
+            let rows = s["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 17);
+            for row in rows {
+                assert_eq!(row["shift"].is_null(), s["test"] == true);
+            }
+        }
+    }
     let routes = &rx["rx_v44"];
     assert_eq!(routes["rf_verified"], false);
     assert_eq!(routes["normal"]["samples"], 1024);

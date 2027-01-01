@@ -2329,4 +2329,48 @@ theorem compact44_order (i : ℕ) :
 #print axioms compact44_fits
 #print axioms compact44_order
 
+theorem path45_bounds (j : ℕ) (h : j < 34) :
+    668+30*j+30 ≤ 1688 ∧ 1688+9 = (1697:ℕ) := by omega
+
+theorem path45_bank (bank i : ℕ) (hb : bank = 0 ∨ bank = 2) (hi : i < 16384) :
+    bank*16384+i < 65536 ∧ (bank*16384+i)/16384 = bank := by omega
+
+theorem path45_half (a b : ℕ) (ha : a < 32) (hb : b < 32)
+    (h : 2*a%64 = 2*b%64) : a=b := by omega
+
+theorem path45_fifth (n : ℕ) : (13*(5*n%64))%64 = n%64 := by omega
+
+theorem path45_shift (j k : ℕ) (hj : j < 64) (hk : k < 64) :
+    k+5*j < 384 ∧ (k+5*j)%64 < 64 := by omega
+
+theorem layer45_payload (n len extra : ℕ) (hn : n ≤ 1700) (h : 92+extra+len ≤ n)
+    (hl : 28 ≤ len) : 92+extra+(len-4)+4 ≤ n ∧ extra ≤ 1580 := by omega
+
+theorem layer45_edges (n edges : ℕ) (h : edges ≤ n) (hn : n < 7500) :
+    edges+1 ≤ n+1 ∧ edges+1 ≤ 7500 := by omega
+
+theorem cache45_window (x lo hi v : ℕ)
+    (h1 : lo ≤ x ∧ x ≤ hi) (h2 : lo ≤ v ∧ v ≤ hi)
+    (h3 : lo/1048576 = hi/1048576) : x/1048576 = v/1048576 := by omega
+
+theorem cache45_offset (frac chip step : ℕ) (hf : frac < 1048576)
+    (hc : chip ≤ 10) (hs : step ≤ 1526000) :
+    (frac+chip*step)/1048576 < 16 := by
+  have h : chip*step ≤ 10*1526000 := Nat.mul_le_mul hc hs
+  omega
+
+theorem cache45_carry (frac step : ℕ) (hf : frac < 1048576) (hs : step ≤ 1526000) :
+    frac+step*11 < 2^32 ∧ (frac+step*11)/1048576 ≤ 17 := by omega
+
+#print axioms path45_bounds
+#print axioms path45_bank
+#print axioms path45_half
+#print axioms path45_fifth
+#print axioms path45_shift
+#print axioms layer45_payload
+#print axioms layer45_edges
+#print axioms cache45_window
+#print axioms cache45_offset
+#print axioms cache45_carry
+
 end SLOS
