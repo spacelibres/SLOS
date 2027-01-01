@@ -3032,4 +3032,40 @@ theorem rx63_layout (stage field : ℕ) (hs : stage < 4) (hf : field < 3) :
 #print axioms rx63_select
 #print axioms rx63_layout
 
+-- Startup record 0 lives separately. Four 8-word active snapshots share
+-- two rows. The offsets neither overlap each other nor reach the MAC data.
+theorem rx64_layout (i k : ℕ) (hi : 1 ≤ i) (ht : i ≤ 4) (hk : k < 8) :
+    let row := 1 + (i - 1) / 2
+    let col := 383 + ((i - 1) % 2) * 8 + k
+    (row = 1 ∨ row = 2) ∧ 383 ≤ col ∧ col < 399 ∧
+    (row - 1) * 2 + (col - 383) / 8 + 1 = i ∧ (col - 383) % 8 = k := by
+  omega
+
+-- A changing comparator byte cannot change the coarse pair or the table byte.
+theorem rx64_status (lo cmp tab : ℕ) (hl : lo < 65536) (hc : cmp < 256) (ht : tab < 256) :
+    let word := lo + 65536 * cmp + 16777216 * tab
+    word < 2^32 ∧ word % 65536 = lo ∧ word / 65536 % 256 = cmp ∧
+    word / 16777216 = tab := by
+  omega
+
+-- Check only the PLL control supply transition. Bit 28 is the TX supply.
+theorem rx64_gate :
+    (0x0c000000 + 2^31 : ℕ) = 0x8c000000 ∧
+    (0x8c000000 : ℕ) / 2^28 % 2 = 0 ∧
+    (0x8c000000 : ℕ) - 2^31 = 0x0c000000 := by
+  decide
+
+#print axioms rx64_layout
+#print axioms rx64_status
+#print axioms rx64_gate
+
+-- Conditional on fresh calibration with the specific REF61 parameters.
+-- A retained filter value does not uniquely identify the input measurement.
+theorem rx64_filter (raw : ℕ) (hr : raw < 64) :
+    min 30 ((820 * (min raw 40 + 56)) / 3744 - 8) = 10 ↔
+    27 ≤ raw ∧ raw ≤ 30 := by
+  omega
+
+#print axioms rx64_filter
+
 end SLOS

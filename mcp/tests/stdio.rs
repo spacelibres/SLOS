@@ -64,6 +64,21 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let path = &rx["rfpath_v64"];
+    assert_eq!(path["before"], path["after_pure"]);
+    assert_eq!(path["pure"]["rf_path"].as_array().unwrap().len(), 5);
+    assert_eq!(path["xor"], json!([0, 0, 0, 0, 0, 44, 20, 20]));
+    assert_eq!(path["separate_reference"]["callbacks"], 15);
+    assert_eq!(path["separate_reference"]["raw_fcs"], false);
+    assert_eq!(path["reference_live_analog"], false);
+    assert_eq!(path["target_beacon_verified"], false);
+    assert_eq!(path["after_reference"]["bbpll4"], 107);
+    assert_eq!(
+        path["filter_model"]["compatible_rc_if_fresh"],
+        json!([27, 28, 29, 30])
+    );
+    assert!(path["filter_model"]["measured_rc"].is_null());
+    assert_eq!(path["bb_gate_bit28_observed"], false);
     let adc = &rx["bbadc_v63"];
     assert_eq!(adc["target_beacon_verified"], false);
     assert_eq!(adc["history"]["simultaneous"], false);

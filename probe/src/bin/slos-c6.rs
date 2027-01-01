@@ -538,6 +538,8 @@ fn main() -> Result<()> {
         Some("--reverse6") => "reverse6",
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
+        Some("--rfpath6") => "rfpath6",
+        Some("--retained") => "retained",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
@@ -574,7 +576,19 @@ fn main() -> Result<()> {
     let image_mode = mode;
     let index = matches!(image_mode, "index6" | "reverse6");
     let adc = matches!(image_mode, "bbadc6" | "rate6");
-    let clock_trial = adc || index || matches!(image_mode, "free6" | "fe6" | "analog6");
+    if image_mode == "retained" {
+        let reply = request(p, b"S64R?")?;
+        if reply != format!("SLOS C6 {} retained rf=0", env!("CARGO_PKG_VERSION")) {
+            return Err("retained image mismatch".into());
+        }
+        println!("{reply}");
+        let row = line(p)?;
+        println!("{row}");
+        slos_rt::c6_rfpath::verify(&row, 0).ok_or("invalid retained snapshot")?;
+        return Ok(());
+    }
+    let rfpath = image_mode == "rfpath6";
+    let clock_trial = rfpath || adc || index || matches!(image_mode, "free6" | "fe6" | "analog6");
     let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
@@ -655,7 +669,26 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S63A1")? != "DENY" {
         return Err("unexpected ADC controls".into());
     }
-    if adc || index || image_mode == "analog6" {
+    if rfpath {
+        let mut path = Vec::new();
+        for i in 0..5u8 {
+            let cmd = [b'S', b'6', b'4', b'P', b'0' + i];
+            let row = request(p, &cmd)?;
+            if request(p, &cmd)? != row {
+                return Err("unstable receive path record".into());
+            }
+            println!("{row}");
+            path.push(
+                slos_rt::c6_rfpath::verify(&row, usize::from(i)).ok_or("analog control pair")?,
+            );
+        }
+        if !slos_rt::c6_rfpath::check(path.try_into().map_err(|_| "path length")?) {
+            return Err("analog controls changed".into());
+        }
+    } else if mode != "stall" && request(p, b"S64P0")? != "DENY" {
+        return Err("unexpected analog bank access".into());
+    }
+    if rfpath || adc || index || image_mode == "analog6" {
         for i in 0..20u8 {
             let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
             let row = request(p, &cmd)?;

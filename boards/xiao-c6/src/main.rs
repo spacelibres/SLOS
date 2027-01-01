@@ -22,6 +22,10 @@ mod port;
     all(feature = "sync6-lab", feature = "buf6-lab"),
     all(feature = "live6-lab", feature = "hold6-lab"),
     all(feature = "index6-lab", feature = "bbadc6-lab"),
+    all(
+        feature = "rfpath6-lab",
+        any(feature = "index6-lab", feature = "bbadc6-lab")
+    ),
     all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
@@ -131,6 +135,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "rfpath6-lab") {
+    "rfpath6"
 } else if cfg!(feature = "rate6-lab") {
     "rate6"
 } else if cfg!(feature = "bbadc6-lab") {
@@ -380,6 +386,8 @@ fn main() -> ! {
         assert!(enable.is_set_low() && onboard.is_set_low());
         (enable, onboard)
     };
+    #[cfg(feature = "rfpath6-lab")]
+    let rf_initial = port::wifi::initial().expect("PLL bus reset profile");
     #[cfg(feature = "wifi-lab")]
     let wifi = {
         #[cfg(feature = "beacon6-lab")]
@@ -398,10 +406,32 @@ fn main() -> ! {
                 }
                 n == dst.len()
             };
-            assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
+            assert!(read(&mut usb, &mut hello, 60_000_000));
+            #[cfg(feature = "rfpath6-lab")]
+            if &hello == b"S64R?" {
+                let mut reply = Tx {
+                    bytes: [0; TX_BYTES],
+                    at: 0,
+                    len: 0,
+                };
+                writeln!(reply, "SLOS C6 {} retained rf=0", env!("CARGO_PKG_VERSION")).unwrap();
+                write!(reply, "RFPATH 0").unwrap();
+                for v in rf_initial {
+                    write!(reply, " {v}").unwrap();
+                }
+                writeln!(reply).unwrap();
+                assert!(send(&mut usb, &reply.bytes[..reply.len]));
+                // No fallthrough into tuning after a read-only query.
+                loop {
+                    wdt.feed();
+                }
+            }
+            assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "rate6-lab") {
+                if cfg!(feature = "rfpath6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rfpath6\n").as_bytes()
+                } else if cfg!(feature = "rate6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rate6\n").as_bytes()
                 } else if cfg!(feature = "bbadc6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbadc6\n").as_bytes()
@@ -837,6 +867,22 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "rfpath6-lab")]
+            [b'S', b'6', b'4', b'P', b'0'..=b'4'] => {
+                let i = usize::from(cmd[4] - b'0');
+                let data = if i == 0 {
+                    &rf_initial[..]
+                } else {
+                    let n = slos_rt::c6_rfpath::WORDS;
+                    let start = 383 + (i - 1) % 2 * n;
+                    &wifi[1 + (i - 1) / 2][start..start + n]
+                };
+                write!(tx, "RFPATH {i}").unwrap();
+                for v in data {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "bbadc6-lab")]
             [b'S', b'6', b'3', b'A', b'1'..=b'2'] => {

@@ -13,7 +13,7 @@ pub struct Audit {
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
         "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" | "analog6" | "index6"
-        | "reverse6" | "bbadc6" | "rate6" => Some(23),
+        | "reverse6" | "bbadc6" | "rate6" | "rfpath6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -152,6 +152,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                         | "reverse6"
                         | "bbadc6"
                         | "rate6"
+                        | "rfpath6"
                 ) || (mode == "ckgen6" && i == 1)
                 {
                     14

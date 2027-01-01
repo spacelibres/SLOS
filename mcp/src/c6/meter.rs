@@ -3,6 +3,7 @@ pub(super) mod analog;
 pub(super) mod bbadc;
 pub(super) mod hold;
 pub(super) mod index;
+pub(super) mod rfpath;
 use crate::tools::Result;
 use serde_json::{Value, json};
 use slos_rt::{c6_cold, c6_meter, c6_synth};
@@ -71,7 +72,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             );
         }
     }
-    let analog = adc || indexed || (mode == "analog6" && version == 61);
+    let rf = mode == "rfpath6" && version == 64;
+    let snapshots = if rf {
+        Some(rfpath::capture(&mut lines, log)?)
+    } else {
+        None
+    };
+    let analog = rf || adc || indexed || (mode == "analog6" && version == 61);
     let mut analog_rows = Vec::new();
     if analog {
         for i in 0..20 {
@@ -336,6 +343,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "stopped":bbadc::describe(r.samples[2]),"restored":bbadc::describe(r.samples[3]),
             "digital_polls":r.polls
         })).collect::<Vec<_>>());
+    }
+    if let Some(rows) = snapshots {
+        result["rf_path"] = json!(rows.map(rfpath::describe));
     }
     if indexed {
         let mut by_window = Vec::new();

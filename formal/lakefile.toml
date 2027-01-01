@@ -1,5 +1,5 @@
 name = "slos"
-version = "0.0.63"
+version = "0.0.64"
 defaultTargets = ["SLOS"]
 
 [[require]]

@@ -16,6 +16,7 @@ pub mod c6_meter;
 pub mod c6_path;
 pub mod c6_queue;
 pub mod c6_reference;
+pub mod c6_rfpath;
 pub mod c6_signal;
 pub mod c6_sync;
 pub mod c6_synth;

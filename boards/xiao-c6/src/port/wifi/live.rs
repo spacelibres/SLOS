@@ -9,6 +9,7 @@ const _: () = assert!(
         + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
         + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
         + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
+        + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
         == super::DETAIL
 );
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.64 · 2027-01-02
+
+- 中文 · 增加 [C6 模拟接收路径只读核验](verification/v64/README.md)、复位保留值对照、MCP 回放和 Lean 证明。反编译独立对照固件与 ROM，区分滤波参数和关机值。纯 Rust 归还 0 帧，乐鑫库对照收到 15 次目标信标回调。
+- English · Added read-only C6 analog snapshots, post-reset controls, MCP replay and Lean proofs. Firmware and ROM analysis separated filter parameters from shutdown values. Rust returned no frames. The separate vendor reference reported 15 beacon callbacks.
+- 日本語 · C6 のアナログ設定の読み出し、リセット後の比較、MCP 検証と Lean 証明を追加しました。ファームウェアと ROM の解析でフィルター設定と停止時の値を区別しました。純 Rust の受信は 0 件、独立対照のビーコン通知は 15 件でした。
+
 ## 0.0.63 · 2027-01-01
 
 - 中文 · 新增 [C6 基带 ADC 对照](verification/v63/README.md)、停收时成对切换与恢复、故障注入、探针和 MCP 离线复核、Lean 位域证明。1,000 次数字读回通过，MAC 归还 0 帧。

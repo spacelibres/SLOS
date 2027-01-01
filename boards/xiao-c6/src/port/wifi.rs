@@ -18,6 +18,8 @@ mod snapshot;
 mod sync;
 #[cfg(feature = "synth-lab")]
 mod synth;
+#[cfg(feature = "rfpath6-lab")]
+pub(crate) use synth::rfpath::initial;
 #[cfg(feature = "tap6-lab")]
 mod tap;
 const COUNT: usize = if cfg!(feature = "phy-lab") { 4 } else { 2 };
@@ -70,6 +72,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
         + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
         + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
+        + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -264,6 +267,8 @@ fn run(
     let overrides = modem::Override::enter(sys, r);
     #[cfg(feature = "bbadc6-lab")]
     let adc = synth::bbadc::Adc::enter(r);
+    #[cfg(feature = "rfpath6-lab")]
+    synth::rfpath::observe(r, false);
     #[cfg(feature = "hold6-lab")]
     let held = front::HeldRx::begin(r[88]);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
@@ -453,6 +458,8 @@ fn run(
             }
         }
     }
+    #[cfg(feature = "rfpath6-lab")]
+    synth::rfpath::observe(r, true);
     #[cfg(feature = "bbadc6-lab")]
     if let Some(adc) = adc {
         adc.finish(r);
