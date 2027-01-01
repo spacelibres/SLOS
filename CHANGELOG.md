@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.60 · 2027-01-01
+
+- 中文 · [C6 数字时钟对照](verification/v60/README.md)增加强制时钟释放与前端使能两组纯 Rust 模式、分阶段恢复核验和 MCP 回放。四个接收窗口共 12 次计时均有响应，队列归还 0 帧。
+- English · Added two pure Rust C6 trials for clock overrides and front-end enables, staged restoration checks and MCP replay. Twelve timer requests completed in four active RX windows. No frames returned.
+- 日本語 · C6 の強制クロック解除とフロントエンドの有効化設定を純 Rust で検証し、段階的な復元確認と MCP 再検証を追加しました。受信 4 区間で計時 12 回が完了しました。フレームの返却は 0 件です。
+
 ## 0.0.59 · 2027-01-01
 
 - 中文 · [C6 接收期间实测](verification/v59/README.md)增加定时统计、队列与事件前后读回、MCP 被动时钟比较。电脑两次看到 S3。纯 Rust 活动窗口 10 组读数全零，归还 0 帧。两板已恢复。

@@ -2,7 +2,10 @@
 use super::{EVENTS, OFFSET_MASK, READY, RX_CTL, RX_LAST, RX_NEXT, Row, counters, now, read};
 use slos_rt::c6_live::{TICKS, WORDS};
 const BEGIN: usize = 245;
-const _: () = assert!(BEGIN + TICKS.len() * WORDS == super::DETAIL);
+const _: () = assert!(
+    BEGIN + TICKS.len() * WORDS + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
+        == super::DETAIL
+);
 
 pub(crate) fn row(r: &Row, j: usize) -> &[u32] {
     let p = BEGIN + j * WORDS;

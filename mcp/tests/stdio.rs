@@ -64,6 +64,25 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let clocks = &rx["clock_v60"];
+    assert_eq!(clocks["timer_responses"], 12);
+    assert_eq!(clocks["target_beacon_verified"], false);
+    assert_eq!(clocks["c6_vendor_library"], false);
+    assert!(clocks["measured_fe_frequency_hz"].is_null());
+    for mode in ["free6", "fe6"] {
+        for i in 0..4 {
+            let state = &clocks[mode]["modem_clocks"][i];
+            assert_eq!(state["before"], state["restored"]);
+            assert_eq!(state["armed"], state["stopped"]);
+            assert_eq!(state["polls"], 250);
+        }
+    }
+    for field in ["enable_xor", "force_xor"] {
+        assert_eq!(
+            clocks["fe6"]["passive_clock_comparison"][field][1],
+            serde_json::json!([0, 0, 0])
+        );
+    }
     let live = &rx["live_v59"];
     assert_eq!(live["target_beacon_verified"], false);
     assert_eq!(live["c6_vendor_library"], false);

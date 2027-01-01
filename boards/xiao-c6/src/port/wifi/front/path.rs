@@ -61,8 +61,14 @@ impl Path {
             profile,
         }
     }
-    pub(in crate::port::wifi) fn observe(&self, sys: &Sys, r: &mut [u32]) {
+    pub(in crate::port::wifi) fn observe(
+        &self,
+        sys: &Sys,
+        r: &mut [u32],
+        #[cfg(feature = "free6-lab")] expected: [u32; 2],
+    ) {
         let p = self.profile;
+        #[cfg(not(feature = "free6-lab"))]
         let mask = match p {
             0 | 255 => 0,
             1 => 0x8000,
@@ -73,8 +79,10 @@ impl Path {
         } else {
             c6_bank::BASE
         };
-        let ok = sys.clk_conf1_force_on().read().bits() == FULL & !mask
-            && sys.clk_conf1().read().bits() == FULL
+        #[cfg(not(feature = "free6-lab"))]
+        let expected = [FULL, FULL & !mask];
+        let ok = sys.clk_conf1_force_on().read().bits() == expected[1]
+            && sys.clk_conf1().read().bits() == expected[0]
             && read(SAT) == if p == 5 { 0x404 } else { 0 }
             && c6_bank::unpack(LIMITS.map(read)) == limits;
         // Signed raw CCA field biased by 128. Units and calibration unknown.

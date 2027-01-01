@@ -531,6 +531,8 @@ fn main() -> Result<()> {
         Some("--ckgen6") => "ckgen6",
         Some("--hold6") => "hold6",
         Some("--live6") => "live6",
+        Some("--free6") => "free6",
+        Some("--fe6") => "fe6",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
@@ -565,7 +567,8 @@ fn main() -> Result<()> {
     let p = &mut dev;
     // live6 uses ckgen6's transport with its own handshake and RX controls.
     let image_mode = mode;
-    let live = image_mode == "live6";
+    let clock_trial = matches!(image_mode, "free6" | "fe6");
+    let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
     // wait to this one handshake, never to the stream or MAC tests.
@@ -615,6 +618,20 @@ fn main() -> Result<()> {
         .into());
     }
     println!("{hello}");
+    if clock_trial {
+        for i in 0..4 {
+            let cmd = [b'S', b'6', b'0', b'C', b'0' + i];
+            let row = request(p, &cmd)?;
+            println!("{row}");
+            if request(p, &cmd)? != row
+                || slos_rt::c6_clock::verify(&row, image_mode, i as usize).is_none()
+            {
+                return Err("RX clock progression or restoration".into());
+            }
+        }
+    } else if mode != "stall" && request(p, b"S60C0")? != "DENY" {
+        return Err("unexpected RX clock access".into());
+    }
     let mut running = Vec::new();
     if live {
         for i in 0..4 {

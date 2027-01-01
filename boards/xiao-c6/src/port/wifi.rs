@@ -5,6 +5,8 @@ mod counters;
 mod front;
 #[cfg(feature = "live6-lab")]
 pub(crate) mod live;
+#[cfg(feature = "free6-lab")]
+mod modem;
 #[cfg(feature = "queue6-lab")]
 mod queue;
 mod rx;
@@ -60,7 +62,9 @@ type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
     236 + 18 * 24 + 28 * 32 + 14 + 9
 } else if cfg!(feature = "live6-lab") {
-    245 + slos_rt::c6_live::TICKS.len() * slos_rt::c6_live::WORDS + 23
+    245 + slos_rt::c6_live::TICKS.len() * slos_rt::c6_live::WORDS
+        + 23
+        + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -249,6 +253,8 @@ fn run(
     let can_arm = read(RX_NEXT) == 0;
     #[cfg(feature = "ckgen6-lab")]
     let clock = sync::Clock::enter(r);
+    #[cfg(feature = "free6-lab")]
+    let overrides = modem::Override::enter(sys, r);
     #[cfg(feature = "hold6-lab")]
     let held = front::HeldRx::begin(r[88]);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
@@ -299,6 +305,10 @@ fn run(
                         if !clock.observe(r) {
                             break;
                         }
+                        #[cfg(feature = "free6-lab")]
+                        if !overrides.poll(sys, r) {
+                            break;
+                        }
                         if state() != r[21] {
                             break;
                         }
@@ -331,7 +341,12 @@ fn run(
                             r[97] |= stats;
                             r[98] += u32::from(read(RX_NEXT) != ptr);
                             r[99] += u32::from(read(RX_LAST) & OFFSET_MASK != 0);
-                            path.observe(sys, &mut r[92..96]);
+                            path.observe(
+                                sys,
+                                &mut r[92..96],
+                                #[cfg(feature = "free6-lab")]
+                                overrides.expected,
+                            );
                             #[cfg(feature = "meter6-lab")]
                             meter.observe(&mut r[100..116]);
                         }
@@ -425,6 +440,8 @@ fn run(
     pending.withdraw(r);
     #[cfg(feature = "sync6-lab")]
     sync::sample(sys, r, true);
+    #[cfg(feature = "free6-lab")]
+    overrides.restore(sys, r);
     #[cfg(feature = "hold6-lab")]
     held.release();
     #[cfg(feature = "ckgen6-lab")]

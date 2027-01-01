@@ -49,7 +49,18 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let live = mode == "live6" && version == 59;
+    let clock_trial = matches!(mode, "free6" | "fe6") && version == 60;
+    let mut phases = Vec::new();
+    if clock_trial {
+        for i in 0..4 {
+            let row =
+                slos_rt::c6_clock::verify(lines.next().ok_or("clock receipt missing")?, mode, i)
+                    .ok_or("RX clock readbacks")?;
+            phases.push(json!({"before":&row[..2],"after_force":&row[2..4],"armed":&row[4..6],
+                "stopped":&row[6..8],"enable_restored":&row[8..10],"restored":&row[10..12],"polls":row[12]}));
+        }
+    }
+    let live = clock_trial || (mode == "live6" && version == 59);
     let running = if live {
         Some(core::array::from_fn::<_, 20, _>(|_| {
             lines.next().unwrap_or_default()
@@ -279,6 +290,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "lock":"unknown", "measured_hz":Value::Null
         });
         result["queues"] = json!(queues);
+    }
+    if clock_trial {
+        result["modem_clocks"] = json!(phases);
     }
     if let Some(rows) = running {
         let mut windows = Vec::new();
@@ -1283,6 +1297,74 @@ fn rejects_mismatched_queue_slots() {
         assert!(replay("queue6", "queue6", &log, 50).is_err());
     }
     assert!(slos_rt::c6_queue::reference(&REF50.replace("IFACE 0", "IFACE 1")).is_none());
+}
+
+const FREE60: &str = include_str!("../../../verification/v60/c6-free6.txt");
+const FE60: &str = include_str!("../../../verification/v60/c6-fe6.txt");
+
+pub(super) fn verify60() -> Result<Value> {
+    let (a, free) = replay("free6", "free6", FREE60, 60)?;
+    let (b, fe) = replay("fe6", "fe6", FE60, 60)?;
+    let host = |log: &str| log.lines().map(hold::witness).collect::<Result<Vec<_>>>();
+    let first = host(include_str!("../../../verification/v60/host-free6.txt"))?;
+    let second = host(include_str!("../../../verification/v60/host-fe6.txt"))?;
+    let mut normal = include_str!("../../../verification/v60/c6-normal.txt").lines();
+    let mut s3 = include_str!("../../../verification/v60/s3-normal.txt").lines();
+    if first.len() != 2
+        || second.len() != 2
+        || include_str!("../../../verification/v60/s3-ap.txt")
+            .lines()
+            .ne(["AP UP 6"])
+        || normal.next() != Some("SLOS C6 0.0.60 normal 1000 rf=0")
+        || s3.next() != Some("SLOS 2 0.0.60 gp=0 period=1000 rf=0 mode=normal")
+        || !s3
+            .next_back()
+            .is_some_and(|l| l.starts_with("PASS 7 denied, recovery,"))
+    {
+        return Err("clock test receipts");
+    }
+    if free["modem_clocks"][2]["armed"] != fe["modem_clocks"][1]["armed"] {
+        return Err("clock crossover");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    let matched = free["matched_beacons"].as_u64().ok_or("target count")?
+        + fe["matched_beacons"].as_u64().ok_or("target count")?;
+    let us = [
+        a.duration_us[1],
+        a.duration_us[2],
+        b.duration_us[1],
+        b.duration_us[2],
+    ];
+    Ok(
+        json!({"free6":free,"fe6":fe,"target_beacon_verified":matched>0,
+        "active_timer_us":us,"timer_responses":us.iter().flatten().count(),
+        "measured_fe_frequency_hz":Value::Null,"host":[first,second],"c6_normal":restored,
+        "s3_vendor_ap_started":true,"c6_vendor_library":false,"c6_tx_attempted":false,"live_access":false}),
+    )
+}
+
+#[test]
+fn require_coherent_modem_windows() {
+    for (mode, src, from, to) in [
+        ("free6", FREE60, "131071 0 72", "131071 97791 72"),
+        ("fe6", FE60, "124927 0 72", "131071 0 72"),
+        ("fe6", FE60, "16377855 16252928", "16383999 16252928"),
+        (
+            "fe6",
+            FE60,
+            "16383999 16350719 250",
+            "16383999 16252928 250",
+        ),
+        ("fe6", FE60, "CCA 10 2 80000", "CCA 10 2 79999"),
+        ("fe6", FE60, "LIVE 14 ", "LIVE 13 "),
+        ("free6", FREE60, "MATCH 0 0", "MATCH 0 1"),
+    ] {
+        let corrupted = src.replacen(from, to, 1);
+        assert_ne!(corrupted, src);
+        assert!(replay(mode, mode, &corrupted, 60).is_err(), "{from}");
+    }
+    let swapped = FREE60.replace("free6", "fe6");
+    assert!(replay("fe6", "fe6", &swapped, 60).is_err());
 }
 
 const LIVE59: &str = include_str!("../../../verification/v59/c6-live6.txt");

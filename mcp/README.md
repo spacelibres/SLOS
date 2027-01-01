@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 前端与基带数字时钟
+
+[0.0.60 实测](../verification/v60/README.md)通过 `slos_c6_verify({}).clock_v60` 复核。`free6` 和 `fe6` 分别提供 `modem_clocks` 六阶段读回、`running` 运行中统计和 `passive_clock_comparison` 历史被动对照。`active_timer_us` 是四个接收窗口中的十二次计时器响应。时钟配置一致、计时器响应及同槽目标信标通过是三个独立判据。
+
 ## 接收期间的基带和队列
 
 [0.0.59 记录](../verification/v59/README.md)由 `slos_c6_verify({}).live_v59` 复核。`pure_rust.running.windows` 分别列出前后四个窗口，窗口 1、2 在接收。每窗含五组成对读数、四段稳定变化及歧义字段。只有 `target_beacon_verified` 表示纯 Rust 同槽有效信标。与被动对照比较时用 `pure_rust.passive_clock_comparison`，其回调数属于上版。`historical` 保留早期主动扫描基准。

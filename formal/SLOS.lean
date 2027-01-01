@@ -2930,4 +2930,30 @@ theorem live59_empty (next last count : ℕ)
 #print axioms live59_time
 #print axioms live59_empty
 
+-- The high part is left symbolic, outside the 17-bit clock projection.
+theorem rx60_force (hi : ℕ) (bound : hi < 2^15) :
+    let baseline := hi * 2^17 + 97791
+    let released := baseline - 97791
+    baseline < 2^32 ∧ released / 2^17 = hi ∧ released % 2^17 = 0 ∧
+    released + 97791 = baseline := by
+  omega
+
+theorem rx60_front (hi : ℕ) :
+    let full := hi * 2^17 + 131071
+    let trimmed := full - 6144
+    trimmed / 2^17 = hi ∧ trimmed % 2^17 = 124927 ∧
+    trimmed / 2^11 % 4 = 0 ∧ trimmed / 2^10 % 2 = 1 ∧
+    trimmed / 2^16 % 2 = 1 ∧ trimmed % 2^9 = 511 ∧
+    trimmed + 6144 = full := by
+  omega
+
+theorem rx60_storage (slot field : ℕ) (hs : slot < 6) (hf : field < 2) :
+    let pos := 330 + 2 * slot + field
+    330 ≤ pos ∧ pos < 342 ∧ (pos - 330) / 2 = slot ∧ (pos - 330) % 2 = field := by
+  omega
+
+#print axioms rx60_force
+#print axioms rx60_front
+#print axioms rx60_storage
+
 end SLOS
