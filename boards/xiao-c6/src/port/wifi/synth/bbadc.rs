@@ -8,7 +8,7 @@ use slos_rt::c6_bbadc::{self as model, Snapshot};
 
 const DIGITAL: usize = 0x600a046c;
 use super::super::ADC_BASE as BASE;
-#[cfg(not(any(feature = "speed6-lab", feature = "pace6-lab")))]
+#[cfg(not(any(feature = "edge6-lab", feature = "speed6-lab", feature = "pace6-lab")))]
 const _: () = assert!(BASE == 383);
 const _: () = assert!(BASE + model::WORDS == super::super::DETAIL);
 

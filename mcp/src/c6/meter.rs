@@ -69,7 +69,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     let adc = matches!(
         (mode, version),
-        ("bbadc6" | "rate6", 63) | ("speed6" | "pace6", 76)
+        ("bbadc6" | "rate6", 63) | ("speed6" | "pace6", 76) | ("edge6" | "flip6", 77)
     );
     let mut adc_rows = Vec::new();
     if adc {
@@ -108,8 +108,23 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut watch = Vec::new();
+    let mut edges = Vec::new();
+    if matches!(mode, "edge6" | "flip6") && version == 77 {
+        use slos_rt::c6_edge::{selected, verify};
+        for i in 1..=2 {
+            let row = verify(lines.next().ok_or("missing ADC edge")?, mode, i)
+                .ok_or("invalid ADC edge")?;
+            edges.push(
+                json!({"pulse":selected(mode,i),"states":&row[..4],"wait_us":&row[4..6],
+                "polls":row[6],"drift":row[7],"tail":row[8],"writes":row[9]}),
+            );
+        }
+    }
     let mut flow = Vec::new();
-    if matches!((mode, version), ("stream6", 75) | ("speed6" | "pace6", 76)) {
+    if matches!(
+        (mode, version),
+        ("stream6", 75) | ("speed6" | "pace6", 76) | ("edge6" | "flip6", 77)
+    ) {
         use slos_rt::{c6_stream::parse, window::signed10};
         for i in 0..4 {
             let r = parse(lines.next().ok_or("missing FLOW")?, i).ok_or("invalid FLOW")?;
@@ -495,6 +510,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     if iq {
         result["rx_iq"] = json!(receipts67.iter().map(iq::describe).collect::<Vec<_>>());
+    }
+    if !edges.is_empty() {
+        result["adc_edges"] = json!(edges);
     }
     if !flow.is_empty() {
         result["flow"] = json!(flow);

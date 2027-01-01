@@ -55,7 +55,7 @@ fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result
     let host = host
         .lines()
         .map(|v| match v {
-            "WITNESS MISS" if matches!(version, 70 | 72..=76) => Ok(json!({"observed":false})),
+            "WITNESS MISS" if matches!(version, 70 | 72..=77) => Ok(json!({"observed":false})),
             _ => hold::witness(v),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -118,6 +118,52 @@ fn refuse_reordered_windows_and_mismatched_control_reads() {
         assert!(replay(mode, mode, &log.replacen(old, new, 1), 71).is_err());
     }
     verify71().unwrap();
+}
+const EDGE: &str = include_str!("../../../../verification/v77/c6-edge6.txt");
+const FLIP: &str = include_str!("../../../../verification/v77/c6-flip6.txt");
+pub(in crate::c6) fn verify77() -> Result<Value> {
+    let late = check(
+        "edge6",
+        77,
+        EDGE,
+        include_str!("../../../../verification/v77/host-edge6.txt"),
+        include_str!("../../../../verification/v77/edge6-normal.txt"),
+    )?;
+    let early = check(
+        "flip6",
+        77,
+        FLIP,
+        include_str!("../../../../verification/v77/host-flip6.txt"),
+        include_str!("../../../../verification/v77/flip6-normal.txt"),
+    )?;
+    let mut by_pulse = [Vec::new(), Vec::new()];
+    for t in [&late, &early] {
+        let r = &t["pure_rust"];
+        for i in 1..=2 {
+            let f = &r["flow"][i];
+            let e = &r["adc_edges"][i - 1];
+            let pulse = e["pulse"].as_bool().ok_or("missing ADC switch")?;
+            by_pulse[usize::from(pulse)].push(
+                json!({"mode":r["mode"],"window":i,"changes":f["changes"],
+                "constant_signed10":f["constant_signed10"],"mismatches_64":f["upper_mismatches"][3],
+                "writes":e["writes"],"drift":e["drift"]}),
+            );
+        }
+    }
+    let matched = late["target_beacon_verified"] == true || early["target_beacon_verified"] == true;
+    Ok(
+        json!({"late":late,"early":early,"baseline":by_pulse[0],"pulsed":by_pulse[1],
+        "target_beacon_verified":matched,"rf_iq_verified":false,"sample_rate_hz":Value::Null}),
+    )
+}
+#[test]
+fn reject_wrong_edge_order() {
+    for (mode, log) in [("edge6", EDGE), ("flip6", FLIP)] {
+        assert!(replay(mode, mode, &log.replacen("EDGE 1 ", "EDGE 2 ", 1), 77).is_err());
+        let other = if mode == "edge6" { "flip6" } else { "edge6" };
+        assert!(replay(other, other, &log.replace(mode, other), 77).is_err());
+    }
+    verify77().unwrap();
 }
 const MANUAL: &str = include_str!("../../../../verification/v76/c6-pace6.txt");
 const AUTOMATIC: &str = include_str!("../../../../verification/v76/c6-speed6.txt");

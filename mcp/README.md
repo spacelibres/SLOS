@@ -4,6 +4,8 @@
 
 ## C6 接收开关
 
+`slos_c6_verify({}).adc_edge_v77` 按是否切换分别汇总[两组反向顺序实验](../verification/v77/README.md)。`baseline` 和 `pulsed` 分列两个窗口，原始控制读数在 `late.pure_rust.adc_edges` 与 `early.pure_rust.adc_edges`。
+
 `slos_c6_verify({}).adc_flow_v76` 回放[分频与增益对照](../verification/v76/README.md)。`active_windows` 依次列出自动和手动的两个开收窗口。`same_constant` 只比较低 20 位的两个分量。高位变化及目标匹配独立计数。
 
 `slos_c6_verify({}).stream_v75` 回放[同窗采样](../verification/v75/README.md)。先检查 `pure_rust.flow` 中的覆盖数、保护区和恢复结果。低位恒定时 `constant_signed10` 给出两个有符号值，变化时为 null。高位差异计数按 `upper_lags_words` 排列。未确认采样率或射频 IQ。

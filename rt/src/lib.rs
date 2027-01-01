@@ -12,6 +12,7 @@ pub mod c6_clock;
 pub mod c6_cold;
 pub mod c6_digital;
 pub mod c6_domain;
+pub mod c6_edge;
 pub mod c6_gain;
 pub mod c6_gain_plan;
 pub mod c6_index;

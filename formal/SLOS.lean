@@ -3405,4 +3405,19 @@ theorem pace76_pair (hi low : ℕ) (hh : hi < 4) (hl : low < 536870912) :
 #print axioms pace76_stack
 #print axioms pace76_pair
 
+-- ADC control pulse. Model only bits 9:8, not its physical effect.
+theorem edge77_steps (upper lower : ℕ) (hu : upper < 4194304) (hl : lower < 256) :
+    let saved := upper*1024+lower
+    let a := saved+512
+    let b := saved+768
+    a/256%4 = 2 ∧ b/256%4 = 3 ∧ (b-768)/256%4 = 0 ∧
+    a/1024 = upper ∧ b/1024 = upper ∧ a%256 = lower ∧ b%256 = lower ∧
+    b < 4294967296 ∧ b-768 = saved := by omega
+
+theorem edge77_positions (i : ℕ) (hi : i=1 ∨ i=2) :
+    1 ≤ 3-i ∧ 3-i ≤ 2 ∧ (i=1 ↔ 3-i=2) ∧ (i=2 ↔ 3-i=1) ∧ i ≠ 3-i := by omega
+
+#print axioms edge77_steps
+#print axioms edge77_positions
+
 end SLOS

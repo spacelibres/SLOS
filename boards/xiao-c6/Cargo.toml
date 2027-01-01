@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.76"
+version = "0.0.77"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -58,6 +58,8 @@ sdm6-lab = ["track6-lab"]
 noise6-lab = ["track6-lab"]
 stream6-lab = ["noise6-lab"]
 speed6-lab = ["rate6-lab"]
+edge6-lab = ["bbadc6-lab"]
+flip6-lab = ["edge6-lab"]
 pace6-lab = ["stream6-lab"]
 bbrev6-lab = ["bbseq6-lab"]
 swap6-lab = ["auto6-lab"]

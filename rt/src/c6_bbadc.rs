@@ -97,7 +97,12 @@ pub struct Audit {
 }
 
 pub fn verify(line: &str, mode: &str, i: usize) -> Option<Audit> {
-    if !matches!(i, 1 | 2) || !matches!(mode, "bbadc6" | "rate6" | "speed6" | "pace6") {
+    if !matches!(i, 1 | 2)
+        || !matches!(
+            mode,
+            "bbadc6" | "rate6" | "speed6" | "pace6" | "edge6" | "flip6"
+        )
+    {
         return None;
     }
     let row: [u32; WORDS] = fields(line, "BBADC", i)?;
@@ -130,6 +135,7 @@ pub fn running_mode(
     let pair = running(line, i, receipts)?;
     match mode {
         "pace6" => crate::c6_gain_plan::running_mode(line, i, mode).filter(|v| *v == pair),
+        "edge6" | "flip6" if pair[1] & 0x30 == 0 => Some(pair),
         "speed6" | "rate6" | "bbadc6" => Some(pair),
         _ => None,
     }

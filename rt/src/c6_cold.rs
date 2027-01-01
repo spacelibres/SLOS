@@ -13,9 +13,9 @@ pub struct Audit {
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
         "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" | "analog6" | "index6"
-        | "reverse6" | "bbadc6" | "rate6" | "speed6" | "rfpath6" | "bbseq6" | "bbrev6"
-        | "bbread6" | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6" | "rfsel6" | "aux6"
-        | "cfg6" | "track6" | "sdm6" | "noise6" | "stream6" | "pace6" => Some(23),
+        | "reverse6" | "bbadc6" | "rate6" | "speed6" | "edge6" | "flip6" | "rfpath6" | "bbseq6"
+        | "bbrev6" | "bbread6" | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6" | "rfsel6"
+        | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6" | "stream6" | "pace6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -171,6 +171,8 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                         | "bbadc6"
                         | "rate6"
                         | "speed6"
+                        | "edge6"
+                        | "flip6"
                         | "rfpath6"
                         | "bbseq6"
                         | "bbrev6"

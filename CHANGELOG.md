@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.77 · 2027-01-02
+
+- 中文 · [前端 ADC 切换顺序对照](verification/v77/README.md)在分频固定时比较两种先后顺序。控制字按预期恢复，两个候选分量始终为 −63，未收到可校验的无线帧。
+- English · Compared a front-end ADC control pulse with timed reads in both orders. The control word returned to its baseline. Both fields stayed at −63 and no radio frame returned.
+- 日本語 · 前段 ADC 制御の切り替えと読み取りのみの条件を順序を入れ替えて検証しました。制御値は復元され、両候補値は −63 のままでした。無線フレームは 0 件です。
+
 ## 0.0.76 · 2027-01-02
 
 - 中文 · [C6 分频与增益交叉验证](verification/v76/README.md)同时检查采样结果和 ADC 控制。改为在调用方直接填写 Wi-Fi 报告，消除大型返回值造成的栈副本。未取得有效无线帧。

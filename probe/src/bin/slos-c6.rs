@@ -540,6 +540,8 @@ fn main() -> Result<()> {
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
         Some("--aux6") => "aux6",
+        Some("--edge6") => "edge6",
+        Some("--flip6") => "flip6",
         Some("--speed6") => "speed6",
         Some("--pace6") => "pace6",
         Some("--stream6") => "stream6",
@@ -591,7 +593,10 @@ fn main() -> Result<()> {
     // live6 uses ckgen6's transport with its own handshake and RX controls.
     let image_mode = mode;
     let index = matches!(image_mode, "index6" | "reverse6");
-    let adc = matches!(image_mode, "bbadc6" | "rate6" | "speed6" | "pace6");
+    let adc = matches!(
+        image_mode,
+        "bbadc6" | "rate6" | "speed6" | "pace6" | "edge6" | "flip6"
+    );
     if image_mode == "retained" {
         let reply = request(p, b"S64R?")?;
         if reply != format!("SLOS C6 {} retained rf=0", env!("CARGO_PKG_VERSION")) {
@@ -769,7 +774,24 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
     }
-    if matches!(image_mode, "stream6" | "speed6" | "pace6") {
+    if matches!(image_mode, "edge6" | "flip6") {
+        for i in 1..=2u8 {
+            let cmd = [b'S', b'7', b'7', b'E', b'0' + i];
+            let row = request(p, &cmd)?;
+            println!("{row}");
+            if request(p, &cmd)? != row
+                || slos_rt::c6_edge::verify(&row, image_mode, i.into()).is_none()
+            {
+                return Err("ADC pulse or restoration".into());
+            }
+        }
+    } else if mode != "stall" && request(p, b"S77E1")? != "DENY" {
+        return Err("unexpected ADC pulse access".into());
+    }
+    if matches!(
+        image_mode,
+        "stream6" | "speed6" | "pace6" | "edge6" | "flip6"
+    ) {
         let mut valid = true;
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'5', b'F', b'0' + i];

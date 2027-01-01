@@ -20,8 +20,13 @@ const _: () = assert!(
             + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
             + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
             + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
-            + (cfg!(any(feature = "stream6-lab", feature = "speed6-lab")) as usize)
+            + (cfg!(any(
+                feature = "stream6-lab",
+                feature = "speed6-lab",
+                feature = "edge6-lab"
+            )) as usize)
                 * slos_rt::c6_stream::WORDS
+            + (cfg!(feature = "edge6-lab") as usize) * slos_rt::c6_edge::WORDS
 );
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;

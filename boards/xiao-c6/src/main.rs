@@ -23,6 +23,7 @@ mod port;
         feature = "track6-lab",
         any(feature = "aux6-lab", feature = "cfg6-lab")
     ),
+    all(feature = "edge6-lab", feature = "rate6-lab"),
     all(feature = "noise6-lab", feature = "sdm6-lab"),
     all(feature = "aux6-lab", feature = "cfg6-lab"),
     all(feature = "sync6-lab", feature = "buf6-lab"),
@@ -179,6 +180,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "flip6-lab") {
+    "flip6"
+} else if cfg!(feature = "edge6-lab") {
+    "edge6"
 } else if cfg!(feature = "speed6-lab") {
     "speed6"
 } else if cfg!(feature = "pace6-lab") {
@@ -507,7 +512,11 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "speed6-lab") {
+                if cfg!(feature = "flip6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " flip6\n").as_bytes()
+                } else if cfg!(feature = "edge6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " edge6\n").as_bytes()
+                } else if cfg!(feature = "speed6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " speed6\n").as_bytes()
                 } else if cfg!(feature = "pace6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " pace6\n").as_bytes()
@@ -1018,6 +1027,15 @@ fn main() -> ! {
                 }
                 writeln!(tx).unwrap();
             }
+            #[cfg(feature = "edge6-lab")]
+            [b'S', b'7', b'7', b'E', b'1'..=b'2'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "EDGE {i}").unwrap();
+                for v in &wifi[i][port::wifi::EDGE_BASE..port::wifi::ADC_BASE] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
+            }
             #[cfg(feature = "index6-lab")]
             [b'S', b'6', b'2', b'I', b'1'..=b'2'] => {
                 let i = usize::from(cmd[4] - b'0');
@@ -1036,7 +1054,7 @@ fn main() -> ! {
                 }
                 writeln!(tx).unwrap();
             }
-            #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+            #[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
             [b'S', b'7', b'5', b'F', b'0'..=b'3'] => {
                 use port::wifi::FLOW_BASE as BASE;
                 use slos_rt::c6_stream::WORDS;

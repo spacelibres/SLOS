@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.77 C6 前端 ADC 切换顺序](v77/README.md) · [先对照](v77/c6-edge6.txt) · [先切换](v77/c6-flip6.txt)
+
 [0.0.76 C6 分频与增益对照](v76/README.md) · [自动](v76/c6-speed6.txt) · [手动](v76/c6-pace6.txt)
 
 [0.0.75 C6 同窗采样](v75/README.md) · [实测](v75/c6-stream6.txt) · [恢复](v75/stream6-normal.txt)

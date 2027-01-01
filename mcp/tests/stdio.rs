@@ -64,6 +64,15 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let edge = &rx["adc_edge_v77"];
+    for (k, order, writes) in [("baseline", [1, 2], 0), ("pulsed", [2, 1], 3)] {
+        for (i, pos) in order.into_iter().enumerate() {
+            let row = &edge[k][i];
+            assert_eq!(row["window"], pos);
+            assert_eq!(row["writes"], writes);
+            assert_eq!(row["drift"], 0);
+        }
+    }
     let pair = &rx["adc_flow_v76"];
     assert_eq!(pair["target_beacon_verified"], false);
     assert_eq!(pair["same_constant"], true);

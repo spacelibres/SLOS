@@ -3,6 +3,8 @@ use super::{Sys, delay};
 use crate::port::rx_bus::pair;
 use core::sync::atomic::{Ordering::SeqCst, fence};
 
+#[cfg(feature = "edge6-lab")]
+pub(super) mod edge;
 #[cfg(feature = "gain-lab")]
 pub(super) mod gain;
 #[cfg(feature = "index6-lab")]

@@ -22,7 +22,7 @@ mod queue;
 mod rx;
 #[cfg(feature = "ref6-lab")]
 mod snapshot;
-#[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+#[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
 mod stream;
 #[cfg(feature = "sync6-lab")]
 mod sync;
@@ -92,8 +92,13 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
         + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
         + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
-        + (cfg!(any(feature = "stream6-lab", feature = "speed6-lab")) as usize)
+        + (cfg!(any(
+            feature = "stream6-lab",
+            feature = "speed6-lab",
+            feature = "edge6-lab"
+        )) as usize)
             * slos_rt::c6_stream::WORDS
+        + (cfg!(feature = "edge6-lab") as usize) * slos_rt::c6_edge::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -129,8 +134,8 @@ type Row = [u32; WIDTH];
 pub(crate) const DETAIL: usize = WIDTH - 23;
 // The automatic gain variant omits all manual selector records.
 // Both new modes append the ADC receipt after the capture statistics.
-#[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
-pub(crate) const FLOW_BASE: usize = if cfg!(feature = "speed6-lab") {
+#[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
+pub(crate) const FLOW_BASE: usize = if cfg!(any(feature = "speed6-lab", feature = "edge6-lab")) {
     383
 } else {
     slos_rt::c6_stream::BASE
@@ -139,6 +144,10 @@ pub(crate) const FLOW_BASE: usize = if cfg!(feature = "speed6-lab") {
 pub(crate) const ADC_BASE: usize = DETAIL - slos_rt::c6_bbadc::WORDS;
 #[cfg(any(feature = "speed6-lab", feature = "pace6-lab"))]
 const _: () = assert!(FLOW_BASE + slos_rt::c6_stream::WORDS == ADC_BASE);
+#[cfg(feature = "edge6-lab")]
+pub(crate) const EDGE_BASE: usize = FLOW_BASE + slos_rt::c6_stream::WORDS;
+#[cfg(feature = "edge6-lab")]
+const _: () = assert!(EDGE_BASE + slos_rt::c6_edge::WORDS == ADC_BASE);
 fn idle() -> bool {
     read(READY) == 0
         && read(RX_CTL) == 0x8000_0000
@@ -308,7 +317,10 @@ fn run(
     let can_arm = can_arm && front::HeldRx::fault() == 0;
     #[cfg(feature = "free6-lab")]
     let overrides = modem::Override::enter(sys, r);
-    #[cfg(all(feature = "bbadc6-lab", not(feature = "speed6-lab")))]
+    #[cfg(all(
+        feature = "bbadc6-lab",
+        not(any(feature = "speed6-lab", feature = "edge6-lab"))
+    ))]
     let adc = synth::bbadc::Adc::enter(r);
     #[cfg(feature = "rfpath6-lab")]
     synth::rfpath::observe(r, false);
@@ -330,18 +342,20 @@ fn run(
     let mut owned = 0;
     #[cfg(feature = "noise6-lab")]
     let can_arm = prepared && front::noise::start(r, &mut owned);
-    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
     let mut capture = (can_arm && r[4] == 1 && read(EVENTS) == 0)
         .then(|| stream::Capture::prepare(sys, bank, chain.address(), r));
     // Do not touch the ADC divider on a failed capture preflight.
-    #[cfg(any(feature = "speed6-lab", feature = "pace6-lab"))]
+    #[cfg(any(feature = "speed6-lab", feature = "pace6-lab", feature = "edge6-lab"))]
     let can_arm = capture.is_some();
-    #[cfg(any(feature = "speed6-lab", feature = "pace6-lab"))]
+    #[cfg(any(feature = "speed6-lab", feature = "pace6-lab", feature = "edge6-lab"))]
     let adc = if can_arm {
         synth::bbadc::Adc::enter(r)
     } else {
         None
     };
+    #[cfg(feature = "edge6-lab")]
+    let can_arm = can_arm && front::edge::start(r);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -382,7 +396,11 @@ fn run(
                 };
                 let start = now();
                 while now() - start < 250_000 {
-                    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+                    #[cfg(any(
+                        feature = "stream6-lab",
+                        feature = "speed6-lab",
+                        feature = "edge6-lab"
+                    ))]
                     if let Some(c) = &mut capture {
                         c.poll(start, r);
                     }
@@ -414,6 +432,10 @@ fn run(
                         }
                         #[cfg(feature = "iqctrl6-lab")]
                         if correction.as_ref().is_some_and(|x| !x.poll(r)) {
+                            break;
+                        }
+                        #[cfg(feature = "edge6-lab")]
+                        if !front::edge::poll(r) {
                             break;
                         }
                         if state() != r[21] {
@@ -543,7 +565,7 @@ fn run(
             }
         }
     }
-    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
     if let Some(c) = &mut capture {
         c.stop(sys, r);
     }
@@ -561,6 +583,8 @@ fn run(
     synth::rfpath::observe(r, true);
     #[cfg(any(feature = "bbadc6-lab", feature = "pace6-lab"))]
     if let Some(adc) = adc {
+        #[cfg(feature = "edge6-lab")]
+        front::edge::finish(r);
         adc.finish(r);
     }
     #[cfg(feature = "queue6-lab")]
@@ -641,7 +665,7 @@ fn run(
     #[cfg(feature = "queue6-lab")]
     pending.verify_reset(r);
     r[15] = 1;
-    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+    #[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
     if let Some(c) = capture {
         c.inspect(r);
     }
@@ -827,7 +851,7 @@ pub fn start(mut feed: impl FnMut(), target: &[u8], rows: &mut Report) {
                 && pmu.rf_pwc().read().bits() == radio
                 && hp.sram_usage_conf().read().bits() == owner,
         );
-        #[cfg(feature = "speed6-lab")]
+        #[cfg(any(feature = "speed6-lab", feature = "edge6-lab"))]
         if r[FLOW_BASE + 8..FLOW_BASE + 11] != [1, 0, 0] {
             break;
         }
@@ -843,7 +867,7 @@ pub fn start(mut feed: impl FnMut(), target: &[u8], rows: &mut Report) {
                     failure = 74;
                 }
             }
-            #[cfg(any(feature = "stream6-lab", feature = "speed6-lab"))]
+            #[cfg(any(feature = "stream6-lab", feature = "speed6-lab", feature = "edge6-lab"))]
             {
                 use self::FLOW_BASE as BASE;
                 if r[BASE + 8..BASE + 11] != [1, 0, 0] {
