@@ -18,6 +18,7 @@ const _: () = assert!(
         + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
         + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
         + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
+        + (cfg!(feature = "stream6-lab") as usize) * slos_rt::c6_stream::WORDS
         == super::DETAIL
 );
 
@@ -70,6 +71,7 @@ pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
                 + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
                 + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
                 + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
+                + (cfg!(feature = "stream6-lab") as usize) * slos_rt::c6_stream::WORDS
                 == super::DETAIL
         );
         let k = BASE + j * N;

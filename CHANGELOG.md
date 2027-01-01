@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.75 · 2027-01-02
+
+- 中文 · [C6 同窗采样](verification/v75/README.md)将数据采集和 MAC 队列放到互不重叠的 SRAM 区间。开收时两个候选分量恒为 −63，仅位 28 至 30 变化，每隔 64 字重复。未收到无线帧。
+- English · C6 now captures a bounded snapshot while the MAC queue is armed. Separate SRAM banks, guard checks and lag counts distinguish periodic upper bits from the two constant fields. No radio frame returned.
+- 日本語 · C6 の MAC と同時に別の SRAM 領域へ記録しました。受信中の両候補値は −63 で固定され、上位ビットは 64 語ごとに反復しました。無線フレームは 0 件です。
+
 ## 0.0.74 · 2027-01-02
 
 - 中文 · [C6 接收噪声观测](verification/v74/README.md)增加低 12 位统计与控制位检查。两个控制位本来已置位，自动跳过写入。状态值恒定，未收到无线帧。

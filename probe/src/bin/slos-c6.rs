@@ -540,6 +540,7 @@ fn main() -> Result<()> {
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
         Some("--aux6") => "aux6",
+        Some("--stream6") => "stream6",
         Some("--noise6") => "noise6",
         Some("--sdm6") => "sdm6",
         Some("--track6") => "track6",
@@ -604,7 +605,7 @@ fn main() -> Result<()> {
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
     let switches = matches!(
         image_mode,
-        "aux6" | "cfg6" | "rfsel6" | "track6" | "sdm6" | "noise6"
+        "aux6" | "cfg6" | "rfsel6" | "track6" | "sdm6" | "noise6" | "stream6"
     );
     let pbus = switches || image_mode == "pbus6";
     let gaincode = pbus || image_mode == "gaincode6";
@@ -766,7 +767,22 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
     }
-    if image_mode == "noise6" {
+    if image_mode == "stream6" {
+        let mut valid = true;
+        for i in 0..4u8 {
+            let cmd = [b'S', b'7', b'5', b'F', b'0' + i];
+            let line = request(p, &cmd)?;
+            println!("{line}");
+            valid &=
+                request(p, &cmd)? == line && slos_rt::c6_stream::parse(&line, i.into()).is_some();
+        }
+        if !valid {
+            return Err("invalid stream receipt".into());
+        }
+    } else if mode != "stall" && request(p, b"S75F0")? != "DENY" {
+        return Err("unexpected stream access".into());
+    }
+    if matches!(image_mode, "noise6" | "stream6") {
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'4', b'N', b'0' + i];
             let line = request(p, &cmd)?;
@@ -791,7 +807,7 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S73D1")? != "DENY" {
         return Err("unexpected SDM access".into());
     }
-    if matches!(image_mode, "track6" | "sdm6" | "noise6") {
+    if matches!(image_mode, "track6" | "sdm6" | "noise6" | "stream6") {
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'2', b'A', b'0' + i];
             let line = request(p, &cmd)?;

@@ -55,7 +55,7 @@ fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result
     let host = host
         .lines()
         .map(|v| match v {
-            "WITNESS MISS" if matches!(version, 70 | 72..=74) => Ok(json!({"observed":false})),
+            "WITNESS MISS" if matches!(version, 70 | 72..=75) => Ok(json!({"observed":false})),
             _ => hold::witness(v),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -118,6 +118,36 @@ fn refuse_reordered_windows_and_mismatched_control_reads() {
         assert!(replay(mode, mode, &log.replacen(old, new, 1), 71).is_err());
     }
     verify71().unwrap();
+}
+const FLOW: &str = include_str!("../../../../verification/v75/c6-stream6.txt");
+pub(in crate::c6) fn verify75() -> Result<Value> {
+    let mut out = check(
+        "stream6",
+        75,
+        FLOW,
+        include_str!("../../../../verification/v75/host-stream6.txt"),
+        include_str!("../../../../verification/v75/stream6-normal.txt"),
+    )?;
+    let routes = &out["pure_rust"]["routes"];
+    let same = (5..10).all(|i| routes[i]["pbus"] == routes[i + 5]["pbus"]);
+    out["same_active_routes"] = json!(same);
+    out["upper_lags_words"] = json!(slos_rt::c6_stream::LAGS);
+    out["sample_rate_hz"] = Value::Null;
+    out["rf_iq_verified"] = json!(false);
+    Ok(out)
+}
+#[test]
+fn reject_corrupt_stream() {
+    for (a, b) in [
+        ("FLOW 0 4 ", "FLOW 0 2 "),
+        (" 3 1 0 0 16384 ", " 3 1 1 0 16384 "),
+        (" 985025 1880033217 ", " 985024 1880033217 "),
+        (" 2044 0 0 0", " 2044 0 0 16384"),
+    ] {
+        assert!(FLOW.contains(a));
+        assert!(replay("stream6", "stream6", &FLOW.replacen(a, b, 1), 75).is_err());
+    }
+    verify75().unwrap();
 }
 const NOISE: &str = include_str!("../../../../verification/v74/c6-noise6.txt");
 pub(in crate::c6) fn verify74() -> Result<Value> {

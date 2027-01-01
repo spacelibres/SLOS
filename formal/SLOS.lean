@@ -3345,4 +3345,40 @@ theorem noise74_control (upper middle low : ℕ) (hu : upper < 8)
 #print axioms noise74_units
 #print axioms noise74_control
 
+-- Both masters use offsets relative to the linker reservation, in bytes.
+theorem flow75_disjoint (bank mac dump : ℕ) (hb : bank ≤ 1)
+    (hm : mac < 131072) (hd : dump < 131072) :
+    let x := bank*131072+mac
+    let y := (1-bank)*131072+dump
+    x ≠ y ∧ x < 262144 ∧ y < 262144 := by omega
+
+theorem flow75_guard (slot guard : ℕ) (hs : slot < 16384) (hg : guard < 16384) :
+    slot*4+3 < 65536+guard*4 ∧ 65536+guard*4+3 < 131072 := by omega
+
+theorem flow75_lanes : (1:ℕ)*64 + 2*4096 + 3*262144 = 794688 := by decide
+
+theorem flow75_transitions (a b both within cross : ℕ)
+    (ha : both ≤ a) (hb : both ≤ b) (hc : cross ≤ 3)
+    (h : within + cross + both = a+b) :
+    within ≤ a+b ∧ a ≤ within+3 ∧ b ≤ within+3 := by omega
+
+theorem flow75_components (flags : ℕ) (hf : flags < 8) :
+    let word := flags * 268435456 + 985025
+    word < 4294967296 ∧ (word%1024 : ℤ)-1024 = -63 ∧
+    (↑(word/1024%1024) : ℤ)-1024 = -63 := by omega
+
+theorem flow75_repeat {α : Type} (v : ℕ → α)
+    (h : ∀ i, i + 64 < 16384 → v i = v (i+64))
+    (i : ℕ) (hi : i + 256 < 16384) : v i = v (i+256) := by
+  exact (h i (by omega)).trans ((h (i+64) (by omega)).trans
+    ((h (i+128) (by omega)).trans (h (i+192) (by omega))))
+
+#print axioms flow75_components
+#print axioms flow75_repeat
+
+#print axioms flow75_disjoint
+#print axioms flow75_guard
+#print axioms flow75_lanes
+#print axioms flow75_transitions
+
 end SLOS

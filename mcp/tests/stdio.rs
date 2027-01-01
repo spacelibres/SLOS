@@ -64,6 +64,24 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let stream = &rx["stream_v75"];
+    assert_eq!(stream["target_beacon_verified"], false);
+    assert_eq!(stream["rf_iq_verified"], false);
+    assert_eq!(stream["same_active_routes"], true);
+    assert_eq!(
+        stream["upper_lags_words"],
+        serde_json::json!([8, 16, 32, 64, 128, 256])
+    );
+    for i in 0..4 {
+        let row = &stream["pure_rust"]["flow"][i];
+        let active = matches!(i, 1 | 2);
+        let x = if active { -63 } else { 0 };
+        assert_eq!(row["constant_signed10"], serde_json::json!([x, x]));
+        assert_eq!(row["upper_changed_mask"], if active { 0x700 } else { 0 });
+        assert_eq!(row["upper_changes"], if active { 2304 } else { 0 });
+        assert_eq!(row["upper_mismatches"][3], 0);
+        assert_eq!(row["written"], 16384);
+    }
     let noise = &rx["noise_v74"];
     assert_eq!(noise["different_active_controls"], false);
     assert_eq!(noise["target_beacon_verified"], false);

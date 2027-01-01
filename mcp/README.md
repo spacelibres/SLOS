@@ -4,6 +4,8 @@
 
 ## C6 接收开关
 
+`slos_c6_verify({}).stream_v75` 回放[同窗采样](../verification/v75/README.md)。先检查 `pure_rust.flow` 中的覆盖数、保护区和恢复结果。低位恒定时 `constant_signed10` 给出两个有符号值，变化时为 null。高位差异计数按 `upper_lags_words` 排列。未确认采样率或射频 IQ。
+
 `slos_c6_verify({}).noise_v74` 回放[噪声观测](../verification/v74/README.md)。读取 `different_active_controls` 后再比较 `pure_rust.noise` 的逐窗原码、投影、控制变动掩码与漂移。`calibrated_dbm` 为空，不能从固定数值推断实际功率或采样时钟。
 
 `slos_c6_verify({}).sdm_v73` 回放[分频实测](../verification/v73/README.md)。`pure_rust.sdm` 按活动窗口、阶段及字节排列。每次依次为 0x63.0、0x63.4、0x62.7、0x62.12。检查 `status_changed_before_fraction`、`same_endpoints`、`same_active_routes`。实际频率为空，锁定状态未知。

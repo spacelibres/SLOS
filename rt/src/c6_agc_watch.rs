@@ -29,7 +29,7 @@ pub fn push(row: &mut Row, raw: u32, inhibited: bool) {
 pub fn release(mode: &str, profile: u32) -> bool {
     matches!(
         (mode, profile),
-        ("track6", 24) | ("sdm6" | "noise6", 23 | 24)
+        ("track6", 24) | ("sdm6" | "noise6" | "stream6", 23 | 24)
     )
 }
 
@@ -38,7 +38,7 @@ pub fn parse(line: &str, i: usize) -> Option<Row> {
 }
 
 pub fn parse_for(mode: &str, line: &str, i: usize) -> Option<Row> {
-    if !matches!(mode, "track6" | "sdm6" | "noise6") {
+    if !matches!(mode, "track6" | "sdm6" | "noise6" | "stream6") {
         return None;
     }
     let r: Row = crate::c6_reference::fields(line, "AGCW", i)?;

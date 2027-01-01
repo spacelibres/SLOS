@@ -22,6 +22,8 @@ mod queue;
 mod rx;
 #[cfg(feature = "ref6-lab")]
 mod snapshot;
+#[cfg(feature = "stream6-lab")]
+mod stream;
 #[cfg(feature = "sync6-lab")]
 mod sync;
 #[cfg(feature = "synth-lab")]
@@ -89,6 +91,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
         + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
         + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
+        + (cfg!(feature = "stream6-lab") as usize) * slos_rt::c6_stream::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -313,6 +316,8 @@ fn run(
     let mut owned = 0;
     #[cfg(feature = "noise6-lab")]
     let can_arm = prepared && front::noise::start(r, &mut owned);
+    #[cfg(feature = "stream6-lab")]
+    let mut capture = can_arm.then(|| stream::Capture::prepare(sys, bank, chain.address(), r));
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -353,6 +358,10 @@ fn run(
                 };
                 let start = now();
                 while now() - start < 250_000 {
+                    #[cfg(feature = "stream6-lab")]
+                    if let Some(c) = &mut capture {
+                        c.poll(start, r);
+                    }
                     #[cfg(feature = "meter6-lab")]
                     ends.poll((now() - start) as u32, &mut r[231..]);
                     #[cfg(feature = "meter6-lab")]
@@ -510,6 +519,10 @@ fn run(
             }
         }
     }
+    #[cfg(feature = "stream6-lab")]
+    if let Some(c) = &mut capture {
+        c.stop(sys, r);
+    }
     #[cfg(feature = "noise6-lab")]
     if prepared {
         front::noise::finish(r, owned);
@@ -604,6 +617,10 @@ fn run(
     #[cfg(feature = "queue6-lab")]
     pending.verify_reset(r);
     r[15] = 1;
+    #[cfg(feature = "stream6-lab")]
+    if let Some(c) = capture {
+        c.inspect(r);
+    }
     let mut status = chain.retire(target);
     // Preserve raw retirement diagnostics for the probe, but never report
     // a classified frame from a torn, inconsistent or damaged chain.
@@ -791,6 +808,13 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
                 use slos_rt::c6_noise::BASE;
                 if r[BASE] != r[BASE + 4] || r[BASE + 11] != 0 {
                     failure = 74;
+                }
+            }
+            #[cfg(feature = "stream6-lab")]
+            {
+                use slos_rt::c6_stream::BASE;
+                if r[BASE + 8..BASE + 11] != [1, 0, 0] {
+                    failure = 75;
                 }
             }
             if failure != 0 {

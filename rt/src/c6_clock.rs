@@ -14,7 +14,7 @@ pub fn active(mode: &str, i: usize) -> Option<[u32; 2]> {
         (
             "free6" | "fe6" | "analog6" | "index6" | "reverse6" | "bbadc6" | "rate6" | "rfpath6"
             | "bbseq6" | "bbrev6" | "bbread6" | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6"
-            | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6",
+            | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6" | "stream6",
             0 | 3,
         ) => Some([LOW, LOW]),
         ("free6", 1) => Some([LOW, BASE & LOW]),
@@ -23,7 +23,7 @@ pub fn active(mode: &str, i: usize) -> Option<[u32; 2]> {
         | (
             "analog6" | "index6" | "reverse6" | "bbadc6" | "rate6" | "rfpath6" | "bbseq6"
             | "bbrev6" | "bbread6" | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6" | "rfsel6"
-            | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6",
+            | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6" | "stream6",
             1 | 2,
         ) => Some([LOW & !FE_PAIR, 0]),
         _ => None,

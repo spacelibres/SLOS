@@ -105,8 +105,26 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut watch = Vec::new();
+    let mut flow = Vec::new();
+    if mode == "stream6" && version == 75 {
+        use slos_rt::{c6_stream::parse, window::signed10};
+        for i in 0..4 {
+            let r = parse(lines.next().ok_or("missing FLOW")?, i).ok_or("invalid FLOW")?;
+            let constant = (r[20] == 0).then(|| [signed10(r[26]), signed10(r[26] >> 10)]);
+            flow.push(
+                json!({"owner":r[0],"start_us":r[1],"elapsed_us":r[2],"done":r[3]==1,
+                "polls":r[4],"cursor_changes":r[5],"peak":r[6],"rx_ctl_edges":r[7],
+                "restored":r[8]==1,"guard_changes":r[9],"erase_errors":r[10],
+                "written":r[11],"nonzero_low":r[12],"changes":&r[13..15],"spans":&r[15..17],
+                "rails":r[17],"nonzero_high":r[18],"upper_changes":r[19],"low_changed_mask":r[20],
+                "equal_bytes":r[21],"quarter_changes":&r[22..26],"word_and":r[26],"word_or":r[27],
+                "constant_signed10":constant,"upper_changed_mask":(r[26]^r[27])>>20,
+                "upper_mismatches":&r[28..]}),
+            );
+        }
+    }
     let mut noise = Vec::new();
-    if mode == "noise6" && version == 74 {
+    if matches!((mode, version), ("noise6", 74) | ("stream6", 75)) {
         use slos_rt::c6_noise::{MASK, parse, projection};
         for i in 0..4 {
             let row = parse(lines.next().ok_or("missing noise trace")?, i)
@@ -127,7 +145,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     if matches!(
         (mode, version),
-        ("track6", 72) | ("sdm6", 73) | ("noise6", 74)
+        ("track6", 72) | ("sdm6", 73) | ("noise6", 74) | ("stream6", 75)
     ) {
         for i in 0..4 {
             watch.push(
@@ -144,6 +162,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             | ("track6", 72)
             | ("sdm6", 73)
             | ("noise6", 74)
+            | ("stream6", 75)
     );
     let gaincode = bus || (mode == "gaincode6" && version == 68);
     let digital = gaincode || iq || (mode == "bbread6" && version == 66);
@@ -474,6 +493,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         result["live_inputs"] = json!(inputs);
         if !watch.is_empty() {
             result["agc_watch"] = json!(watch);
+            if !flow.is_empty() {
+                result["flow"] = json!(flow);
+            }
             if !noise.is_empty() {
                 result["noise"] = json!(noise);
             }

@@ -27,6 +27,7 @@ pub mod c6_rfpath;
 pub mod c6_rx_iq;
 pub mod c6_rx_switch;
 pub mod c6_signal;
+pub mod c6_stream;
 pub mod c6_sync;
 pub mod c6_synth;
 pub mod c6_tap;
