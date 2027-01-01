@@ -1,4 +1,5 @@
 //! Compare actual CCA timing and FE response projections across complete boots.
+pub(super) mod hold;
 use crate::tools::Result;
 use serde_json::{Value, json};
 use slos_rt::{c6_cold, c6_meter, c6_synth};
@@ -48,13 +49,19 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ckgen = mode == "ckgen6" && version == 57;
+    let hold = mode == "hold6" && version == 58;
+    let ckgen = hold || (mode == "ckgen6" && version == 57);
     let sync = (mode == "sync6" && version == 55) || ckgen;
     let mut gates = Vec::new();
     if ckgen {
+        let supply = if hold {
+            slos_rt::c6_sync::held_clock
+        } else {
+            slos_rt::c6_sync::clock
+        };
         for i in 0..4 {
             let [before, active, tail, restored, polls] =
-                slos_rt::c6_sync::clock(lines.next().ok_or("clock row missing")?, i)
+                supply(lines.next().ok_or("clock row missing")?, i)
                     .ok_or("invalid clock power sequence")?;
             gates.push(json!({"before":before,"active":active,"tail":tail,"restored":restored,"polls":polls}));
         }
@@ -62,7 +69,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     let boundary = if sync {
         Some(crate::tools::boundary_for(
             core::array::from_fn(|_| lines.next().unwrap_or_default()),
-            ckgen,
+            if hold {
+                slos_rt::c6_sync::verify_hold
+            } else if ckgen {
+                slos_rt::c6_sync::verify_clock
+            } else {
+                slos_rt::c6_sync::verify
+            },
         )?)
     } else {
         None

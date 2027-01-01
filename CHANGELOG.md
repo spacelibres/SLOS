@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.58 · 2027-01-01
+
+- 中文 · [C6 接收实测](verification/v58/README.md)新增自动与固定选择对照，修正逐窗口控制校验。新增 Windows 热点核对、共享统计读取和 MCP 离线回放。纯 Rust 归还 0 帧，同板独立乐鑫库对照匹配 15 个信标。两板恢复后全片核验一致。
+- English · Compared automatic and fixed C6 RX selectors and corrected per-window control checks. Added Windows AP observations, shared counter reads and MCP replay. Pure Rust returned no frames. A separate vendor receiver matched 15 beacons. Verified full flash recovery on both boards.
+- 日本語 · C6 の自動選択と固定選択を比較し、区間別の制御値検証を修正しました。Windows の AP 確認、統計の共通読み出し、MCP 再検証を追加しました。純 Rust の受信は 0 件、独立したベンダー経路では対象ビーコン 15 件でした。両基板の復元を確認しました。
+
 ## 0.0.57 · 2027-01-01
 
 - 中文 · [C6 CKGEN 实测](verification/v57/README.md)仅在第二个接收窗口打开 CKGEN 控制总线电源。增加供电复核、故障拒绝和 MCP 回放。S3 报告 AP 启动，电脑未确认目标，C6 归还 0 帧。

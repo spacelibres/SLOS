@@ -2884,4 +2884,27 @@ theorem ck57_windows (i : ℕ) :
 #print axioms ck57_restore
 #print axioms ck57_windows
 
+-- The selector pair is packed as two 9-bit readbacks. No RF assumption.
+theorem hold58_pair (a b : ℕ) (ha : a < 512) (hb : b < 512) :
+    512 * a + b < 2^18 ∧ (512 * a + b = 201472 ↔ a = 393 ∧ b = 256) := by
+  omega
+
+theorem hold58_adjacent (x : ℕ) (hx : x < 2^32) :
+    (x % 65536 = x / 65536 ↔ ∃ n : ℕ, n < 65536 ∧ x = n * 65537) := by
+  constructor
+  · intro h
+    exact ⟨x / 65536, by omega, by omega⟩
+  · rintro ⟨n, hn, rfl⟩
+    omega
+
+-- Bound the callback increase between two non-atomic samples.
+theorem hold58_bracket (a b c d x y : ℕ)
+    (ha : a ≤ x) (hb : x ≤ b) (hc : c ≤ y) (hd : y ≤ d) (h : b ≤ c) :
+    c - b ≤ y - x ∧ y - x ≤ d - a := by
+  omega
+
+#print axioms hold58_pair
+#print axioms hold58_adjacent
+#print axioms hold58_bracket
+
 end SLOS

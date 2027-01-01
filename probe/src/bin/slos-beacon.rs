@@ -8,7 +8,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn line(port: &mut impl Read) -> Result<String> {
     let mut bytes = Vec::new();
-    while bytes.len() < 128 {
+    while bytes.len() < 200 {
         let mut b = [0];
         port.read_exact(&mut b)?;
         if b[0] == b'\n' {
@@ -24,6 +24,12 @@ fn main() -> Result<()> {
         return Err("private input pipe required".into());
     }
     let device = std::env::args().nth(1).ok_or("serial port required")?;
+    let counters = match std::env::args().nth(2).as_deref() {
+        None => false,
+        Some("--counters") => true,
+        _ => return Err("unexpected mode".into()),
+    };
+    let label = if counters { "REF58" } else { "REF50" };
     let mut name = String::new();
     io::stdin().read_line(&mut name)?;
     let name = name.trim_end_matches(['\r', '\n']).as_bytes();
@@ -34,7 +40,7 @@ fn main() -> Result<()> {
         .timeout(Duration::from_secs(8))
         .open()?;
     let start = Instant::now();
-    while line(&mut port)? != "WAIT REF50" {
+    while line(&mut port)? != format!("WAIT {label}") {
         if start.elapsed() > Duration::from_secs(12) {
             return Err("passive reference unavailable".into());
         }
@@ -42,24 +48,31 @@ fn main() -> Result<()> {
     port.write_all(b"REFB?")?;
     for _ in 0..32 {
         match line(&mut port)?.as_str() {
-            "WAIT REF50" => continue,
-            "READY REF50" => {
+            s if s == format!("WAIT {label}") => continue,
+            s if s == format!("READY {label}") => {
                 let mut data = [0u8; 33];
                 data[0] = name.len() as u8;
                 data[1..=name.len()].copy_from_slice(name);
                 port.write_all(&data)?;
                 data.fill(0);
                 let mut log = String::new();
-                for i in 0..12 {
+                let mut sample = 0;
+                for step in 0..if counters { 16 } else { 12 } {
+                    let i = step - sample;
                     let s = line(&mut port)?;
                     if let Some(reason) = s.strip_prefix("FAIL ") {
                         return Err(format!("reference status {}", reason.parse::<u8>()?).into());
                     }
-                    let (tag, width, idx) = match i {
-                        10 => ("TARGET", 6, 6),
-                        11 => ("IFACE", 17, 0),
-                        _ if i % 2 == 0 => ("CHECK", 14, i / 2),
-                        _ => ("FILTER", 3, i / 2),
+                    let (tag, width, idx) = if counters && matches!(step, 4 | 7 | 10 | 11) {
+                        sample += 1;
+                        ("COUNT", 17, sample - 1)
+                    } else {
+                        match i {
+                            10 => ("TARGET", 6, 6),
+                            11 => ("IFACE", 17, 0),
+                            _ if i % 2 == 0 => ("CHECK", 14, i / 2),
+                            _ => ("FILTER", 3, i / 2),
+                        }
                     };
                     let fields: Vec<u32> = s
                         .strip_prefix(tag)
@@ -76,11 +89,18 @@ fn main() -> Result<()> {
                     }
                     log.push('\n');
                 }
-                if line(&mut port)? != "END REF50" {
+                if line(&mut port)? != format!("END {label}") {
                     return Err("incomplete reference".into());
                 }
-                log.push_str("END REF50\n");
-                slos_rt::c6_queue::reference(&log).ok_or("inconsistent passive record")?;
+                log.push_str(&format!("END {label}\n"));
+                if counters {
+                    if slos_rt::c6_queue::reference58(&log).is_none() {
+                        eprint!("{log}");
+                        return Err("inconsistent counters".into());
+                    }
+                } else {
+                    slos_rt::c6_queue::reference(&log).ok_or("inconsistent passive record")?;
+                }
                 print!("{log}");
                 return Ok(());
             }

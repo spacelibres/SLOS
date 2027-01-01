@@ -792,6 +792,7 @@ pub fn verify() -> Result<Value> {
     report["rx_v51"] = meter::verify51()?;
     report["pair_v56"] = meter::verify56()?;
     report["ckgen_v57"] = meter::verify57()?;
+    report["hold_v58"] = meter::hold::verify58()?;
     let mut link = slos_rt::dsss::link::lab::Trial::begin();
     for _ in 0..slos_rt::dsss::link::lab::CASES {
         link.step().ok_or("host DSSS link failure")?;

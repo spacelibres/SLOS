@@ -1,6 +1,6 @@
 # C6 · 被动信标对照
 
-本工程是独立的 GPL-3.0-only Rust 应用。使用 esp-radio 1.0.0-rc.0 和所依赖的乐鑫 Wi-Fi、PHY 库。依赖遵循各自许可。只复用 [Rust 信标解析](../../rt/src/beacon.rs) 和 [C6 只读采样](../../boards/xiao-c6/src/port/wifi/snapshot.rs)。普通 SLOS 未链接厂商库。参见[实测](../../verification/v50/README.md)。
+本工程是独立的 GPL-3.0-only Rust 应用。使用 esp-radio 1.0.0-rc.0 和所依赖的乐鑫 Wi-Fi、PHY 库。依赖遵循各自许可。复用 [Rust 信标解析](../../rt/src/beacon.rs) 和 [C6 只读采样](../../boards/xiao-c6/src/port/wifi/snapshot.rs)。普通 SLOS 未链接厂商库。参见[实测](../../verification/v50/README.md)。
 
 ## 构建
 
@@ -11,6 +11,10 @@ cargo build --locked --release '-Zbuild-std=core,alloc'
 Set-Location ../..
 cargo build --locked --release -p slos-probe --bin slos-beacon
 ```
+
+## 0.0.58 统计对照
+
+在板级构建中加入 `--features counter-lab`，主机使用 `slos-beacon <串口> --counters`，输入只含临时热点名。REF58 在开启监听前以及开启后累计等待约 50、250、1500 ms 时各输出一行 COUNT。字段依次为序号、采样前后目标回调总数、统计控制、供电、队列、选择值和十项[统计投影](../../boards/xiao-c6/src/port/wifi/counters.rs)。每项低半字为第一次读取，高半字为第二次读取。结束行为 END REF58。默认构建保留 REF50 协议。见[实测限制](../../verification/v58/README.md)。
 
 ## 实机边界
 

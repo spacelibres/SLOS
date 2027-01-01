@@ -129,6 +129,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "hold6-lab") {
+    "hold6"
 } else if cfg!(feature = "ckgen6-lab") {
     "ckgen6"
 } else if cfg!(feature = "sync6-lab") {
@@ -381,7 +383,9 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "ckgen6-lab") {
+                if cfg!(feature = "hold6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " hold6\n").as_bytes()
+                } else if cfg!(feature = "ckgen6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " ckgen6\n").as_bytes()
                 } else if cfg!(feature = "sync6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " sync6\n").as_bytes()

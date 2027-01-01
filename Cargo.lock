@@ -188,18 +188,18 @@ dependencies = [
 
 [[package]]
 name = "slos-gp"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.57"
+version = "0.0.58"
 
 [[package]]
 name = "slos-mcp"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "serde_json",
  "slos-ipc",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "slos-probe"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "serialport",
  "slos-ipc",
@@ -219,21 +219,21 @@ dependencies = [
 
 [[package]]
 name = "slos-rt"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-vectors"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "slos-rt",
 ]
 
 [[package]]
 name = "slos-vectors-wasm"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "slos-vectors",
  "wasm-bindgen",

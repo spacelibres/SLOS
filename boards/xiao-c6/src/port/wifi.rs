@@ -1,4 +1,6 @@
 //! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX or RF calibration. Only synth-lab changes the divider.
+#[cfg(feature = "sync6-lab")]
+mod counters;
 #[cfg(feature = "phy-lab")]
 mod front;
 #[cfg(feature = "queue6-lab")]
@@ -243,6 +245,8 @@ fn run(
     let can_arm = read(RX_NEXT) == 0;
     #[cfg(feature = "ckgen6-lab")]
     let clock = sync::Clock::enter(r);
+    #[cfg(feature = "hold6-lab")]
+    let held = front::HeldRx::begin(r[88]);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -275,7 +279,10 @@ fn run(
                 #[cfg(feature = "phy-lab")]
                 let mut next_check = 500;
                 #[cfg(feature = "meter6-lab")]
-                let mut ends = front::meter::Ends::new(&mut r[231..]);
+                let mut ends = {
+                    let fixed = cfg!(feature = "hold6-lab") && r[88] == 24;
+                    front::meter::Ends::new(&mut r[231..], fixed)
+                };
                 let start = now();
                 while now() - start < 250_000 {
                     #[cfg(feature = "meter6-lab")]
@@ -412,6 +419,8 @@ fn run(
     pending.withdraw(r);
     #[cfg(feature = "sync6-lab")]
     sync::sample(sys, r, true);
+    #[cfg(feature = "hold6-lab")]
+    held.release();
     #[cfg(feature = "ckgen6-lab")]
     clock.restore(r);
     #[cfg(feature = "ready6-lab")]

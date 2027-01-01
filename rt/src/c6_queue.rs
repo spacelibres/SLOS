@@ -91,6 +91,17 @@ pub struct Reference {
     pub buckets: [u32; 16],
 }
 pub fn reference(log: &str) -> Option<Reference> {
+    reference_rows(log, false).map(|(legacy, _)| legacy)
+}
+
+/// Callback totals bracket the ten adjacent-read counter projections.
+/// Keep the control nibble, power, queue state and selector on each row.
+pub type CounterSamples = [[u32; 16]; 4];
+pub fn reference58(log: &str) -> Option<(Reference, CounterSamples)> {
+    reference_rows(log, true)
+}
+fn reference_rows(log: &str, counters: bool) -> Option<(Reference, CounterSamples)> {
+    let mut samples = [[0; 16]; 4];
     use crate::c6_reference::fields;
     let mut lines = log.lines();
     let mut checks = [[0; 13]; 5];
@@ -134,6 +145,26 @@ pub fn reference(log: &str) -> Option<Reference> {
         }
         checks[i] = row;
         filters[i] = [filter, ctrl];
+        if counters && matches!(i, 1..=3) {
+            for j in (i - 1)..=if i == 3 { 3 } else { i - 1 } {
+                let r: [u32; 16] = fields(lines.next()?, "COUNT", j)?;
+                if r[0] > r[1]
+                    || (j > 0 && samples[j - 1][1] > r[0])
+                    || r[2] > 15
+                    || r[3] > 15
+                    || r[4] > 31
+                    || r[5] > 0x3ffff
+                    || (j == 0 && r[1] != 0)
+                    || (j > 0 && (r[3] != 15 || r[4] & 7 != 5))
+                {
+                    return None;
+                }
+                if r[6..11].iter().any(|v| v & 0xfc00_fc00 != 0) {
+                    return None;
+                }
+                samples[j] = r;
+            }
+        }
     }
     let target = fields(lines.next()?, "TARGET", 6)?;
     let buckets: [u32; 16] = fields(lines.next()?, "IFACE", 0)?;
@@ -151,17 +182,21 @@ pub fn reference(log: &str) -> Option<Reference> {
         || est > count
         || (count == 0 && (min | max) != 0)
         || (count > 0 && (min < 49 || min > max || max > 16383))
-        || lines.next()? != "END REF50"
+        || (counters && samples[3][1] > count)
+        || lines.next()? != if counters { "END REF58" } else { "END REF50" }
         || lines.next().is_some()
     {
         return None;
     }
-    Some(Reference {
-        checks,
-        filters,
-        target,
-        buckets,
-    })
+    Some((
+        Reference {
+            checks,
+            filters,
+            target,
+            buckets,
+        },
+        samples,
+    ))
 }
 
 /// Projected READY, RX enable and reload, disable mask, IRQ bit, buffer

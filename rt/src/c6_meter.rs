@@ -246,6 +246,7 @@ pub fn trace47(line: &str, i: usize, phy: &str, path: &[u32; 12]) -> Option<[u32
         || !(250000..=250100).contains(&elapsed)
         || polls == 0
         || tail > 0x3ffff
+        || (field(2)? == 241 && (i != 2 || tail != 201472))
         || next.max(last).max(event) > elapsed + 1
         || (next == 0 && (path[10] != 0 || field(20)? != field(17)?))
         || (last == 0 && (path[11] != 0 || field(21)? & crate::c6_queue::OFFSET_MASK != 0))
@@ -305,6 +306,8 @@ pub fn transfer48(
         || r[3] != gates[4]
         || r[4] != 0
         || r[6] != gates[5]
+        || (cold.trial.samples[i][0].control == 100
+            && (i != 1 || r[9] != 201472 || r[10] != 0 || r[12] != 201472 || r[13] != 0))
         || r[7] != 1
     {
         return None;

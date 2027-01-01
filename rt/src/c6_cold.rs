@@ -12,7 +12,7 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
-        "sync6" | "ckgen6" => Some(23),
+        "sync6" | "ckgen6" | "hold6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -30,7 +30,10 @@ pub fn first(mode: &str) -> Option<u32> {
 }
 pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> Option<Audit> {
     let start = first(mode)?;
-    let enabled = [start, start + 1].map(|p| if p < 3 { 0x8d } else { 0x81 });
+    let mut enabled = [start, start + 1].map(|p| if p < 3 { 0x8d } else { 0x81 });
+    if mode == "hold6" {
+        enabled[1] = 0xf1;
+    }
     let front = c6_wifi::verify_controls(phy, enabled, 0)?;
     let mut path = [[0; 12]; 4];
     for (i, line) in paths.into_iter().enumerate() {
@@ -135,10 +138,23 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 1 => 98303,
                 _ => 97791,
             };
-            if s.power != if mode == "ckgen6" && i == 1 { 14 } else { 10 }
+            if s.power
+                != if mode == "hold6" || (mode == "ckgen6" && i == 1) {
+                    14
+                } else {
+                    10
+                }
                 || s.clocks != 131071
                 || s.forced != forced
-                || s.control != if p < 3 { 75 } else { 72 }
+                || s.control
+                    != if mode == "hold6" && i == 1 {
+                        100
+                    } else if p < 3 {
+                        75
+                    } else {
+                        72
+                    }
+                || (mode == "hold6" && i == 1 && s.selectors != 201472)
                 || s.nrx != c6_synth::NRX6
                 || s.limits
                     != if !(4..13).contains(&p) && p < 18 {

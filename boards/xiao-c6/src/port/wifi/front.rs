@@ -13,6 +13,10 @@ pub(super) mod path;
 #[cfg(feature = "split6-lab")]
 pub(super) mod split;
 
+#[cfg(feature = "hold6-lab")]
+mod held;
+#[cfg(feature = "hold6-lab")]
+pub(super) use held::HeldRx;
 const SELECT: usize = 0x600a_0904;
 const AUTO: usize = 0x600a_090c;
 const CLOCK: usize = 0x600a_0910;

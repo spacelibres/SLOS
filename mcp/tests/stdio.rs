@@ -64,6 +64,25 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let hold = &rx["hold_v58"];
+    assert_eq!(
+        hold["pure_rust"]["tracking"][1]["different_from_release"],
+        7500
+    );
+    assert_eq!(hold["pure_rust"]["tracking"][1]["changes"], 0);
+    assert_eq!(hold["target_beacon_verified"], false);
+    assert_eq!(hold["host"][0]["rssi_dbm"], -20);
+    let passive = &hold["vendor_reference"];
+    assert_eq!(passive["matched_callbacks"], 15);
+    assert_eq!(
+        passive["intervals"][0]["changed"],
+        serde_json::json!(["nrx_error", "mpdu", "end", "fcs_error"])
+    );
+    assert_eq!(
+        passive["intervals"][1]["callback_bounds"],
+        serde_json::json!([12, 12])
+    );
+    assert_eq!(passive["fcs_available"], false);
     let clock = &rx["ckgen_v57"];
     assert_eq!(clock["pure_rust"]["clock_supply"][2]["restored"], 10);
     assert_eq!(clock["pure_rust"]["clock_supply"][2]["polls"], 250);

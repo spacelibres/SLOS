@@ -43,8 +43,8 @@ pub(super) fn prepare(sys: &Sys, r: &mut Row) {
     assert_eq!(r[203], u32::from(pulse) << 8);
 }
 
-// BOOT and post-divider baseline are unchanged. Only RX window 2
-// enables the CKGEN I2C power domain. No transactions to CKGEN.
+// CKGEN I2C power is on in RX window 2, and also in window 1 for hold6.
+// No transactions to CKGEN. BOOT and post-divider baseline are unchanged.
 #[cfg(feature = "ckgen6-lab")]
 pub(super) struct Clock {
     saved: u32,
@@ -60,7 +60,7 @@ impl Clock {
         let rf = Self::pmu().rf_pwc();
         let saved = rf.read().bits();
         assert_eq!(read(RX_CTL), 0);
-        let selected = r[88] == 24;
+        let selected = r[88] == 24 || (cfg!(feature = "hold6-lab") && r[88] == 23);
         assert_eq!(saved >> 28, if matches!(r[88], 23 | 24) { 10 } else { 0 });
         r[240] = saved >> 28;
         let expected = saved | (u32::from(selected) << 30);
@@ -100,11 +100,6 @@ impl Clock {
     }
 }
 
-// Fixed selections from the C6 RX statistics getters. The low half
-// of 0x30c is the MPDU projection. Its high half is not a packet count.
-const OFFSETS: [usize; 10] = [
-    0x310, 0x314, 0x318, 0x31c, 0x324, 0x30c, 0x380, 0x358, 0x360, 0x35c,
-];
 pub(super) fn sample(sys: &Sys, r: &mut Row, tail: bool) {
     let s = usize::from(tail);
     assert_eq!(read(RX_CTL), 0);
@@ -113,15 +108,7 @@ pub(super) fn sample(sys: &Sys, r: &mut Row, tail: bool) {
     #[cfg(not(feature = "ckgen6-lab"))]
     assert_eq!(r[205 + s], 10 * r[20]);
     r[207 + s] = sys.wifi_bb_cfg().read().bits() & 0x802;
-    let mut control = (read(0x308) & 3) | ((read(0xc00) >> 16 & 1) << 2);
-    for (j, offset) in OFFSETS.into_iter().enumerate() {
-        let a = read(offset);
-        let b = read(offset);
-        if j == 2 {
-            control |= ((a >> 16) & 1) << 3;
-        }
-        let mask = if j < 5 { 0x3ff } else { 0xffff };
-        r[211 + 10 * s + j] = (a & mask) | ((b & mask) << 16);
-    }
-    r[209 + s] = control;
+    let (ctrl, values) = super::counters::project(read);
+    r[209 + s] = ctrl;
+    r[211 + 10 * s..221 + 10 * s].copy_from_slice(&values);
 }

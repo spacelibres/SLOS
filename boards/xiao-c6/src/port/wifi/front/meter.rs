@@ -163,6 +163,8 @@ pub(in crate::port::wifi) struct Ends {
     before: [u32; 6],
     #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
     previous: [u32; 6],
+    #[cfg(feature = "auto6-lab")]
+    expected_gate: u32,
     last: u32,
 }
 fn end_fields() -> [u32; 6] {
@@ -183,7 +185,7 @@ fn mask(a: [u32; 6], b: [u32; 6]) -> u32 {
     bits
 }
 impl Ends {
-    pub(in crate::port::wifi) fn new(row: &mut [u32]) -> Self {
+    pub(in crate::port::wifi) fn new(row: &mut [u32], _held: bool) -> Self {
         let before = end_fields();
         #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
         {
@@ -198,6 +200,8 @@ impl Ends {
             last: 0,
             #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
             previous: before,
+            #[cfg(feature = "auto6-lab")]
+            expected_gate: if _held { 0xf1 } else { 0x81 },
         }
     }
     pub(in crate::port::wifi) fn poll(&mut self, us: u32, row: &mut [u32]) {
@@ -219,7 +223,7 @@ impl Ends {
             r[13] |= r[8] ^ policy46();
             #[cfg(feature = "auto6-lab")]
             {
-                r[4] |= (super::sample() & 0x1ff) ^ 0x81;
+                r[4] |= (super::sample() & 0x1ff) ^ self.expected_gate;
             }
         }
         row[0] += 1;

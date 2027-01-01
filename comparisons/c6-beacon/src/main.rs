@@ -3,8 +3,15 @@
 #![no_main]
 #[path = "../../../rt/src/beacon.rs"]
 mod beacon;
+#[cfg(feature = "counter-lab")]
+#[path = "../../../boards/xiao-c6/src/port/wifi/counters.rs"]
+mod counters;
 #[path = "../../../boards/xiao-c6/src/port/wifi/snapshot.rs"]
 mod snapshot;
+#[cfg(feature = "counter-lab")]
+const LABEL: &str = "REF58";
+#[cfg(not(feature = "counter-lab"))]
+const LABEL: &str = "REF50";
 use core::fmt::Write;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering::SeqCst};
 use esp_hal::{
@@ -106,6 +113,32 @@ fn checkpoint(stage: usize, usb: &mut Console) {
     usb.end();
 }
 
+/// Provide adjacent reads under the same masks as the Rust-only driver.
+/// Count target callbacks on both sides. Do not infer per-frame causality.
+#[cfg(feature = "counter-lab")]
+fn counters_at(i: usize, usb: &mut Console) {
+    let before = MATCHES.load(SeqCst);
+    let state = snapshot::sample(0);
+    assert_eq!(state[10], 1);
+    let (control, values) = counters::project(|offset| {
+        // SAFETY: fixed, aligned, read-only MAC statistics. The same clock
+        // guards and projections are used on the independent SLOS board.
+        unsafe { core::ptr::without_provenance::<u32>(0x600a4000 + offset).read_volatile() }
+    });
+    let after = MATCHES.load(SeqCst);
+    write!(
+        usb,
+        "COUNT {i} {before} {after} {control} {} {} {}",
+        state[1], state[7], state[8]
+    )
+    .unwrap();
+    for v in values {
+        write!(usb, " {v}").unwrap();
+    }
+    writeln!(usb).unwrap();
+    usb.end();
+}
+
 fn measure(wifi: &mut WifiController<'_>, usb: &mut Console) -> Result<(), u8> {
     checkpoint(0, usb);
     let mut listener = wifi.sniffer();
@@ -115,13 +148,21 @@ fn measure(wifi: &mut WifiController<'_>, usb: &mut Console) -> Result<(), u8> {
         return Err(3);
     }
     checkpoint(1, usb);
+    #[cfg(feature = "counter-lab")]
+    counters_at(0, usb);
     listener.set_promiscuous_mode(true).map_err(|_| 4)?;
     let delay = esp_hal::delay::Delay::new();
     delay.delay_millis(50);
     checkpoint(2, usb);
+    #[cfg(feature = "counter-lab")]
+    counters_at(1, usb);
     delay.delay_millis(200);
     checkpoint(3, usb);
+    #[cfg(feature = "counter-lab")]
+    counters_at(2, usb);
     delay.delay_millis(1250);
+    #[cfg(feature = "counter-lab")]
+    counters_at(3, usb);
     listener.set_promiscuous_mode(false).map_err(|_| 5)?;
     delay.delay_millis(50);
     if wifi.channel().map_err(|_| 6)?.0 != 6 || wifi.is_connected() {
@@ -166,7 +207,11 @@ fn main() -> ! {
     let mut beat = Instant::now();
     while pos < token.len() {
         if beat.elapsed() > Duration::from_millis(250) {
-            let _ = usb.write(b"WAIT REF50\n");
+            let _ = usb.write(if cfg!(feature = "counter-lab") {
+                b"WAIT REF58\n"
+            } else {
+                b"WAIT REF50\n"
+            });
             let _ = usb.flush();
             beat = Instant::now();
         }
@@ -177,7 +222,7 @@ fn main() -> ! {
 
     if &token == b"REFB?" {
         let mut usb = Console(usb);
-        writeln!(usb, "READY REF50").unwrap();
+        writeln!(usb, "READY {LABEL}").unwrap();
         usb.end();
 
         let mut packet = [0; 33];
@@ -207,7 +252,7 @@ fn main() -> ! {
                 v.store(0, SeqCst)
             }
             match result {
-                Ok(()) => writeln!(usb, "END REF50").unwrap(),
+                Ok(()) => writeln!(usb, "END {LABEL}").unwrap(),
                 Err(code) => writeln!(usb, "FAIL {code}").unwrap(),
             }
             usb.end();
