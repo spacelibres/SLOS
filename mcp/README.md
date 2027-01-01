@@ -94,3 +94,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.37
 
 `slos_c6_verify({}).bank_v37` checks [two table6-lab trials](../verification/v37/README.md). Each includes the staging and limit checks plus nested gain, divider, front end and USB reports. The separate vendor reference was built only. Its AP count is null. The server cannot load either firmware.
+
+### 0.0.38
+
+`slos_c6_verify({}).reference_v38` verifies [the same-board comparison](../verification/v38/README.md). The vendor array counts channel 6 AP records per scan. The Rust array contains one pre-reference run and two retained-state runs. The older `bank_v37.vendor_reference` describes that earlier release only. Neither tool connects to hardware.

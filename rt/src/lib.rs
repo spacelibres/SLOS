@@ -6,6 +6,7 @@ pub mod c6_bank;
 pub mod c6_domain;
 pub mod c6_gain;
 pub mod c6_path;
+pub mod c6_reference;
 pub mod c6_signal;
 pub mod c6_synth;
 pub mod c6_wifi;

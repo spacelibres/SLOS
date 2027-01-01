@@ -105,3 +105,40 @@ impl Front {
             && power().rf_pwc().read().bits() & 0x3000_0000 == 0
     }
 }
+
+/// Repeat just three fixed selector points from the previous experiment.
+/// No staging or table command. Release back to zero before the RX window.
+#[cfg(feature = "ref6-lab")]
+pub(super) fn reference(out: &mut [u32]) {
+    let saved = read(LATCH);
+    let gain = read(GAIN);
+    assert_eq!(saved & (1 << 23), 0);
+    assert_eq!(gain & (1 << 29), 0);
+    change(GAIN, 1 << 29, 1 << 29);
+    change(SELECT, 1, 0);
+    change(AUTO, 1 << 27, 1 << 27);
+    delay(50);
+    for (v, i) in out.iter_mut().zip([0u32, 50, 78, 0]) {
+        change(LATCH, 0xff80_0000, i << 24);
+        delay(4);
+        change(LATCH, 1 << 23, 1 << 23);
+        delay(36);
+        *v = read(FIELDS) & 0x3ffff;
+    }
+    change(LATCH, 1 << 23, 0);
+    delay(4);
+    change(LATCH, 0xff00_0000, saved);
+    change(GAIN, 1 << 29, gain);
+    delay(50);
+    assert_eq!(read(LATCH), saved);
+    assert_eq!(read(GAIN), gain);
+}
+#[cfg(feature = "ref6-lab")]
+pub(super) fn end_reference() {
+    change(AUTO, 1 << 27, 0);
+    change(SELECT, 1, 1);
+    delay(5);
+    pair([0x189, 0x100]);
+    delay(20);
+    assert_eq!(sample(), slos_rt::c6_wifi::RX_ACTIVE);
+}

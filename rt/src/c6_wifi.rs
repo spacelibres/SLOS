@@ -166,13 +166,18 @@ pub struct FrontAudit {
 }
 pub const RX_ACTIVE: u32 = 0xbd | (0x100 << 9) | (0x189 << 18);
 pub fn verify_front(rows: [&str; 4]) -> Option<FrontAudit> {
-    verify_controls(rows, RX_ACTIVE)
+    verify_controls(rows, RX_ACTIVE, 0)
 }
 /// AGC owns the FE fields during these windows. Verify the controls separately.
 pub fn verify_auto(rows: [&str; 4]) -> Option<FrontAudit> {
-    verify_controls(rows, 0x8d)
+    verify_controls(rows, 0x8d, 0)
 }
-fn verify_controls(rows: [&str; 4], enabled: u32) -> Option<FrontAudit> {
+/// Only for the observed post-reference state. AGC inhibit is set in both
+/// off windows and must be released in the active windows.
+pub fn verify_retained(rows: [&str; 4]) -> Option<FrontAudit> {
+    verify_controls(rows, 0x8d, 64)
+}
+fn verify_controls(rows: [&str; 4], enabled: u32, disabled: u32) -> Option<FrontAudit> {
     let mut audit = FrontAudit::default();
     let mut mac = [""; 4];
     let mut beacon = [0u32; 4];
@@ -186,7 +191,7 @@ fn verify_controls(rows: [&str; 4], enabled: u32) -> Option<FrontAudit> {
             *v = fields.next()?.parse().ok()?;
         }
         let active = matches!(i, 1 | 2);
-        let state = if active { enabled } else { 0 };
+        let state = if active { enabled } else { disabled };
         if fields.next().is_some()
             || values[..4] != [u32::from(active), state, state, 1]
             || values[5] != 250

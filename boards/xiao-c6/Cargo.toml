@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.37"
+version = "0.0.38"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -17,6 +17,7 @@ synth-lab = ["phy-lab"]
 gain-lab = ["phy-lab"]
 gain6-lab = ["gain-lab", "synth-lab"]
 table6-lab = ["gain6-lab"]
+ref6-lab = ["synth-lab"]
 dump-lab = []
 sense-lab = ["dump-lab"]
 handoff-lab = ["bus-lab"]

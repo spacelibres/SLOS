@@ -64,6 +64,18 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let paired = &rx["reference_v38"];
+    assert_eq!(paired["vendor"]["ap_records"], serde_json::json!([2, 2]));
+    assert_eq!(paired["controlled_ap"], false);
+    assert_eq!(paired["rust_over_air"], false);
+    assert_eq!(paired["rust"].as_array().unwrap().len(), 3);
+    for i in 0..3 {
+        let t = &paired["rust"][i];
+        assert_eq!(t["retained_profile"], i > 0);
+        assert_eq!(t["nrx"], paired["vendor"]["nrx"]);
+        assert_eq!(t["returned"], serde_json::json!([0, 0]));
+        assert_eq!(t["restored"], 2);
+    }
     let bank = &rx["bank_v37"];
     assert_eq!(bank["trials"].as_array().unwrap().len(), 2);
     assert_eq!(bank["vendor_reference"], "build_only");

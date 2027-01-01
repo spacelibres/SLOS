@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.38 · 2027-01-01
+
+- 中文 · 建立 C6 官方驱动实机接收基准，加入同板纯 Rust 前后对照、寄存器采样、回放与 8 项 Lean 证明。官方两次扫描各返回两条 AP 记录，SLOS 未收到帧。[实测与限制](verification/v38/README.md)
+- English · Compare passive scans with a RAM-only Rust receiver on one C6. Preserve separate observations before and after vendor initialization. Add MCP replay, WASM checks and eight Lean proofs.
+- 日本語 · C6 で公式受動スキャンと純 Rust 版を比較。公式初期化後の状態保持を確認し、MCP 再検証、WASM テスト、Lean 証明 8 件を追加しました。
+
 ## 0.0.37 · 2027-01-01
 
 - 中文 · C6 增益暂存与控制字段对照、无提交地址限制、Rust/WASM 核验、8 项 Lean 证明、MCP 记录复核和独立官方库对照构建。未写增益表，未收到无线帧。[报告](verification/v37/README.md)

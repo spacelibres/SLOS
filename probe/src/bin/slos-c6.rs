@@ -521,6 +521,7 @@ fn main() -> Result<()> {
         Some("--gain") => "gain",
         Some("--gain6") => "gain6",
         Some("--table6") => "table6",
+        Some("--ref6") => "ref6",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -542,7 +543,16 @@ fn main() -> Result<()> {
     let p = &mut dev;
     let hello = request(p, b"SLOS?")?;
     if hello != format!("SLOS C6 {} {mode} 1000 rf=0", env!("CARGO_PKG_VERSION")) {
-        return Err("wrong image".into());
+        if hello.starts_with("SLOS C6 ") || hello == "EXPIRED" || hello == "DENY" {
+            return Err("wrong image or stale record".into());
+        }
+        return Err(format!(
+            "unrecognized hello ({} bytes, boot={}, panic={})",
+            hello.len(),
+            hello.contains("boot:") || hello.contains("ESP-ROM"),
+            hello.contains("panic")
+        )
+        .into());
     }
     println!("{hello}");
     if mode != "stall" && request(p, b"SLOSF")? != "DENY" {
@@ -550,6 +560,22 @@ fn main() -> Result<()> {
     }
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
+    let mut observations = Vec::new();
+    if mode != "stall" {
+        for k in b'o'..=b'v' {
+            let cmd = [b'S', b'L', b'O', b'S', k];
+            let line = request(p, &cmd)?;
+            if mode == "ref6" {
+                if request(p, &cmd)? != line {
+                    return Err("unstable reference".into());
+                }
+                println!("{line}");
+                observations.push(line);
+            } else if line != "DENY" {
+                return Err("unexpected reference".into());
+            }
+        }
+    }
     let mut banks = Vec::new();
     if mode != "stall" {
         for cmd in [b"SLOSm", b"SLOSn"] {
@@ -596,7 +622,8 @@ fn main() -> Result<()> {
             }
         }
     }
-    if matches!(mode, "synth" | "gain6" | "table6") {
+    let mut retained = false;
+    if matches!(mode, "synth" | "gain6" | "table6" | "ref6") {
         let mut records = Vec::new();
         for cmd in synth {
             let row = request(p, cmd)?;
@@ -608,8 +635,14 @@ fn main() -> Result<()> {
         if request(p, b"SLOS9")? != nrx {
             return Err("unstable NRX".into());
         }
-        let div = slos_rt::c6_synth::verify(core::array::from_fn(|i| records[i].as_str()), &nrx)
+        let verify = if mode == "ref6" {
+            slos_rt::c6_synth::verify_reference
+        } else {
+            slos_rt::c6_synth::verify
+        };
+        let div = verify(core::array::from_fn(|i| records[i].as_str()), &nrx)
             .ok_or("invalid divider evidence")?;
+        retained = mode == "ref6" && records[0].starts_with("SYN 0 107 ");
         println!("{div}");
         for (cmd, row) in synth.iter().zip(&records) {
             if &request(p, cmd)? != row {
@@ -623,7 +656,7 @@ fn main() -> Result<()> {
             }
         }
     }
-    if gain || matches!(mode, "phy" | "synth") {
+    if gain || matches!(mode, "phy" | "synth" | "ref6") {
         let mut records = Vec::new();
         for cmd in commands {
             let row = request(p, cmd)?;
@@ -639,7 +672,17 @@ fn main() -> Result<()> {
             )
             .ok_or("invalid gain recovery")?;
         }
-        let verify = if gain {
+        if mode == "ref6" {
+            slos_rt::c6_reference::rust(
+                core::array::from_fn(|i| observations[i].as_str()),
+                core::array::from_fn(|i| records[i].as_str()),
+                retained,
+            )
+            .ok_or("invalid reference observations")?;
+        }
+        let verify = if retained {
+            slos_rt::c6_wifi::verify_retained
+        } else if gain || mode == "ref6" {
             slos_rt::c6_wifi::verify_auto
         } else {
             slos_rt::c6_wifi::verify_front
@@ -673,7 +716,7 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if gain || matches!(mode, "mac" | "wifi" | "phy" | "synth") {
+    if gain || matches!(mode, "mac" | "wifi" | "phy" | "synth" | "ref6") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

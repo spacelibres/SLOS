@@ -115,8 +115,12 @@ fn stats() -> (u32, u32, u32, u32, bool) {
         (c.peer.count(), c.peer.digest(), c.peak, c.jitter, c.failed)
     })
 }
+#[cfg(all(feature = "ref6-lab", feature = "gain-lab"))]
+compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "ref6-lab") {
+    "ref6"
 } else if cfg!(feature = "table6-lab") {
     "table6"
 } else if cfg!(all(feature = "gain-lab", feature = "synth-lab")) {
@@ -493,6 +497,26 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "ref6-lab")]
+            [b'S', b'L', b'O', b'S', b'o'..=b'v'] => {
+                let id = usize::from(cmd[4] - b'o');
+                let i = id / 4 + 1;
+                let j = id % 4;
+                if j < 3 {
+                    write!(tx, "OBS {i} {j}").unwrap();
+                    let base = 54 + j * 11;
+                    for v in &wifi[i][base..base + 11] {
+                        write!(tx, " {v}").unwrap();
+                    }
+                } else {
+                    write!(tx, "STEP {i}").unwrap();
+                    for v in &wifi[i][50..54] {
+                        write!(tx, " {v}").unwrap();
+                    }
+                    write!(tx, " {}", wifi[i][87]).unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
             #[cfg(feature = "table6-lab")]
             b"SLOSm" | b"SLOSn" => {
                 let i = usize::from(cmd[4] - b'm') + 1;

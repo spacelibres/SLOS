@@ -148,20 +148,22 @@ fn snapshot() -> [u32; 5] {
     })
 }
 const OFF: [u32; 5] = [99, 0, 32, 0, 0];
-fn baseline(v: [u32; 5]) -> bool {
-    v[0] == 0x5b700363 && v[1] == 0x08dd_dd07 && v[2] == 42 && v[4] == 0x0100ab24
+fn baseline(v: [u32; 5], reference: u32) -> bool {
+    v[0] == (0x5b700300 | reference) && v[1] == 0x08dd_dd07 && v[2] == 42 && v[4] == 0x0100ab24
 }
 pub(super) struct Radio {
     active: bool,
     original: u32,
+    reference: u32,
 }
 impl Radio {
-    pub(super) fn enter(active: bool, row: &mut [u32]) -> Self {
+    pub(super) fn enter(active: bool, row: &mut [u32], reference: u32) -> Self {
         let rf = power().rf_pwc();
         let original = rf.read().bits();
         let rx = u32::from(active) * 2;
         assert_eq!(original >> 28, rx);
         let mut off = OFF;
+        off[0] = reference;
         off[2] |= rx;
         assert_eq!(snapshot(), off);
         if active {
@@ -172,7 +174,7 @@ impl Radio {
         row[20] = read(NRX);
         row[..5].copy_from_slice(&prior);
         if active {
-            if !baseline(prior) || prior[3] & 0xffff00 != 0xc00 {
+            if !baseline(prior, reference) || prior[3] & 0xffff00 != 0xc00 {
                 rf.modify(|_, w| w.xpd_pll_i2c().clear_bit());
                 panic!("unrecognized reset state")
             }
@@ -183,7 +185,7 @@ impl Radio {
                 || check[1] != 0x08000007 | (u32::from(TARGET) << 8)
                 || check[2] & 0x2f != 42
             {
-                let recovered = program(DEFAULT) && baseline(snapshot());
+                let recovered = program(DEFAULT) && baseline(snapshot(), reference);
                 rf.modify(|_, w| w.xpd_pll_i2c().clear_bit());
                 assert!(recovered, "divider restore");
                 panic!("divider write")
@@ -195,7 +197,11 @@ impl Radio {
             scale(slos_rt::c6_synth::NRX6);
         }
         row[21] = read(NRX);
-        Self { active, original }
+        Self {
+            active,
+            original,
+            reference,
+        }
     }
     pub(super) fn exit(self, row: &mut [u32]) {
         row[22] = read(NRX);
@@ -208,7 +214,7 @@ impl Radio {
         let mut restored = !self.active;
         if self.active {
             for _ in 0..2 {
-                if program(DEFAULT) && baseline(snapshot()) {
+                if program(DEFAULT) && baseline(snapshot(), self.reference) {
                     restored = true;
                     break;
                 }
@@ -220,9 +226,14 @@ impl Radio {
         delay(100);
         assert_eq!(rf.read().bits(), self.original);
         let mut off = OFF;
+        off[0] = self.reference;
         off[2] |= self.original >> 28;
         assert_eq!(snapshot(), off);
-        assert!(restored && (!self.active || baseline(final_state)) && row[23] == row[20]);
+        assert!(
+            restored
+                && (!self.active || baseline(final_state, self.reference))
+                && row[23] == row[20]
+        );
     }
 }
 

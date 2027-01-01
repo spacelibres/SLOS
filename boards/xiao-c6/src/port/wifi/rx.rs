@@ -86,7 +86,7 @@ impl Chain {
                     Some(slos_rt::c6_wifi::Kind::Data) => status[1] |= 1 << i,
                     Some(slos_rt::c6_wifi::Kind::Beacon) if cfg!(feature = "phy-lab") => {
                         status[3] |= 1 << i;
-                        #[cfg(feature = "gain-lab")]
+                        #[cfg(any(feature = "gain-lab", feature = "ref6-lab"))]
                         if slos_rt::c6_wifi::beacon_channel(bytes) == Some(6) {
                             status[4] |= 1 << i;
                         }

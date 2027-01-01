@@ -72,7 +72,7 @@ checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "c6-vendor-reference"
-version = "0.0.37"
+version = "0.0.38"
 dependencies = [
  "esp-alloc",
  "esp-bootloader-esp-idf",

@@ -2029,4 +2029,46 @@ theorem bank37_fe (hi lo : ℕ) (hh : hi < 1048576) (hl : lo < 16) :
 #print axioms bank37_lower
 #print axioms bank37_fe
 
+-- 0.0.38. The t=50,125,200 ms intervals are disjoint and inside 250 ms.
+theorem ref38_inside (j t : ℕ) (hj : j < 3) (lo : 50000 + 75000 * j ≤ t)
+    (hi : t < 65000 + 75000 * j) : 50000 ≤ t ∧ t < 250000 := by omega
+
+theorem ref38_order (i j a b : ℕ) (h : i < j)
+    (ha : a < 65000 + 75000 * i) (hb : 50000 + 75000 * j ≤ b) :
+    a + 60000 < b := by omega
+
+theorem ref38_slot (j k : ℕ) (hj : j < 3) (hk : k < 11) :
+    54 ≤ 54 + 11 * j + k ∧ 54 + 11 * j + k < 87 := by omega
+
+theorem ref38_unique (i j a b : ℕ) (ha : a < 11) (hb : b < 11)
+    (h : 54 + 11 * i + a = 54 + 11 * j + b) :
+    i = j ∧ a = b := by omega
+
+theorem ref38_commands (k : ℕ) (h : k < 8) :
+    k / 4 + 1 ≤ 2 ∧ k % 4 < 4 ∧ 4 * (k / 4) + k % 4 = k := by omega
+
+theorem ref38_queue (ready en next last : ℕ) (hr : ready < 4)
+    (he : en < 2) (hn : next < 2) (hl : last < 2) :
+    let word := ready + 4 * en + 8 * next + 16 * last
+    word < 32 ∧ word % 4 = ready ∧ word / 4 % 2 = en ∧
+    word / 8 % 2 = next ∧ word / 16 = last := by
+  dsimp
+  omega
+
+theorem ref38_sector (n : ℕ) (h : n ≤ 4194304) :
+    n ≤ ((n + 4095) / 4096) * 4096 ∧ ((n + 4095) / 4096) * 4096 ≤ 4194304 ∧
+    ((n + 4095) / 4096) * 4096 < n + 4096 := by omega
+
+theorem ref38_restore {α : Type} (a b : Fin 4194304 → α) (h : ∀ i, a i = b i) :
+    a = b := funext h
+
+#print axioms ref38_inside
+#print axioms ref38_order
+#print axioms ref38_slot
+#print axioms ref38_unique
+#print axioms ref38_commands
+#print axioms ref38_queue
+#print axioms ref38_sector
+#print axioms ref38_restore
+
 end SLOS

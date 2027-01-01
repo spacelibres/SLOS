@@ -33,6 +33,23 @@ impl core::fmt::Display for Audit {
 pub const NRX6: u32 = (23 << 24) | ((80 << 23) / 2437);
 pub const MASK: u32 = 0x1fff_ffff;
 pub fn verify(rows: [&str; 4], nrx: &str) -> Option<Audit> {
+    check(rows, nrx, 99)
+}
+/// Only the isolated reference campaign observed both reset profiles.
+/// Require a single BBPLL reference byte throughout all 16 snapshots.
+pub fn verify_reference(rows: [&str; 4], nrx: &str) -> Option<Audit> {
+    let reference = rows[0].split_ascii_whitespace().nth(2)?.parse().ok()?;
+    let initial = match reference {
+        99 => 386151343,
+        107 => 386154197,
+        _ => return None,
+    };
+    if nrx.split_ascii_whitespace().nth(1)?.parse::<u32>().ok()? != initial {
+        return None;
+    }
+    check(rows, nrx, reference)
+}
+fn check(rows: [&str; 4], nrx: &str, reference: u32) -> Option<Audit> {
     let mut words = nrx
         .strip_prefix("NRX ")?
         .strip_suffix(" rf=0")?
@@ -72,13 +89,13 @@ pub fn verify(rows: [&str; 4], nrx: &str) -> Option<Audit> {
                 *v = fields.next()?.parse().ok()?;
             }
             if i == 0 || i == 3 {
-                if r != [99, 0, 32, 0, 0] {
+                if r != [reference, 0, 32, 0, 0] {
                     return None;
                 }
                 continue;
             }
             let tuned = matches!(phase, 1 | 2);
-            if r[0] != 0x5b700363
+            if r[0] != (0x5b700300 | reference)
                 || r[1] != packed(if tuned { CHANNEL6 } else { RESET })
                 || r[2] != 42
                 || r[4] != 0x0100ab24

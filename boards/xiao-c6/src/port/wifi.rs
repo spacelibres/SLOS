@@ -2,6 +2,8 @@
 #[cfg(feature = "phy-lab")]
 mod front;
 mod rx;
+#[cfg(feature = "ref6-lab")]
+mod snapshot;
 #[cfg(feature = "synth-lab")]
 mod synth;
 const COUNT: usize = if cfg!(feature = "phy-lab") { 4 } else { 2 };
@@ -44,7 +46,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "table6-lab") {
+const WIDTH: usize = if cfg!(feature = "ref6-lab") {
+    88
+} else if cfg!(feature = "table6-lab") {
     178
 } else if cfg!(feature = "gain-lab") {
     162
@@ -56,7 +60,7 @@ const WIDTH: usize = if cfg!(feature = "table6-lab") {
 #[cfg(feature = "phy-lab")]
 fn state() -> u32 {
     let value = front::sample();
-    if cfg!(feature = "gain-lab") {
+    if cfg!(any(feature = "gain-lab", feature = "ref6-lab")) {
         value & 0x1ff
     } else {
         value
@@ -72,7 +76,7 @@ fn idle() -> bool {
         && read(LAST_FULL) == 0x40800000
         && read(EVENTS) == 0
 }
-fn run(sys: &Sys, bank: usize, r: &mut Row) {
+fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     if !pulse(sys) || !idle() {
         return;
     }
@@ -86,7 +90,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1);
     #[cfg(feature = "synth-lab")]
-    let radio = synth::Radio::enter(r[20] == 1, &mut r[26..]);
+    let radio = synth::Radio::enter(r[20] == 1, &mut r[26..], _reference);
     #[cfg(feature = "gain-lab")]
     if r[20] == 1 {
         front::gain::begin(&mut r[50..], bank == 0);
@@ -97,6 +101,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     } else {
         None
     };
+    #[cfg(feature = "ref6-lab")]
+    if r[20] == 1 {
+        front::reference(&mut r[50..54]);
+    }
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -146,6 +154,12 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
                                 r[156 + bucket] += 1;
                             }
                         }
+                        #[cfg(feature = "ref6-lab")]
+                        if r[20] == 1 && matches!(r[25], 50 | 125 | 200) {
+                            let offset = 54 + (r[25] as usize - 50) / 75 * snapshot::WIDTH;
+                            let sample = snapshot::sample((now() - start) as u32);
+                            r[offset..offset + snapshot::WIDTH].copy_from_slice(&sample);
+                        }
                         r[25] += 1;
                         next_check += 1000;
                     }
@@ -181,6 +195,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     if r[20] == 1 {
         front::gain::finish(&mut r[50..]);
     }
+    #[cfg(feature = "ref6-lab")]
+    if r[20] == 1 {
+        front::end_reference();
+    }
     #[cfg(feature = "synth-lab")]
     radio.exit(&mut r[26..]);
     #[cfg(feature = "phy-lab")]
@@ -200,6 +218,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     let status = chain.retire();
     r[16..19].copy_from_slice(&status[..3]);
     r[24] = status[3];
+    #[cfg(feature = "ref6-lab")]
+    {
+        r[87] = status[4];
+    }
     #[cfg(feature = "gain-lab")]
     {
         r[161] = status[4];
@@ -226,7 +248,14 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
     let reset = sys.modem_rst_conf().read().bits();
     let radio = pmu.rf_pwc().read().bits();
     let owner = hp.sram_usage_conf().read().bits();
-    if initial != 0xf9fdff
+    // The vendor reference can leave the Wi-Fi clock group fully gated.
+    // Only the comparison image accepts this exact second reset profile.
+    let after = cfg!(feature = "ref6-lab")
+        && initial == 0xf9f800
+        && radio == 0x0c000000
+        && map == 0x44666600
+        && state == 0x44660000;
+    if (!after && initial != 0xf9fdff)
         || fo != 0xf97dff
         || reset != 0
         || radio & 0x3000_0000 != 0
@@ -254,7 +283,7 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         r[1] = clk.read().bits();
         r[2] = force.read().bits();
         if r[1] == GATES && r[2] == GATES {
-            run(sys, i % 2, r);
+            run(sys, i % 2, r, if after { 107 } else { 99 });
         }
         // SAFETY: exact restoration of the two exclusively owned clock words.
         unsafe {

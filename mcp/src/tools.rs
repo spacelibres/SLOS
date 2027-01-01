@@ -32,7 +32,7 @@ pub fn list() -> Vec<Value> {
         ),
         (
             "slos_c6_verify",
-            "Verify C6 staging ports and receiver limit recovery (vendor comparison build only). Replay C6 gain index response, reference recovery, channel 6 beacon counts and comparator samples. Verify C6 synthesizer divider and NRX readback (lock unknown), receiver off/on controls and beacon counts, digital MAC readiness and RX queue readbacks, USB 802.11 data frame summaries (no air link), HP and LP telemetry, digital windows, clock, path, RX selectors, circular cursor, two-bank handoff, LP queue loss, four-batch recovery checkpoints, FE clock controls and accumulator comparisons, RX latch trials, prefilter, block sums and synthetic controls, ABBA, estimator, USB backpressure and watchdog evidence. No live device access.",
+            "Replay separate C6 vendor passive scans and SLOS pre/post receiver observations. Verify staging ports and receiver limit recovery. Replay C6 gain index response, reference recovery, channel 6 beacon counts and comparator samples. Verify C6 synthesizer divider and NRX readback (lock unknown), receiver off/on controls and beacon counts, digital MAC readiness and RX queue readbacks, USB 802.11 data frame summaries (no air link), HP and LP telemetry, digital windows, clock, path, RX selectors, circular cursor, two-bank handoff, LP queue loss, four-batch recovery checkpoints, FE clock controls and accumulator comparisons, RX latch trials, prefilter, block sums and synthetic controls, ABBA, estimator, USB backpressure and watchdog evidence. No live device access.",
             json!({}),
             json!([]),
         ),
