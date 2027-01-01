@@ -122,6 +122,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "split6-lab") {
+    "split6"
 } else if cfg!(feature = "tap6-lab") {
     "tap6"
 } else if cfg!(feature = "span6-lab") {
@@ -237,22 +239,24 @@ fn main() -> ! {
     wdt.feed();
     #[cfg(feature = "drift-lab")]
     let burst = {
-        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, check, fill};
+        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_with, fill};
         static SCRATCH: StaticCell<Buffer> = StaticCell::new();
         let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
-        let (mut mask, mut total, mut peak) = (0u32, 0u64, 0u64);
+        let mut times = [[0u32; 4]; 2];
         for i in 0..COUNT {
             let input = fill(buf, i).unwrap();
-            let start = now();
-            if check(input, i) {
-                mask |= 1 << i;
+            for j in [i % 2, 1 - i % 2] {
+                let t = now();
+                let passed = check_with(input, i, j == 1);
+                let us = (now() - t) as u32;
+                let slot = &mut times[j];
+                slot[0] |= u32::from(passed) << i;
+                slot[1 + usize::from(i >= VALID)] += us;
+                slot[3] = slot[3].max(us);
+                wdt.feed();
             }
-            let us = now() - start;
-            total += us;
-            peak = peak.max(us);
-            wdt.feed();
         }
-        (mask, total, peak)
+        times
     };
     #[cfg(feature = "dsss-lab")]
     let digital = {
@@ -551,14 +555,28 @@ fn main() -> ! {
         pos = 0;
         match &cmd {
             #[cfg(feature = "drift-lab")]
-            b"SL42D" => {
-                writeln!(tx, "BURST 0 {} {} {}", burst.0, burst.1, burst.2).unwrap();
+            b"SL43D" => {
+                tx.write_str("SEARCH 0").unwrap();
+                for v in burst.iter().flatten() {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
             }
             #[cfg(feature = "dsss-lab")]
             b"SL41B" => {
                 writeln!(tx, "DSSS synthetic {} {}", digital.0, digital.1).unwrap();
             }
-            #[cfg(feature = "tap6-lab")]
+            #[cfg(feature = "split6-lab")]
+            [b'S', b'4', b'3', b'0'..=b'3', b'A'..=b'R'] => {
+                let i = usize::from(cmd[3] - b'0') * 18 + usize::from(cmd[4] - b'A');
+                let p = 236 + i % 18 * 24;
+                write!(tx, "SPLIT {i}").unwrap();
+                for v in &wifi[i / 18][p..p + 24] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(all(feature = "tap6-lab", not(feature = "split6-lab")))]
             [b'S', b'4', b'2', b'0'..=b'3', b'A'..=b'R'] => {
                 let i = usize::from(cmd[3] - b'0') * 18 + usize::from(cmd[4] - b'A');
                 let p = 236 + i % 18 * 22;

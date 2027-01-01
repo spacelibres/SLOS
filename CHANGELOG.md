@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.43 · 2027-01-01
+
+- 中文 · 加入前端选择、基带开关、接收时钟与 MAC 就绪对照。新增限次解码搜索，保留原搜索用于复验。未确认天线 I/Q 或有效无线帧。[实测报告](verification/v43/README.md)
+- English · Isolated a repeating pattern in two C6 RAM runs. Added ranked timing candidates, paired positive and negative timings and MCP replay.
+- 日本語 · フロントエンド設定と MAC 準備状態を比較し、復号候補の絞り込みと処理時間の測定を追加しました。
+
 ## 0.0.42 · 2027-01-01
 
 - 中文 · 增加 16 路数字采样对照、整圈周期检查和带采样偏差的 DSSS 解码。未知来源的采样未接入解码器。[实机报告](verification/v42/README.md)

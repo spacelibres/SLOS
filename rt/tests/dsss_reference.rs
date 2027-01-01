@@ -130,11 +130,18 @@ fn independent_samples(v: &[u8]) {
                         xy[1] += (q * amp).round() as i8;
                     }
                     let got = acquire(&record, clock);
+                    let fast = slos_rt::dsss::burst::acquire_fast(&record, clock);
+                    assert_eq!(
+                        fast.map(|a| (a.frame, a.start_sample)),
+                        got.map(|a| (a.frame, a.start_sample)),
+                        "{clock:?} {ppm} {hz} {frac}"
+                    );
                     total += 1;
                     if got.is_ok_and(|x| x.frame.channel == Some(11) && x.start_sample == start) {
                         hits += 1
                     }
                     record.truncate(record.len() - 400);
+                    assert!(slos_rt::dsss::burst::acquire_fast(&record, clock).is_err());
                     false_accepts += usize::from(acquire(&record, clock).is_ok());
                 }
             }

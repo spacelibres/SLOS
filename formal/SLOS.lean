@@ -2240,4 +2240,50 @@ theorem burst42_clock (m : ℕ) (h : 16 ≤ m ∧ m ≤ 80) (d : ℕ)
 #print axioms burst42_frame
 #print axioms burst42_clock
 
+theorem split43_fields (i j : ℕ) (hi : i < 72) (hj : j < 24) :
+    i/18 < 4 ∧ 236+24*(i%18)+j < 668 ∧ 18*(i/18)+i%18=i := by omega
+
+theorem split43_distinct (stage : ℕ) (h : 1 ≤ stage ∧ stage ≤ 3) :
+    stage < 5 ∧ stage < 8 ∧ stage < 15 := by omega
+
+theorem split43_ready (stage : ℕ) (h : 15 ≤ stage ∧ stage < 18) :
+    stage = 15 ∨ stage = 16 ∨ stage = 17 := by omega
+
+theorem search43_fraction (p step : ℕ) (hp : p < 1048576)
+    (hs : 1520000 ≤ step ∧ step ≤ 7700000) :
+    p+step < 2^32 ∧ 1 ≤ (p+step)/1048576 ∧ (p+step)/1048576 ≤ 8 ∧
+    (p+step)%1048576 < 1048576 := by omega
+
+theorem search43_carry (i p s : ℕ) :
+    (i+(p+s)/1048576)*1048576+(p+s)%1048576 = i*1048576+p+s := by omega
+
+theorem search43_score (k total score : ℕ) (hk : k < 8)
+    (ht : total ≤ k*3964928) (hs : score ≤ 3964928) :
+    total+score ≤ (k+1)*3964928 ∧ total+score < 2^31 := by omega
+
+theorem search43_grid (n m : ℕ) (hn : n ≤ 8) (hm : 191 ≤ m ∧ m ≤ 12224) :
+    n*m/9+1 ≤ m ∧ n*m/9*11+10 < 134464 := by
+  have h : n*m ≤ 8*m := Nat.mul_le_mul_right m hn
+  omega
+
+theorem search43_axis (n m : ℕ) (hn : n < 9) (hm : m < 3) :
+    n*3+m < 27 ∧ (n*3+m)/3=n ∧ (n*3+m)%3=m := by omega
+
+theorem search43_order (i : ℕ) :
+    i%2 < 2 ∧ 1-i%2 < 2 ∧ i%2 ≠ 1-i%2 := by omega
+
+theorem search43_times (peak a b : ℕ) (h : peak < 1000000)
+    (ha : a ≤ peak*12) (hb : b ≤ peak*4) : a+b < 2^32 := by omega
+
+#print axioms split43_fields
+#print axioms split43_distinct
+#print axioms split43_ready
+#print axioms search43_fraction
+#print axioms search43_carry
+#print axioms search43_score
+#print axioms search43_grid
+#print axioms search43_axis
+#print axioms search43_order
+#print axioms search43_times
+
 end SLOS

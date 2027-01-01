@@ -48,7 +48,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "tap6-lab") {
+const WIDTH: usize = if cfg!(feature = "split6-lab") {
+    236 + 18 * 24
+} else if cfg!(feature = "tap6-lab") {
     236 + 18 * 22
 } else if cfg!(feature = "meter6-lab") {
     236
@@ -94,12 +96,18 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
         return;
     }
     r[3] = 1;
+    #[cfg(feature = "split6-lab")]
+    front::split::untuned(sys, r);
     #[cfg(not(feature = "tap6-lab"))]
     let chain = rx::Chain::prepare(bank);
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1);
+    #[cfg(feature = "split6-lab")]
+    front::split::gate(sys, r);
     #[cfg(feature = "synth-lab")]
     let radio = synth::Radio::enter(r[20] == 1, &mut r[26..], _reference);
+    #[cfg(feature = "split6-lab")]
+    front::split::record(sys, r, 8);
     #[cfg(feature = "gain-lab")]
     if r[20] == 1 {
         front::gain::begin(&mut r[50..], bank == 0);
@@ -116,11 +124,15 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
         front::meter::sweep(&mut r[100..]);
         front::reference(&mut r[50..54]);
     }
+    #[cfg(feature = "split6-lab")]
+    front::split::record(sys, r, 9);
     #[cfg(feature = "cold6-lab")]
     let path = front::path::Path::apply(sys, r[88]);
     #[cfg(feature = "meter6-lab")]
     let mut meter = front::meter::Meter::prepare(&mut r[100..116]);
-    #[cfg(feature = "tap6-lab")]
+    #[cfg(feature = "split6-lab")]
+    front::split::clock(sys, r);
+    #[cfg(all(feature = "tap6-lab", not(feature = "split6-lab")))]
     let chain = {
         assert_eq!([read(RX_CTL), read(RX_NEXT), read(RX_LAST)], [0; 3]);
         tap::measure(sys, &mut r[236..]);
@@ -133,6 +145,14 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     }
     r[4] = read(READY);
     r[5] = (now() - t) as u32;
+    #[cfg(feature = "split6-lab")]
+    let chain = {
+        assert_eq!(r[4], 1);
+        for stage in 15..18 {
+            front::split::record(sys, r, stage);
+        }
+        rx::Chain::prepare(bank)
+    };
     if r[4] == 1 && read(RX_NEXT) == 0 && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         write(RX_BASE, 0x800000 | ptr);

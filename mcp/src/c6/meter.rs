@@ -30,12 +30,14 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if lines.next() != Some(format!("SLOS C6 0.0.{version} {mode} 1000 rf=0").as_str()) {
         return Err("meter header");
     }
-    let survey = if version == 42 {
+    let survey = if version == 43 {
+        Some(split_survey(&mut lines)?)
+    } else if version == 42 {
         Some(taps(&mut lines)?)
     } else {
         None
     };
-    let ends = if matches!(version, 41 | 42) {
+    let ends = if matches!(version, 41..=43) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -254,4 +256,87 @@ fn reject_spliced_burst_or_capture() {
     }
     assert!(burst(&BURST.replacen("65535", "65534", 1)).is_err());
     assert!(burst(TAP_A).is_err());
+}
+
+const SPLIT_A: &str = include_str!("../../../verification/v43/c6-initial.txt");
+const SPLIT_B: &str = include_str!("../../../verification/v43/c6-split6.txt");
+const SEARCH: &str = include_str!("../../../verification/v43/c6-drift.txt");
+
+fn split_survey(lines: &mut std::str::Lines<'_>) -> Result<Value> {
+    let mut periods = [[0u32; 18]; 4];
+    let mut high = [[0u32; 18]; 4];
+    let mut varying = Vec::new();
+    let mut wraps = 0;
+    let mut words = 0;
+    for i in 0..72 {
+        let row =
+            slos_rt::c6_tap::split(lines.next().ok_or("missing split")?, i).ok_or("split row")?;
+        periods[i / 18][i % 18] = row[21];
+        high[i / 18][i % 18] = row[12];
+        wraps += row[1];
+        words += row[6];
+        if row[8] | row[9] != 0 {
+            varying.push(json!({"group":i/18,"stage":i%18,"route":row[20],
+                "changes":[row[8],row[9]],"spans":[row[10],row[11]]}));
+        }
+    }
+    Ok(
+        json!({"periods":periods,"high_words":high,"varying":varying,
+    "wraps":wraps,"words":words,"physical_sample_rate":null,"decoder_connected":false}),
+    )
+}
+fn search(log: &str) -> Result<Value> {
+    use slos_rt::dsss::burst::lab::{COUNT, SIZE, VALID, check_with, fill, timing};
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.43 drift 1000 rf=0") {
+        return Err("search header");
+    }
+    let [baseline, ranked] =
+        timing(lines.next().ok_or("search missing")?).ok_or("search timing")?;
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i).ok_or("case")?;
+        if !check_with(input, i, false) || !check_with(input, i, true) {
+            return Err("search replay");
+        }
+    }
+    let usb = super::mac_summary(lines, "embedded verification/v43/c6-drift.txt")?;
+    let summary = |row: [u32; 4]| {
+        json!({"positive_us":row[1],"negative_us":row[2],
+        "peak_us":row[3],"total_us":row[1]+row[2]})
+    };
+    Ok(
+        json!({"source":"synthetic","positive":VALID,"negative":COUNT-VALID,
+    "baseline":summary(baseline),"ranked":summary(ranked),"usb":usb,"over_air":false}),
+    )
+}
+
+pub(super) fn verify43() -> Result<Value> {
+    let (a, x) = replay("split6", "initial", SPLIT_A, 43)?;
+    let (b, y) = replay("split6", "split6", SPLIT_B, 43)?;
+    let (changed, mask) = a.changes(&b);
+    let mut hashes = include_str!("../../../verification/v43/images.txt").lines();
+    let id = hashes
+        .next()
+        .and_then(|l| l.strip_suffix("  c6-initial"))
+        .ok_or("missing split image")?;
+    if id.len() != 64
+        || !id.bytes().all(|b| b.is_ascii_hexdigit())
+        || hashes.next() != Some(format!("{id}  c6-split6").as_str())
+    {
+        return Err("split image mismatch");
+    }
+    Ok(
+        json!({"trials":[x,y],"digital":search(SEARCH)?,"reload_changed_indices":changed,
+        "reload_changed_bits":mask,"controlled_ap":false,"rf_verified":false,
+        "gain_table_readback":false,"live_access":false}),
+    )
+}
+#[test]
+fn rejects_mixed_split_stages() {
+    for token in ["SPLIT 0 ", "SPLIT 71 ", "ENDS ", "METER ", "failed=0"] {
+        assert!(replay("split6", "split6", &SPLIT_B.replacen(token, "?", 1), 43).is_err());
+    }
+    assert!(search(&SEARCH.replacen("65535", "65534", 1)).is_err());
+    assert!(search(BURST).is_err());
 }

@@ -31,7 +31,7 @@ pub struct Acquisition {
 fn power(&[i, q]: &Chip) -> i32 {
     i32::from(i).pow(2) + i32::from(q).pow(2)
 }
-pub fn acquire(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+fn onset(input: &[Chip]) -> Result<usize, Error> {
     let lead = input.get(..PREFIX + 64).ok_or(Error::Truncated)?;
     let peak = lead.iter().map(power).max().ok_or(Error::Sync)?;
     if peak < 64 {
@@ -44,6 +44,11 @@ pub fn acquire(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
         .take(PREFIX + 1)
         .position(|w| w.iter().all(|v| 4 * power(v) >= peak))
         .ok_or(Error::Sync)?;
+    Ok(start)
+}
+/// Reference search, retaining the original trial order.
+pub fn acquire(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+    let start = onset(input)?;
     let body = &input[start..];
     for ppm in [0, -100, 100, -200, 200, -50, 50, -150, 150] {
         let step =
@@ -67,6 +72,85 @@ pub fn acquire(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
                     frame,
                 });
             }
+        }
+    }
+    Err(Error::Sync)
+}
+
+#[derive(Clone, Copy, Default)]
+struct Timing {
+    ppm: i32,
+    phase: u32,
+    step: u32,
+    score: i32,
+}
+
+// Only the fractional part carries over. At 80 MS/s the integer advance
+// fits in four bits. No wide division or multiplication in the chip loop.
+#[inline(always)]
+fn matched(body: &[Chip], index: &mut usize, phase: &mut u32, step: u32) -> Option<[i32; 2]> {
+    let mut z = [0; 2];
+    for sign in super::BARKER {
+        let &[i, q] = body.get(*index)?;
+        z[0] += sign * i32::from(i);
+        z[1] += sign * i32::from(q);
+        *phase += step;
+        *index += (*phase >> 20) as usize;
+        *phase &= (1 << 20) - 1;
+    }
+    Some(z)
+}
+
+/// Bounded alternative for one isolated burst. Rank by sparse Barker energy,
+/// then run the unchanged preamble, PLCP and MPDU checks at most three times.
+/// Can miss frames under interference. Use acquire for exhaustive replay.
+pub fn acquire_fast(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+    let start = onset(input)?;
+    let body = &input[start..];
+    let symbols = (body.len() / clock.mhz() as usize).min(192 + 8 * 1504);
+    if symbols < 191 {
+        return Err(Error::Truncated);
+    }
+    let mut best = [Timing::default(); 3];
+    for ppm in [0, -100, 100, -200, 200, -50, 50, -150, 150] {
+        let step = ((Q * u64::from(clock.mhz()) * ((1_000_000 + ppm) as u64) + 5_500_000)
+            / 11_000_000) as u32;
+        for bias in [0, -262144, 262144] {
+            let phase = (step as i32 / 2 + bias) as u32;
+            let mut score = 0;
+            for n in 1..=8 {
+                let k = (n * symbols / 9) * 11;
+                let t = u64::from(phase) + k as u64 * u64::from(step);
+                let mut index = (t >> 20) as usize;
+                let mut fraction = t as u32 & 0xfffff;
+                let z = matched(body, &mut index, &mut fraction, step).ok_or(Error::Truncated)?;
+                score += super::dot(z, z);
+            }
+            let mut candidate = Timing {
+                ppm,
+                phase,
+                step,
+                score,
+            };
+            for slot in &mut best {
+                if candidate.score > slot.score {
+                    core::mem::swap(slot, &mut candidate)
+                }
+            }
+        }
+    }
+    for trial in best {
+        if trial.score == 0 {
+            break;
+        }
+        let mut index = (trial.phase >> 20) as usize;
+        let mut fraction = trial.phase & 0xfffff;
+        if let Ok(frame) = demod(0, || matched(body, &mut index, &mut fraction, trial.step)) {
+            return Ok(Acquisition {
+                start_sample: start,
+                trial_ppm: trial.ppm,
+                frame,
+            });
         }
     }
     Err(Error::Sync)

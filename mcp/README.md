@@ -114,3 +114,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.42
 
 `slos_c6_verify({}).rx_v42` replays [two RAM surveys and one independent synthetic lab](../verification/v42/README.md). Each survey groups write positions and elapsed time by divider 3, 1, 0. Each period row lists source 15 at these three dividers followed by sources 0 to 14 at divider 0. Zero means no exact period up to 256 words. No live samples are available. The digital test replays both successful and deliberately rejected inputs. Its time excludes sample generation.
+
+### 0.0.43
+
+`slos_c6_verify({}).rx_v43` verifies the [paired RAM trials](../verification/v43/README.md). Read `survey.periods` and `survey.high_words` as four rows of 18 stages. `varying` lists changes and spans of the low two lanes. Those rows precede tuning. Use `digital.baseline` and `digital.ranked` for synthetic times in microseconds, including separate totals for positive and negative cases. No live board access.

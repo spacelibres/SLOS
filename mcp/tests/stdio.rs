@@ -64,6 +64,32 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let split = &rx["rx_v43"];
+    assert_eq!(split["rf_verified"], false);
+    assert_eq!(split["digital"]["positive"], 12);
+    assert_eq!(split["digital"]["negative"], 4);
+    assert_eq!(split["digital"]["source"], "synthetic");
+    assert_eq!(split["trials"].as_array().unwrap().len(), 2);
+    for t in split["trials"].as_array().unwrap() {
+        let s = &t["survey"];
+        assert_eq!(s["wraps"], 576);
+        assert_eq!(s["words"], 1179648);
+        assert_eq!(s["varying"].as_array().unwrap().len(), 6);
+        assert_eq!(s["decoder_connected"], false);
+        for i in 0..4 {
+            for j in 0..18 {
+                let period = if i == 0 || i == 3 || matches!(j, 0 | 4 | 6) {
+                    1
+                } else if j < 4 {
+                    0
+                } else {
+                    64
+                };
+                assert_eq!(s["periods"][i][j], period);
+                assert_eq!(s["high_words"][i][j], if period == 64 { 16384 } else { 0 });
+            }
+        }
+    }
     let tap = &rx["rx_v42"];
     assert_eq!(tap["digital"]["positive"], 12);
     assert_eq!(tap["digital"]["negative"], 4);

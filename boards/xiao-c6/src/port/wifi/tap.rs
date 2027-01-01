@@ -43,7 +43,11 @@ fn track(out: &mut [u32]) {
     }
 }
 
+#[cfg(not(feature = "split6-lab"))]
 pub(super) fn measure(sys: &Sys, rows: &mut [u32]) {
+    survey(sys, rows, None)
+}
+pub(super) fn survey(sys: &Sys, rows: &mut [u32], route: Option<u32>) {
     // SAFETY: sole peripheral user before timer/LP startup.
     let hp = unsafe { &*esp32c6::HP_SYS::ptr() };
     let bank = hp.sram_usage_conf();
@@ -70,7 +74,7 @@ pub(super) fn measure(sys: &Sys, rows: &mut [u32]) {
     write(LANES, order);
     assert_eq!(read(LANES), order);
     for (index, row) in rows.as_chunks_mut::<22>().0.iter_mut().enumerate() {
-        let (source, div) = slos_rt::c6_tap::plan(index);
+        let (source, div) = route.map_or_else(|| slos_rt::c6_tap::plan(index), |s| (s, 0));
         let route = (src & !0x78000) | (source << 15);
         write(SOURCE, route);
         assert_eq!(read(SOURCE) & !0x3fff, route & !0x3fff);

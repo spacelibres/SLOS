@@ -66,7 +66,15 @@ pub fn fill(buf: &mut Buffer, i: usize) -> Option<&[Chip]> {
 }
 
 pub fn check(input: &[Chip], i: usize) -> bool {
-    let got = acquire(core::hint::black_box(input), Clock::M16);
+    check_with(input, i, false)
+}
+pub fn check_with(input: &[Chip], i: usize, fast: bool) -> bool {
+    let input = core::hint::black_box(input);
+    let got = if fast {
+        super::acquire_fast(input, Clock::M16)
+    } else {
+        acquire(input, Clock::M16)
+    };
     if i >= VALID {
         return i < COUNT && got.is_err();
     }
@@ -85,4 +93,22 @@ pub fn verify(line: &str) -> Option<[u32; 3]> {
         && peak <= total
         && total <= peak.saturating_mul(COUNT as u32))
     .then_some([mask, total, peak])
+}
+
+/// Both algorithms process identical input, with their call order alternated.
+/// Columns: success mask, accepted microseconds, rejected microseconds, peak.
+pub fn timing(line: &str) -> Option<[[u32; 4]; 2]> {
+    let row: [u32; 8] = crate::c6_reference::fields(line, "SEARCH", 0)?;
+    let times: [[u32; 4]; 2] = [row[..4].try_into().ok()?, row[4..].try_into().ok()?];
+    for [mask, yes, no, peak] in times {
+        if mask != (1 << COUNT) - 1
+            || !(1..1_000_000).contains(&peak)
+            || !(VALID as u32..=peak * VALID as u32).contains(&yes)
+            || !((COUNT - VALID) as u32..=peak * (COUNT - VALID) as u32).contains(&no)
+            || peak > yes.max(no)
+        {
+            return None;
+        }
+    }
+    Some(times)
 }

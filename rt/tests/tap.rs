@@ -30,3 +30,21 @@ fn route() {
     }
     assert!(verify(&line.replace("18 ", "72 "), 72).is_none());
 }
+
+#[test]
+fn split_order() {
+    let row =
+        "SPLIT 19 0 8 1639 131118 96 2 16384 16384 10099 10851 5 7 0 0 0 0 0 0 0 0 15 0 573 573";
+    assert!(split(row, 19).is_some());
+    for (p, q) in [
+        ("573 573", "61 61"),
+        ("573 573", "573 61"),
+        ("15 0 573", "0 0 573"),
+        (" 96 2 ", " 96 11 "),
+        (" 8 1639 ", " 7 1639 "),
+    ] {
+        assert!(split(&row.replace(p, q), 19).is_none());
+    }
+    assert!(split(&row.replace("SPLIT 19", "SPLIT 33"), 33).is_none());
+    assert!(split(&row.replace("SPLIT 19", "SPLIT 72"), 72).is_none());
+}

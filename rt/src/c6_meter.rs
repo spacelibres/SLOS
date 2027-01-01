@@ -33,7 +33,7 @@ impl Audit {
 
 pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<Audit> {
     let unit = match mode {
-        "meter6" | "tap6" => 1_000,
+        "meter6" | "tap6" | "split6" => 1_000,
         "span6" => 15_000,
         _ => return None,
     };

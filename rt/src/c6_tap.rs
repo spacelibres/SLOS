@@ -5,7 +5,34 @@ pub fn packed20(row: &[u32; 22]) -> bool {
 }
 
 pub fn verify(line: &str, i: usize) -> Option<[u32; 22]> {
-    let row = crate::c6_reference::fields(line, "TAP", i)?;
+    validate(crate::c6_reference::fields(line, "TAP", i)?, i, plan(i))
+}
+pub fn split_source(i: usize) -> u32 {
+    if matches!(i % 18, 2 | 13 | 16) { 0 } else { 15 }
+}
+
+/// Control word includes front flags, the test selector and MAC readiness.
+/// Selector 20 is exercised exclusively before tuning.
+pub fn split(line: &str, i: usize) -> Option<[u32; 24]> {
+    let row: [u32; 24] = crate::c6_reference::fields(line, "SPLIT", i)?;
+    validate(row[..22].try_into().ok()?, i, (split_source(i), 0))?;
+    let stage = i % 18;
+    let active = matches!(i / 18, 1 | 2);
+    let control = if !active {
+        0
+    } else {
+        match stage {
+            0 | 4 | 6 => 0x3d,
+            1..=3 => 0x23d,
+            5 | 7 | 8 => 0xbd,
+            9 | 11 => 0x8d,
+            _ => 0x81,
+        }
+    } | (u32::from(stage >= 15) << 10);
+    (row[22] == control && row[23] == control).then_some(row)
+}
+
+fn validate(row: [u32; 22], i: usize, (s, d): (u32, u32)) -> Option<[u32; 22]> {
     let [
         div,
         laps,
@@ -30,7 +57,6 @@ pub fn verify(line: &str, i: usize) -> Option<[u32; 22]> {
         source,
         period,
     ] = row;
-    let (s, d) = plan(i);
     let rate = match d {
         3 => 16,
         1 => 40,

@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 front-end comparison** — Inspect `slos_c6_verify({}).rx_v43` and the [v43 report](https://github.com/spacelibres/SLOS/blob/main/verification/v43/README.md). The changing lanes precede tuning. The gate comparison precedes MAC readiness. Do not attribute the patterns to an antenna. Compare ranked and baseline times only on matching synthetic inputs. Obtain fresh permission for split6-lab, including the untuned selector, channel 6 RX, clocks, gain and digital buffers. Use RAM only and restore normal SLOS.
+
 - **C6 digital sources** — Read `slos_c6_verify({}).rx_v42` and the [v42 report](https://github.com/spacelibres/SLOS/blob/main/verification/v42/README.md). Distinguish write positions per second from physical sample rate. Short exact repeats do not qualify as antenna IQ. Keep synthetic drift cases separate from RF. The tap6 lab requires fresh permission for channel 6, receiver clocks, gain and digital buffers. Use RAM and restore normal SLOS.
 
 - **C6 receive evidence** — Read `slos_c6_verify({}).rx_v41` and the [v41 report](https://github.com/spacelibres/SLOS/blob/main/verification/v41/README.md). Report the two cold starts separately from the RAM reload. Changes in selector response cannot identify gain table contents. Unchanged end masks can miss short events. The isolated dsss-lab uses synthetic chips only. Never count its cases or USB frames as RF. Require fresh authorization for receiver tuning or gain changes and restore normal SLOS after board work.

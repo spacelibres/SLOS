@@ -10,6 +10,8 @@ pub(super) mod gain;
 pub(super) mod meter;
 #[cfg(feature = "cold6-lab")]
 pub(super) mod path;
+#[cfg(feature = "split6-lab")]
+pub(super) mod split;
 
 const SELECT: usize = 0x600a_0904;
 const AUTO: usize = 0x600a_090c;

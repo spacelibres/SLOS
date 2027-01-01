@@ -172,3 +172,7 @@ The DSSS lab accepts no USB sample input. Only the built-in synthetic results an
 ### 0.0.42
 
 Only the dedicated tap6 image can combine the receiver setup and digital survey. The writer and MAC descriptors use the same reserved SRAM at different times. The HP checks ownership, canaries and erasure before publishing descriptors. No samples or network identifiers are exported. Clock hypotheses in the separate drift lab are synthetic. Neither lab establishes the identity of an RF source.
+
+### 0.0.43
+
+The dedicated split6 RAM image uses the untuned test selector only while the TX power bus is off and the MAC queue is absent. It clears the selector and checks restoration before tuning. READY alone does not authorize shared SRAM use. The capture phase must finish before descriptors are initialized. Only summary statistics leave the board. Ranked acquisition may miss a burst outside the three selected timing candidates.

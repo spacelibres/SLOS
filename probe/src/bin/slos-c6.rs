@@ -527,6 +527,7 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--split6") => "split6",
         Some("--tap6") => "tap6",
         Some("--meter6") => "meter6",
         Some("--span6") => "span6",
@@ -570,14 +571,17 @@ fn main() -> Result<()> {
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
     if mode != "stall" {
-        let burst = request(p, b"SL42D")?;
+        let burst = request(p, b"SL43D")?;
         if mode == "drift" {
-            use slos_rt::dsss::burst::lab::{COUNT, SIZE, check, fill, verify};
+            use slos_rt::dsss::burst::lab::{COUNT, SIZE, check_with, fill, timing};
             println!("{burst}");
             let mut buf = [[0; 2]; SIZE];
-            if request(p, b"SL42D")? != burst
-                || verify(&burst).is_none()
-                || !(0..COUNT).all(|i| check(fill(&mut buf, i).unwrap(), i))
+            if request(p, b"SL43D")? != burst
+                || timing(&burst).is_none()
+                || !(0..COUNT).all(|i| {
+                    let input = fill(&mut buf, i).unwrap();
+                    check_with(input, i, false) && check_with(input, i, true)
+                })
             {
                 return Err("invalid burst test".into());
             }
@@ -598,6 +602,18 @@ fn main() -> Result<()> {
         } else if digital != "DENY" {
             return Err("unexpected baseband test".into());
         }
+        for i in 0..if mode == "split6" { 72u8 } else { 1 } {
+            let cmd = [b'S', b'4', b'3', b'0' + i / 18, b'A' + i % 18];
+            let row = request(p, &cmd)?;
+            if mode == "split6" {
+                println!("{row}");
+                if request(p, &cmd)? != row || slos_rt::c6_tap::split(&row, i.into()).is_none() {
+                    return Err("invalid split".into());
+                }
+            } else if row != "DENY" {
+                return Err("unexpected split".into());
+            }
+        }
         for i in 0..if mode == "tap6" { 72u8 } else { 1 } {
             let cmd = [b'S', b'4', b'2', b'0' + i / 18, b'A' + i % 18];
             let row = request(p, &cmd)?;
@@ -611,7 +627,7 @@ fn main() -> Result<()> {
             }
         }
         let row = request(p, b"SL41E")?;
-        if matches!(mode, "meter6" | "span6" | "tap6") {
+        if matches!(mode, "meter6" | "span6" | "tap6" | "split6") {
             if request(p, b"SL41E")? != row {
                 return Err("unstable RX end fields".into());
             }
@@ -626,7 +642,7 @@ fn main() -> Result<()> {
         for suffix in b'A'..=b'Z' {
             let cmd = [b'S', b'L', b'4', b'0', suffix];
             let line = request(p, &cmd)?;
-            if matches!(mode, "meter6" | "span6" | "tap6") {
+            if matches!(mode, "meter6" | "span6" | "tap6" | "split6") {
                 if request(p, &cmd)? != line {
                     return Err("unstable meter".into());
                 }
@@ -784,7 +800,7 @@ fn main() -> Result<()> {
                 core::array::from_fn(|i| records[i].as_str()),
             )
             .ok_or("invalid cold path")?;
-            if matches!(mode, "meter6" | "span6" | "tap6") {
+            if matches!(mode, "meter6" | "span6" | "tap6" | "split6") {
                 slos_rt::c6_meter::verify(
                     mode,
                     core::array::from_fn(|i| meter_rows[i].as_str()),
