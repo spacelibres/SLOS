@@ -527,6 +527,7 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--quiet6") => "quiet6",
         Some("--split6") => "split6",
         Some("--tap6") => "tap6",
         Some("--meter6") => "meter6",
@@ -580,6 +581,20 @@ fn main() -> Result<()> {
     let cold = slos_rt::c6_cold::first(mode).is_some();
     let mut end_rows = [[0; 5]; 4];
     if mode != "stall" {
+        if !matches!(mode, "split6" | "quiet6") && request(p, b"S46R0")? != "DENY" {
+            return Err("unexpected release".into());
+        }
+        let fixed = request(p, b"SL46D")?;
+        if mode == "drift" {
+            println!("{fixed}");
+            if request(p, b"SL46D")? != fixed
+                || slos_rt::dsss::burst::lab::fixed46(&fixed).is_none()
+            {
+                return Err("invalid fixed timings".into());
+            }
+        } else if fixed != "DENY" {
+            return Err("unexpected fixed results".into());
+        }
         let cache = request(p, b"SL45D")?;
         if mode == "drift" {
             println!("{cache}");
@@ -608,7 +623,7 @@ fn main() -> Result<()> {
         } else if burst != "DENY" {
             return Err("unexpected burst test".into());
         }
-        if mode != "split6" && request(p, b"S45L0")? != "DENY" {
+        if !matches!(mode, "split6" | "quiet6") && request(p, b"S45L0")? != "DENY" {
             return Err("unexpected layer".into());
         }
         let digital = request(p, b"SL41B")?;
@@ -625,14 +640,12 @@ fn main() -> Result<()> {
         } else if digital != "DENY" {
             return Err("unexpected baseband test".into());
         }
-        for i in 0..if mode == "split6" { 68u8 } else { 1 } {
-            let cmd = [b'S', b'4', b'5', b'0' + i / 17, b'A' + i % 17];
+        for i in 0..if mode == "split6" { 56u8 } else { 1 } {
+            let cmd = [b'S', b'4', b'6', b'0' + i / 14, b'A' + i % 14];
             let row = request(p, &cmd)?;
             if mode == "split6" {
                 println!("{row}");
-                if request(p, &cmd)? != row
-                    || slos_rt::c6_tap::path_record(&row, i.into()).is_none()
-                {
+                if request(p, &cmd)? != row || slos_rt::c6_tap::focus46(&row, i.into()).is_none() {
                     return Err("invalid route".into());
                 }
             } else if row != "DENY" {
@@ -664,7 +677,7 @@ fn main() -> Result<()> {
             }
         }
         let row = request(p, b"SL41E")?;
-        if matches!(mode, "meter6" | "span6" | "tap6" | "split6") {
+        if matches!(mode, "meter6" | "span6" | "tap6" | "split6" | "quiet6") {
             if request(p, b"SL41E")? != row {
                 return Err("unstable RX end fields".into());
             }
@@ -679,7 +692,7 @@ fn main() -> Result<()> {
         for suffix in b'A'..=b'Z' {
             let cmd = [b'S', b'L', b'4', b'0', suffix];
             let line = request(p, &cmd)?;
-            if matches!(mode, "meter6" | "span6" | "tap6" | "split6") {
+            if matches!(mode, "meter6" | "span6" | "tap6" | "split6" | "quiet6") {
                 if request(p, &cmd)? != line {
                     return Err("unstable meter".into());
                 }
@@ -812,7 +825,7 @@ fn main() -> Result<()> {
             println!("{row}");
             records.push(row);
         }
-        if mode == "split6" {
+        if matches!(mode, "split6" | "quiet6") {
             for i in 0..4 {
                 let cmd = [b'S', b'4', b'5', b'L', b'0' + i as u8];
                 let row = request(p, &cmd)?;
@@ -843,19 +856,36 @@ fn main() -> Result<()> {
         }
         let audit = if cold {
             let cold_audit = slos_rt::c6_cold::verify(
-                mode,
+                if mode == "split6" { "focus46" } else { mode },
                 core::array::from_fn(|i| path_rows[i].as_str()),
                 core::array::from_fn(|i| observations[i].as_str()),
                 core::array::from_fn(|i| records[i].as_str()),
             )
             .ok_or("invalid cold path")?;
-            if matches!(mode, "meter6" | "span6" | "tap6" | "split6") {
-                slos_rt::c6_meter::verify(
+            if matches!(mode, "meter6" | "span6" | "tap6" | "split6" | "quiet6") {
+                let measurement = slos_rt::c6_meter::verify(
                     mode,
                     core::array::from_fn(|i| meter_rows[i].as_str()),
                     &cold_audit,
                 )
                 .ok_or("invalid clock or gain sweep")?;
+                if matches!(mode, "split6" | "quiet6") {
+                    for i in 0..2u8 {
+                        let cmd = [b'S', b'4', b'6', b'R', b'0' + i];
+                        let row = request(p, &cmd)?;
+                        println!("{row}");
+                        if request(p, &cmd)? != row
+                            || (if mode == "quiet6" {
+                                slos_rt::c6_meter::automatic46(&row, i.into())
+                            } else {
+                                slos_rt::c6_meter::release46(&row, i.into(), &measurement)
+                            })
+                            .is_none()
+                        {
+                            return Err("bad release".into());
+                        }
+                    }
+                }
             }
             cold_audit.front
         } else {

@@ -126,3 +126,7 @@ Read `slos_c6_verify({}).rx_v44` for the [paired trials](../verification/v44/REA
 ### 0.0.45
 
 Use `slos_c6_verify({}).rx_v45` for [the paired runs](../verification/v45/README.md). In `trials[].survey.routes[].rows`, compare `owner`, `divider`, `period`, `shift` and `jumps` within a group. Null shift means no exact comparison. Read `layers` alongside `ends`. Changes between polls may be missed. Use `digital.damaged_work` for the three candidate symbol counts and the cache hit and rebuild totals. The replay recomputes these counts and the synthetic verdicts, without board access.
+
+### 0.0.46
+
+Use `slos_c6_verify({}).rx_v46` to replay [three RX runs and the synthetic benchmark](../verification/v46/README.md). Compare `trials[].tracking[].setup.index_forced_4us_50us` with `quiet.tracking[].setup`. The latter defers index selection until after each RX window. Compare `historical.fields` and `mismatches` by position against the six archived snapshots, without assuming synchronous clocks. A matching value can follow a forced index. Each `survey.routes.events` entry gives the first two and last jump locations in memory order, the largest step and residual after the second. `digital.shared_taps_histogram[n]` counts symbols with n coincident sample indices. Batch microseconds include eight replays of each fixture. Neither benchmark yields RF evidence. Check `normal` for the final restore.

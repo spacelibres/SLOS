@@ -117,3 +117,30 @@ fn paths() {
         assert!(path_record(&r.replace(a, b), 17).is_none());
     }
 }
+
+#[test]
+fn transients() {
+    use slos_rt::c6_tap::{focus46, jumps46, source46};
+    for j in 0..28 {
+        assert_eq!(source46(j) + source46(28 + j), 10);
+    }
+    let mut data = [0; 16384];
+    data[745] = 28;
+    assert_eq!(jumps46(&data), [2, 745, 746, 746, 28, 0]);
+    data[16383] = 1024 - 9;
+    assert_eq!(jumps46(&data), [3, 745, 746, 16383, 28, 0]);
+    data[745] = 8;
+    assert_eq!(jumps46(&data), [1, 16383, 0, 16383, 9, 0]);
+    let line = "FOCUS 1 0 8 1639 131103 98 2 16384 16384 9847 10853 31 7 0 0 0 0 0 0 0 0 4 0 573 573 4 0 2 745 746 746 28 2";
+    assert!(focus46(line, 1).is_some());
+    for (a, b) in [
+        ("745", "746"),
+        ("746 28", "747 28"),
+        ("28 2", "32 2"),
+        ("4 0 573", "6 0 573"),
+        ("573 4", "573 2"),
+        ("2 745", "0 745"),
+    ] {
+        assert!(focus46(&line.replace(a, b), 1).is_none());
+    }
+}

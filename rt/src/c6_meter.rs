@@ -33,7 +33,7 @@ impl Audit {
 
 pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<Audit> {
     let unit = match mode {
-        "meter6" | "tap6" | "split6" => 1_000,
+        "meter6" | "tap6" | "split6" | "focus46" | "quiet6" => 1_000,
         "span6" => 15_000,
         _ => return None,
     };
@@ -169,4 +169,51 @@ pub fn ends(line: &str) -> Option<[[u32; 5]; 4]> {
         }
     }
     Some(out)
+}
+
+/// Last selector forced in each experiment is reversed. Never infer gain
+/// memory contents or analog gain from this 18-bit response.
+pub fn release46(line: &str, i: usize, a: &Audit) -> Option<[u32; 14]> {
+    let r: [u32; 14] = fields(line, "RELEASE", i)?;
+    if i >= 2 {
+        return None;
+    }
+    for j in 0..2 {
+        let k = 4 * j;
+        let index = if i == j { 16 } else { 0 };
+        if r[k] != index
+            || r[k + 1] != a.gain[index as usize]
+            || r[k + 2] > 0x3ffff
+            || r[k + 3] > 0x3ffff
+        {
+            return None;
+        }
+    }
+    check_tracking(r)
+}
+pub fn automatic46(line: &str, i: usize) -> Option<[u32; 14]> {
+    let r: [u32; 14] = fields(line, "AUTO", i)?;
+    if i > 1
+        || r[0] != i as u32
+        || r[1] | r[2] | r[5] > 0x3ffff
+        || r[3..5] != [0, 0]
+        || r[6..8] != [0x8d, 1]
+    {
+        return None;
+    }
+    check_tracking(r)
+}
+fn check_tracking(r: [u32; 14]) -> Option<[u32; 14]> {
+    let [policy, first, changes, different, last, delta]: [u32; 6] = r[8..].try_into().ok()?;
+    if policy | delta > 31
+        || first | last > 0x3ffff
+        || changes > 7500
+        || different > 7500
+        || (changes == 0 && (first != last || different != if first == r[5] { 0 } else { 7500 }))
+        || (different == 0 && last != r[5])
+        || (different == 7500 && last == r[5])
+    {
+        return None;
+    }
+    Some(r)
 }

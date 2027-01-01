@@ -98,6 +98,10 @@ fn last_chip_boundary() {
         assert!(acquire_compact(&input[..end + 8], Clock::M16).is_ok());
         for n in end - 8..=end + 8 {
             assert_eq!(
+                acquire_fixed(&input[..n], Clock::M16),
+                acquire_compact(&input[..n], Clock::M16)
+            );
+            assert_eq!(
                 acquire_cached(&input[..n], Clock::M16, &mut [0; 5]),
                 acquire_compact(&input[..n], Clock::M16)
             );
@@ -124,5 +128,29 @@ fn reuse() {
             assert_eq!(work[..3], [576; 3]);
             assert!(work[3] > work[4] && work[3] + work[4] <= 1728);
         }
+    }
+}
+
+#[test]
+fn layouts() {
+    let mut buf = [[0; 2]; SIZE];
+    let hist = overlap46().unwrap();
+    assert_eq!(hist.iter().sum::<u32>(), 1152);
+    assert_eq!(hist[11], 143);
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i).unwrap();
+        assert!(check_method(input, i, 4));
+        assert_eq!(
+            acquire_fixed(input, Clock::M16),
+            acquire_cached(input, Clock::M16, &mut [0; 5])
+        );
+    }
+    let mut state = 0x1234_5678u32;
+    for _ in 0..128 {
+        for xy in &mut buf {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            *xy = [(state >> 24) as i8, (state >> 16) as i8];
+        }
+        assert!(acquire_fixed(&buf, Clock::M16).is_err());
     }
 }

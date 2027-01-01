@@ -49,7 +49,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
-    236 + 18 * 24 + 34 * 30 + 9
+    236 + 18 * 24 + 28 * 32 + 14 + 9
+} else if cfg!(feature = "quiet6-lab") {
+    236 + 23
 } else if cfg!(feature = "tap6-lab") {
     236 + 18 * 22
 } else if cfg!(feature = "meter6-lab") {
@@ -77,6 +79,8 @@ fn state() -> u32 {
     }
 }
 type Row = [u32; WIDTH];
+#[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
+pub(crate) const DETAIL: usize = WIDTH - 23;
 fn idle() -> bool {
     read(READY) == 0
         && read(RX_CTL) == 0x8000_0000
@@ -104,7 +108,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     #[cfg(not(feature = "tap6-lab"))]
     let chain = rx::Chain::prepare(bank);
     #[cfg(feature = "phy-lab")]
-    let frontend = front::Front::start(sys, r[20] == 1);
+    let frontend = front::Front::start(sys, r[20] == 1, bank == 0);
     #[cfg(feature = "split6-lab")]
     {
         front::split::gate(sys, r);
@@ -124,16 +128,22 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     } else {
         None
     };
-    #[cfg(feature = "ref6-lab")]
+    #[cfg(feature = "quiet6-lab")]
+    if r[20] == 1 {
+        front::automatic(&mut r[DETAIL..DETAIL + 8], bank == 0);
+    }
+    #[cfg(all(feature = "ref6-lab", not(feature = "quiet6-lab")))]
     if r[20] == 1 {
         #[cfg(feature = "meter6-lab")]
         front::meter::sweep(&mut r[100..]);
         front::reference(&mut r[50..54]);
+        #[cfg(feature = "split6-lab")]
+        front::meter::release(r[88] == 6, &mut r[1564..1572]);
     }
     #[cfg(feature = "split6-lab")]
     front::split::record(sys, r, 9);
     #[cfg(feature = "cold6-lab")]
-    let path = front::path::Path::apply(sys, r[88]);
+    let path = front::path::Path::apply(sys, if matches!(r[88], 6..=8) { 5 } else { r[88] });
     #[cfg(feature = "meter6-lab")]
     let mut meter = front::meter::Meter::prepare(&mut r[100..116]);
     #[cfg(feature = "split6-lab")]
@@ -268,6 +278,15 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     }
     #[cfg(feature = "ref6-lab")]
     if r[20] == 1 {
+        #[cfg(feature = "quiet6-lab")]
+        {
+            // No forced index sweep while receiving. Stop before diagnostic
+            // controls, leave all RX-owned memory untouched until MAC reset.
+            assert_eq!(read(RX_CTL), 0);
+            assert_eq!(r[91], 1);
+            front::meter::sweep(&mut r[100..]);
+            front::reference(&mut r[50..54]);
+        }
         front::end_reference();
     }
     #[cfg(feature = "synth-lab")]
@@ -287,12 +306,12 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     }
     r[15] = 1;
     let status = chain.retire();
-    #[cfg(feature = "split6-lab")]
+    #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
     {
-        r[1689] = r[11];
-        r[1690] = status[0] & 3;
-        r[1691..1696].copy_from_slice(&status[5..10]);
-        r[1696] = status[1] | status[3];
+        r[DETAIL + 15] = r[11];
+        r[DETAIL + 16] = status[0] & 3;
+        r[DETAIL + 17..DETAIL + 22].copy_from_slice(&status[5..10]);
+        r[DETAIL + 22] = status[1] | status[3];
     }
     r[16..19].copy_from_slice(&status[..3]);
     r[24] = status[3];
@@ -358,7 +377,11 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "agc6-lab") {
+            let first = if cfg!(feature = "quiet6-lab") {
+                7
+            } else if cfg!(feature = "split6-lab") {
+                5
+            } else if cfg!(feature = "agc6-lab") {
                 4
             } else if cfg!(feature = "clock6-lab") {
                 2

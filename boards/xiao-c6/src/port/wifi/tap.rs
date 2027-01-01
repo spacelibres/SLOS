@@ -48,13 +48,13 @@ pub(super) fn measure(sys: &Sys, rows: &mut [u32]) {
     survey(sys, rows, None)
 }
 pub(super) fn survey(sys: &Sys, rows: &mut [u32], route: Option<u32>) {
-    observe(sys, rows, route.map(|s| (s, 0, 4)), |_, _, _| {})
+    observe(sys, rows, route.map(|s| (s, 0, 4)), |_, _, _, _| {})
 }
 pub(super) fn observe(
     sys: &Sys,
     rows: &mut [u32],
     route: Option<(u32, u32, u8)>,
-    mut capture: impl FnMut(&[u32; N], u32, u32),
+    mut capture: impl FnMut(&[u32; N], u32, u32, u32),
 ) {
     // SAFETY: sole peripheral user before timer/LP startup.
     let hp = unsafe { &*esp32c6::HP_SYS::ptr() };
@@ -115,7 +115,7 @@ pub(super) fn observe(
         // SAFETY: owner is HP, writer disabled, no descriptors, bounded bank.
         let words = unsafe { &*mem.add(start).cast::<[u32; N]>() };
         row[21] = slos_rt::c6_tap::period(words);
-        capture(words, row[21], lent >> 8);
+        capture(words, row[21], lent >> 8, read(SOURCE) & 0x3fff);
         let mut w = Window::default();
         let mut prev = None;
         let mut high_or = 0u32;

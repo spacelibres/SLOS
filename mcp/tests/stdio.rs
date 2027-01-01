@@ -64,6 +64,18 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let v46 = &rx["rx_v46"];
+    assert_eq!(v46["normal"]["samples"], 1024);
+    assert_eq!(v46["rf_verified"], false);
+    assert_eq!(v46["quiet"]["tracking"][0]["first"], 201472);
+    assert_eq!(v46["digital"]["shared_taps_histogram"][11], 143);
+    assert_eq!(v46["digital"]["batch"]["fixed_us"], 254157);
+    for (i, n) in [2, 3].into_iter().enumerate() {
+        let t = &v46["trials"][i];
+        assert_eq!(t["survey"]["routes"]["events"].as_array().unwrap().len(), n);
+        assert_eq!(t["tracking"][0]["last"], 201367);
+        assert_eq!(t["tracking"][1]["last"], 201470);
+    }
     let path = &rx["rx_v45"];
     assert_eq!(path["normal"]["samples"], 1024);
     assert_eq!(path["rf_verified"], false);

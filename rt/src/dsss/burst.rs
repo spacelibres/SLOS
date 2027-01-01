@@ -105,13 +105,13 @@ fn matched(body: &[Chip], index: &mut usize, phase: &mut u32, step: u32) -> Opti
 /// then run the unchanged preamble, PLCP and MPDU checks at most three times.
 /// Can miss frames under interference. Use acquire for exhaustive replay.
 pub fn acquire_fast(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
-    ranked::<false, false>(input, clock, &mut [0; 5])
+    ranked::<false, false, false>(input, clock, &mut [0; 5])
 }
 
 /// Identical ranking, but carry the whole sample advance once per symbol.
 /// After a valid PLCP, discard a trial if even its last chip cannot fit.
 pub fn acquire_compact(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
-    ranked::<true, false>(input, clock, &mut [0; 5])
+    ranked::<true, false, false>(input, clock, &mut [0; 5])
 }
 
 #[inline(always)]
@@ -147,7 +147,7 @@ pub fn acquire_cached(
     work: &mut [u32; 5],
 ) -> Result<Acquisition, Error> {
     *work = [0; 5];
-    ranked::<true, true>(input, clock, work)
+    ranked::<true, true, false>(input, clock, work)
 }
 
 #[derive(Default)]
@@ -199,13 +199,49 @@ impl Template {
     }
 }
 
-fn ranked<const COMPACT: bool, const CACHE: bool>(
-    input: &[Chip],
-    clock: Clock,
-    work: &mut [u32; 5],
-) -> Result<Acquisition, Error> {
-    let start = onset(input)?;
-    let body = &input[start..];
+/// Reuse compile-time tap layouts only after all eleven offsets agree.
+pub fn acquire_fixed(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+    ranked::<true, true, true>(input, clock, &mut [0; 5])
+}
+
+fn layout(taps: &[usize; 11]) -> usize {
+    let k = taps.iter().sum::<usize>().saturating_sub(75);
+    if k < 11
+        && taps
+            .iter()
+            .enumerate()
+            .all(|(j, &t)| t == (16 * j + k) / 11)
+    {
+        k
+    } else {
+        11
+    }
+}
+
+#[inline(always)]
+fn fixed<const K: usize>(samples: &[Chip; 16]) -> [i32; 2] {
+    let mut z = [0; 2];
+    macro_rules! tap {
+        ($i:literal) => {
+            let [i, q] = samples[(16 * $i + K) / 11];
+            z[0] += super::BARKER[$i] * i32::from(i);
+            z[1] += super::BARKER[$i] * i32::from(q);
+        };
+    }
+    tap!(0);
+    tap!(1);
+    tap!(2);
+    tap!(3);
+    tap!(4);
+    tap!(5);
+    tap!(6);
+    tap!(7);
+    tap!(8);
+    tap!(9);
+    tap!(10);
+    z
+}
+fn candidates<const COMPACT: bool>(body: &[Chip], clock: Clock) -> Result<[Timing; 3], Error> {
     let symbols = (body.len() / clock.mhz() as usize).min(192 + 8 * 1504);
     if symbols < 191 {
         return Err(Error::Truncated);
@@ -239,6 +275,18 @@ fn ranked<const COMPACT: bool, const CACHE: bool>(
             }
         }
     }
+
+    Ok(best)
+}
+
+fn ranked<const COMPACT: bool, const CACHE: bool, const FIXED: bool>(
+    input: &[Chip],
+    clock: Clock,
+    work: &mut [u32; 5],
+) -> Result<Acquisition, Error> {
+    let start = onset(input)?;
+    let body = &input[start..];
+    let best = candidates::<COMPACT>(body, clock)?;
     for (candidate, trial) in best.into_iter().enumerate() {
         if trial.score == 0 {
             break;
@@ -252,6 +300,7 @@ fn ranked<const COMPACT: bool, const CACHE: bool>(
                     < body.len() as u64
         };
         let mut cache = Template::default();
+        let mut key = 11;
         let mut next = || {
             let z = if CACHE
                 && clock == Clock::M16
@@ -261,9 +310,25 @@ fn ranked<const COMPACT: bool, const CACHE: bool>(
                     work[3] += 1;
                 } else {
                     cache.rebuild(fraction, trial.step);
+                    if FIXED {
+                        key = layout(&cache.taps);
+                    }
                     work[4] += 1;
                 }
-                let v = cache.apply(window);
+                let v = match key {
+                    0 => fixed::<0>(window),
+                    1 => fixed::<1>(window),
+                    2 => fixed::<2>(window),
+                    3 => fixed::<3>(window),
+                    4 => fixed::<4>(window),
+                    5 => fixed::<5>(window),
+                    6 => fixed::<6>(window),
+                    7 => fixed::<7>(window),
+                    8 => fixed::<8>(window),
+                    9 => fixed::<9>(window),
+                    10 => fixed::<10>(window),
+                    _ => cache.apply(window),
+                };
                 let t = fraction + 11 * trial.step;
                 index += (t >> 20) as usize;
                 fraction = t & 0xfffff;
@@ -308,6 +373,7 @@ mod tests {
                     assert_eq!(plan.taps, offsets(plan.lower));
                     assert_eq!(plan.taps, offsets(plan.upper - 1));
                     assert!(plan.taps.iter().all(|&x| x < 16));
+                    assert!(layout(&plan.taps) < 11);
                     if plan.lower != 0 {
                         assert_ne!(plan.taps, offsets(plan.lower - 1));
                     }

@@ -82,7 +82,7 @@ impl Chain {
                 // SAFETY: RX is quiescent, use only the known local buffer.
                 let bytes =
                     unsafe { core::slice::from_raw_parts((self.base + buf) as *const u8, n) };
-                #[cfg(feature = "split6-lab")]
+                #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
                 {
                     status[5 + i] = n as u32;
                     if let Some((len, valid)) = slos_rt::c6_wifi::length_and_fcs(bytes) {

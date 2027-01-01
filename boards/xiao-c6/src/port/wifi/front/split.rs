@@ -28,7 +28,7 @@ pub(in crate::port::wifi) fn untuned(sys: &Sys, r: &mut Row) {
     // Repeat the old 77 / 80 / 77 pulse sequence with identical RX fields.
     // Each group starts from an independent digital FE reset.
     for (first, end, test) in [(0, 1, false), (1, 4, true), (4, 5, false)] {
-        let reset = Front::start(sys, false);
+        let reset = Front::start(sys, false, false);
         let active = r[20] == 1;
         let saved = [SELECT, AUTO, CLOCK, FIELDS].map(read);
         assert_eq!(saved[3] & TEST, 0);
@@ -104,46 +104,27 @@ pub(in crate::port::wifi) fn clock(sys: &Sys, r: &mut Row) {
     }
 }
 
-// No tuning, descriptors or simultaneous test and baseband bits. Retain a
-// single periodic reference locally only until this sweep ends.
+// No synthesis, descriptors or simultaneous test and baseband bits.
 fn routes(sys: &Sys, r: &mut Row, test: bool) {
-    use slos_rt::c6_tap::{decimation45, lane_stats, path45};
-    let mut reference = None;
-    let bank = usize::from(!test) * 17;
-    let direction = usize::from(r[88] == 5) * 34;
-    let expected = if test { 0x23d } else { 0xbd };
-    for j in 0..17 {
-        let i = direction + bank + j;
-        let p = 668 + (bank + j) * 30;
-        let (capture, extra) = r[p..p + 30].split_at_mut(22);
-        extra[4] = control();
-        assert_eq!(extra[4], expected);
-        let route = path45(i);
-        wifi::tap::observe(sys, capture, Some(route), |words, period, owner| {
-            extra[6] = owner;
-            extra[7] = words
-                .windows(2)
-                .filter(|w| {
-                    slos_rt::window::signed10(w[0]).abs_diff(slos_rt::window::signed10(w[1])) > 8
-                })
-                .count() as u32;
-            extra[..3].copy_from_slice(&lane_stats(words));
-            extra[3] = 64;
-            if period == if route.1 == 1 { 32 } else { 64 } {
-                let cycle: &[u32; 64] = words[..64].try_into().unwrap();
-                if j == 0 {
-                    reference = Some(*cycle);
-                }
-                if let Some(base) = &reference {
-                    extra[3] = decimation45(base, cycle, route.1);
-                }
-            }
-        });
-        extra[5] = control();
-        assert_eq!(extra[5], expected);
-    }
-    if let Some(base) = &mut reference {
-        base.fill(0);
-        core::hint::black_box(base);
+    let group = usize::from(r[88] == 6) * 28;
+    let expected = if test { 573 } else { 189 };
+    for j in if test { 0..24 } else { 24..28 } {
+        let p = 668 + j * 32;
+        let (capture, extra) = r[p..p + 32].split_at_mut(22);
+        extra[0] = control();
+        assert_eq!(extra[0], expected);
+        let route = slos_rt::c6_tap::source46(group + j);
+        wifi::tap::observe(
+            sys,
+            capture,
+            Some((route, 0, 4)),
+            |words, _, owner, cursor| {
+                extra[2] = owner;
+                extra[3] = cursor;
+                extra[4..].copy_from_slice(&slos_rt::c6_tap::jumps46(words));
+            },
+        );
+        extra[1] = control();
+        assert_eq!(extra[1], expected);
     }
 }

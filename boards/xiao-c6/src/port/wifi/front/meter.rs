@@ -155,7 +155,7 @@ impl Meter {
 /// Read-only RX end evidence. Never export metadata or hardware addresses.
 pub(in crate::port::wifi) struct Ends {
     before: [u32; 6],
-    #[cfg(feature = "split6-lab")]
+    #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
     previous: [u32; 6],
     last: u32,
 }
@@ -179,11 +179,18 @@ fn mask(a: [u32; 6], b: [u32; 6]) -> u32 {
 impl Ends {
     pub(in crate::port::wifi) fn new(row: &mut [u32]) -> Self {
         let before = end_fields();
+        #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
+        {
+            let r = &mut row[super::super::DETAIL - 231..super::super::DETAIL + 14 - 231];
+            r[8] = policy46();
+            r[9] = read(FIELDS) & 0x3ffff;
+            r[12] = r[9];
+        }
         row[2] = mask(before, [0; 6]);
         Self {
             before,
             last: 0,
-            #[cfg(feature = "split6-lab")]
+            #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
             previous: before,
         }
     }
@@ -193,16 +200,64 @@ impl Ends {
             return;
         }
         let v = end_fields();
-        #[cfg(feature = "split6-lab")]
+        #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
         {
-            // row starts at index 231. First field after 34 path records.
-            row[1688 - 231] += u32::from(self.previous != v);
+            // row starts at index 231. Transition counter follows the 14 diagnostic fields.
+            row[super::super::DETAIL + 14 - 231] += u32::from(self.previous != v);
             self.previous = v;
+            let r = &mut row[super::super::DETAIL - 231..super::super::DETAIL + 14 - 231];
+            let value = read(FIELDS) & 0x3ffff;
+            r[10] += u32::from(value != r[12]);
+            r[11] += u32::from(value != r[5]);
+            r[12] = value;
+            r[13] |= r[8] ^ policy46();
         }
         row[0] += 1;
         row[1] = row[1].max(us - self.last);
         self.last = us;
         row[3] |= mask(v, [0; 6]);
         row[4] |= mask(v, self.before);
+    }
+}
+
+// Only read bits used in the C6 CCA and RX policy read-modify-write
+// routines. No interrupt ACK, no policy modification.
+#[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
+fn policy46() -> u32 {
+    (mac(0xc5c) >> 28) | ((mac(0xc40) & 4) << 2)
+}
+
+/// Reuse the sweep latch protocol. Both runs return to the same saved
+/// controls before applying profile 5. Never write gain memory.
+#[cfg(feature = "split6-lab")]
+pub(in crate::port::wifi) fn release(reverse: bool, out: &mut [u32]) {
+    let saved = [GAIN, LATCH, AUTO, SELECT].map(read);
+    let [gain, latch, auto, select] = saved;
+    assert_eq!(gain & HOLD | latch & FORCE | select & 1, 0);
+    assert_ne!(auto & (1 << 27), 0);
+    assert!(ports_idle());
+    for (r, index) in
+        out.as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(if reverse { [0, 16] } else { [16, 0] })
+    {
+        change(GAIN, HOLD, HOLD);
+        change(LATCH, 0xff80_0000, index << 24);
+        delay(4);
+        change(LATCH, FORCE, FORCE);
+        delay(36);
+        assert_eq!(read(LATCH) & 0xff80_0000, index << 24 | FORCE);
+        r[0] = index;
+        r[1] = read(FIELDS) & 0x3ffff;
+        change(LATCH, FORCE, 0);
+        delay(4);
+        r[2] = read(FIELDS) & 0x3ffff;
+        change(LATCH, 0xff00_0000, latch);
+        change(GAIN, HOLD, gain);
+        delay(50);
+        r[3] = read(FIELDS) & 0x3ffff;
+        assert_eq!([GAIN, LATCH, AUTO, SELECT].map(read), saved);
+        assert!(ports_idle());
     }
 }

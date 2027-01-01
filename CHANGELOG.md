@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.46 · 2027-01-01
+
+- 中文 · C6 反转增益索引顺序，增加延后扫描的 quiet6 对照。记录来源 4、6 的跳变位置与回落幅度。新增固定码片位置的 DSSS 相关计算和 MCP 复算。六个窗口无线 FCS 为零。[实测报告](verification/v46/README.md)
+- English · Reverse the forced index order and defer sweeps in a separate C6 image. Record SRAM outliers, compare archived RX snapshots and replay fixed DSSS layouts via MCP. No over-air FCS passed.
+- 日本語 · C6 の利得設定順を反転し、別の構成で走査を受信後に移しました。SRAM の急変位置、過去の観測値、DSSS の固定配置を MCP で検証できます。無線フレームの FCS 合格は 0 件です。
+
 ## 0.0.45 · 2027-01-01
 
 - 中文 · 验证两块 SRAM 的写入位置与分频后的周期序列。拆分接收结束字段变化、队列归还、长度与 FCS 证据。加入 16 MS/s DSSS 码片位置缓存和 MCP 复算。真实无线帧仍为零。[实测报告](verification/v45/README.md)

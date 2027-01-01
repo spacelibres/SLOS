@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.45
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.46
 
-[实测与边界](../../verification/v45/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v46/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -12,7 +12,7 @@ For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds aft
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
 
-split6-lab 仅限明确授权的两块 SRAM 互斥写入、分频、前端测试选择、信道 6 单频只收、时钟、增益及数字缓冲区实验。保留 GPIO3 和 GPIO14。只加载 RAM，等待 4.5 秒后运行匹配探针，首次握手允许等待 10 秒。结束后恢复普通 SLOS。drift-lab 在相同输入上分别测试四种搜索。[实测](../../verification/v45/README.md)
+split6-lab 仅限明确授权的来源 4、6 定点 SRAM 写入、基带与前端分离测试、信道 6 单频只收、时钟、增益及数字缓冲区实验。保留 GPIO3 和 GPIO14。只加载 RAM，等待 4.5 秒后运行匹配探针，首次握手允许等待 10 秒。结束后恢复普通 SLOS。quiet6-lab 需要独立确认接收、时钟、增益和 MAC 操作，将强制扫描延至各接收窗口之后。drift-lab 在相同合成输入上分别测试五种搜索。[实测](../../verification/v46/README.md)
 
 tap6-lab 仅在获准进行信道 6 单频只收、增益、时钟和数字采样实验后加载到 RAM。保留 GPIO3 和 GPIO14，等待约 3.4 秒后运行匹配探针。drift-lab 只使用合成波形，等待约 3 秒。结束后恢复普通 SLOS。详见[测量记录](../../verification/v42/README.md)。
 
@@ -74,6 +74,7 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features quiet6-lab` | `--quiet6` | Require explicit channel 6 RX, clock, gain and MAC approval. RAM only. Wait 4.5 s before probing. Restore normal SLOS. |
 | `--features split6-lab` | `--split6` | Requires explicit permission for untuned front-end tests, channel 6 RX, clock, gain and digital buffer measurements. RAM only. |
 | `--features tap6-lab` | `--tap6` | Passive channel 6, gain, clocks, CCA and digital source tests. Confirm authorization before RAM loading. |
 | `--features drift-lab` | `--drift` | Synthetic burst clock and offset tests only. |
@@ -130,6 +131,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+quiet6-lab は利得走査を受信後に行います。チャネル 6、クロック、利得、MAC の許可を確認し、RAM で実行後に通常版へ戻します。
 
 split6-lab はフロントエンド試験、チャネル 6 受信、クロック、利得、バッファ試験の許可が必要です。RAM のみを使用し、通常版を復元します。
 

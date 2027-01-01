@@ -2373,4 +2373,49 @@ theorem cache45_carry (frac step : ℕ) (hf : frac < 1048576) (hs : step ≤ 152
 #print axioms cache45_offset
 #print axioms cache45_carry
 
+theorem focus46_index (i : ℕ) (h : i < 56) :
+    i/14 < 4 ∧ i%14 < 14 ∧ 1+i/28 < 4 ∧ i/14*14+i%14=i := by omega
+
+theorem focus46_layout (j : ℕ) (h : j < 28) :
+    668+32*j+32 ≤ 1564 ∧ 1564+14+9 = (1587:ℕ) := by omega
+
+theorem focus46_gap (a b c n : ℕ) (h : 1 ≤ a ∧ a < b ∧ b ≤ c ∧ c < 16384)
+    (hn : 2 ≤ n ∧ n-2 ≤ c-b) : n ≤ 16383 ∧ b-a < 16383 := by omega
+
+theorem focus46_rebound (a b c : ℤ)
+    (h : c-a ≤ 2 ∧ a-c ≤ 2) (h1 : b-a > 8 ∨ a-b > 8) :
+    (b-a > 8 ∧ b-c > 6) ∨ (a-b > 8 ∧ c-b > 6) := by omega
+
+theorem release46_bound (n i : ℕ) (hn : n = 236 ∨ n = 1564) (hi : i < 2) :
+    n+i*4+4 ≤ n+8 ∧ n+14+9 ≤ 1587 := by omega
+
+theorem release46_poll (k : ℕ) (hk : k < 7500) :
+    1 ≤ k+1 ∧ (k+1)*32 ≤ 240000 := by omega
+
+theorem fixed46_tap (j k : ℕ) (hj : j < 11) (hk : k < 11) :
+    (16*j+k)/11 < 16 := by omega
+
+theorem fixed46_order (j k : ℕ) :
+    (16*j+k)/11 < (16*(j+1)+k)/11 ∧ (16*(j+1)+k)/11 ≤ (16*j+k)/11+2 := by omega
+
+theorem fixed46_unique (k : ℕ) (hk : k < 11) :
+    k/11+(16+k)/11+(32+k)/11+(48+k)/11+(64+k)/11+(80+k)/11+
+    (96+k)/11+(112+k)/11+(128+k)/11+(144+k)/11+(160+k)/11=75+k := by
+  have h : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 := by omega
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+
+theorem fixed46_cost (n hits : ℕ) (hn : n ≤ 576*3) (hh : hits ≤ n) :
+    (n-hits)*11 + hits*11 = n*11 ∧ n*11 ≤ 19008 := by omega
+
+#print axioms focus46_index
+#print axioms focus46_layout
+#print axioms focus46_gap
+#print axioms focus46_rebound
+#print axioms release46_bound
+#print axioms release46_poll
+#print axioms fixed46_tap
+#print axioms fixed46_order
+#print axioms fixed46_unique
+#print axioms fixed46_cost
+
 end SLOS

@@ -52,7 +52,7 @@ pub(super) struct Front {
     active: bool,
 }
 impl Front {
-    pub(super) fn start(sys: &Sys, active: bool) -> Self {
+    pub(super) fn start(sys: &Sys, active: bool, pulse: bool) -> Self {
         let rf = power().rf_pwc();
         assert_eq!(rf.read().bits() & 0x3000_0000, 0);
         let rst = sys.modem_rst_conf();
@@ -80,9 +80,11 @@ impl Front {
             pair([0x189, 0x100]);
             delay(50);
             change(GAIN, 1 << 29, 0);
-            change(LATCH, 1 << 23, 1 << 23);
-            assert_ne!(read(LATCH) & (1 << 23), 0);
-            change(LATCH, 1 << 23, 0);
+            if !cfg!(feature = "quiet6-lab") || pulse {
+                change(LATCH, 1 << 23, 1 << 23);
+                assert_ne!(read(LATCH) & (1 << 23), 0);
+                change(LATCH, 1 << 23, 0);
+            }
             change(WIFI, 2, 2);
             delay(100);
         }
@@ -148,4 +150,26 @@ pub(super) fn end_reference() {
     pair([0x189, 0x100]);
     delay(20);
     assert_eq!(sample(), slos_rt::c6_wifi::RX_ACTIVE);
+}
+
+/// Switch the existing RX controls to automatic without selecting an index.
+/// On this image the full diagnostic sweep is deferred until RX has stopped.
+#[cfg(feature = "quiet6-lab")]
+pub(super) fn automatic(r: &mut [u32], pulse: bool) {
+    let gain = read(GAIN);
+    let latch = read(LATCH);
+    assert_eq!(latch & (1 << 23) | gain & (1 << 29), 0);
+    r[0] = u32::from(pulse);
+    r[1] = read(FIELDS) & 0x3ffff;
+    change(GAIN, 1 << 29, 1 << 29);
+    change(SELECT, 1, 0);
+    change(AUTO, 1 << 27, 1 << 27);
+    delay(50);
+    r[2] = read(FIELDS) & 0x3ffff;
+    change(GAIN, 1 << 29, gain);
+    delay(50);
+    r[5] = read(FIELDS) & 0x3ffff;
+    assert_eq!(read(LATCH), latch);
+    r[6] = sample() & 0x1ff;
+    r[7] = u32::from(read(GAIN) == gain);
 }

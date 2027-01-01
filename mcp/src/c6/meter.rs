@@ -30,8 +30,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if lines.next() != Some(format!("SLOS C6 0.0.{version} {mode} 1000 rf=0").as_str()) {
         return Err("meter header");
     }
-    let survey = if matches!(version, 44 | 45) {
-        let routes = if version == 45 {
+    let survey = if matches!(version, 44..=46) && mode == "split6" {
+        let routes = if version == 46 {
+            focus(&mut lines)?
+        } else if version == 45 {
             paths45(&mut lines)?
         } else {
             routes44(&mut lines)?
@@ -46,7 +48,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=45) {
+    let ends = if matches!(version, 41..=46) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -60,10 +62,15 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         return Err("meter clock");
     }
     let phy = core::array::from_fn(|_| lines.next().unwrap_or_default());
-    let cold = c6_cold::verify(mode, paths, obs, phy).ok_or("meter path")?;
+    let path = if version == 46 && mode == "split6" {
+        "focus46"
+    } else {
+        mode
+    };
+    let cold = c6_cold::verify(path, paths, obs, phy).ok_or("meter path")?;
     let a = c6_meter::verify(mode, rows, &cold).ok_or("meter sweep")?;
     let mut layers = Vec::new();
-    if version == 45 {
+    if version >= 45 {
         for (i, row) in phy.iter().enumerate() {
             let r = slos_rt::c6_wifi::layer45(
                 lines.next().ok_or("missing layer")?,
@@ -74,6 +81,24 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             .ok_or("layer mismatch")?;
             layers.push(json!({"field_transitions":r[0],"events":r[1],"returned_mask":r[2],
                 "descriptor_lengths":&r[3..5],"frame_lengths":&r[5..7],"fcs_mask":r[7],"classified_mask":r[8]}));
+        }
+    }
+    let mut tracking = Vec::new();
+    if version == 46 {
+        for i in 0..2 {
+            let line = lines.next().ok_or("missing tracking")?;
+            let r = if mode == "quiet6" {
+                c6_meter::automatic46(line, i)
+            } else {
+                c6_meter::release46(line, i, &a)
+            }
+            .ok_or("tracking mismatch")?;
+            let setup = if mode == "quiet6" {
+                json!({"startup_pulse":r[0]!=0,"manual":r[1],"held":r[2],"released":r[5],"sweep_deferred":true})
+            } else {
+                json!({"index_forced_4us_50us":[&r[..4],&r[4..8]]})
+            };
+            tracking.push(json!({"setup":setup,"policy":r[8],"first":r[9],"changes":r[10],"different_from_release":r[11],"last":r[12],"policy_delta":r[13]}));
         }
     }
     if lines.next() != Some(cold.front.to_string().as_str()) {
@@ -89,8 +114,12 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
         "restored":div.restored,"usb":usb
     });
-    if version == 45 {
+    if version >= 45 {
         result["layers"] = json!(layers);
+    }
+    if version == 46 {
+        result["tracking"] = json!(tracking);
+        result["historical"] = historical(cold.trial.samples)?;
     }
     if let Some(s) = survey {
         result["survey"] = s;
@@ -424,7 +453,15 @@ fn costs(log: &str, version: u8) -> Result<Value> {
     if lines.next() != Some(format!("SLOS C6 0.0.{version} drift 1000 rf=0").as_str()) {
         return Err("cost header");
     }
-    let cache = if version == 45 {
+    let fixed = if version == 46 {
+        Some(
+            slos_rt::dsss::burst::lab::fixed46(lines.next().ok_or("missing fixed")?)
+                .ok_or("fixed replay")?,
+        )
+    } else {
+        None
+    };
+    let cache = if version >= 45 {
         Some(
             slos_rt::dsss::burst::lab::cached45(lines.next().ok_or("cache missing")?)
                 .ok_or("cache work")?,
@@ -451,6 +488,12 @@ fn costs(log: &str, version: u8) -> Result<Value> {
     };
     let mut result = json!({"source":"synthetic","positive":VALID,"negative":COUNT-VALID,"baseline":summary(baseline),
         "ranked":summary(ranked),"compact":summary(compact),"usb":usb,"over_air":false});
+    if let Some(r) = fixed {
+        result["fixed"] = summary(r[..6].try_into().map_err(|_| "fixed size")?);
+        result["batch"] = json!({"repeats":8,"cached_us":r[7],"cached_peak_block_us":r[8],"fixed_us":r[10],"fixed_peak_block_us":r[11]});
+        result["shared_taps_histogram"] =
+            json!(slos_rt::dsss::burst::lab::overlap46().ok_or("overlap")?);
+    }
     if let Some(r) = cache {
         result["cached"] = summary(r[..6].try_into().map_err(|_| "cost size")?);
         result["damaged_work"] = json!({"symbols":&r[6..9],"hits":r[9],"rebuilds":r[10]});
@@ -494,13 +537,17 @@ fn paired(
     let (changed, mask) = a.changes(&b);
     let mut hashes = images.lines();
     let mut ids = Vec::new();
-    for name in ["initial", "split6", "drift", "normal"] {
+    let names = ["initial", "split6", "drift", "normal", "quiet6"];
+    for &name in &names[..if version == 46 { 5 } else { 4 }] {
         let id = hashes
             .next()
             .and_then(|l| l.strip_suffix(&format!("  c6-{name}")))
             .ok_or("image name")?;
         if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("image id");
+        }
+        if name == "quiet6" && ids.contains(&id) {
+            return Err("quiet image mismatch");
         }
         ids.push(id);
     }
@@ -550,4 +597,90 @@ fn reject_corrupted_paths_and_work() {
     }
     assert!(costs(&COST45.replacen("576", "575", 1), 45).is_err());
     assert!(costs(COST44, 45).is_err());
+}
+
+fn focus(lines: &mut std::str::Lines<'_>) -> Result<Value> {
+    let mut events = Vec::new();
+    let mut nonzero_cursor = 0;
+    for i in 0..56 {
+        let r = slos_rt::c6_tap::focus46(lines.next().ok_or("missing focus")?, i)
+            .ok_or("focus mismatch")?;
+        nonzero_cursor += usize::from(r[25] != 0);
+        if r[26] > 0 {
+            events.push(json!({"window":i,"source":r[20],"baseband_control":i%28>=24,"count":r[26],"first":r[27],"second":r[28],"last":r[29],"peak":r[30],"residual":r[31]}));
+        }
+    }
+    Ok(
+        json!({"windows":56,"front":48,"controls":8,"nonzero_post_stop_cursor":nonzero_cursor,"events":events}),
+    )
+}
+
+fn historical(samples: [[slos_rt::c6_reference::Sample; 3]; 2]) -> Result<Value> {
+    let reference =
+        slos_rt::c6_reference::vendor(include_str!("../../../verification/v38/vendor.txt"))
+            .ok_or("historical reference")?;
+    let mut counts = [0u32; 9];
+    for (row, w) in samples.into_iter().zip(reference) {
+        for (x, y) in row.into_iter().zip(w.samples) {
+            let diff = [
+                x.power != y.power,
+                x.clocks != y.clocks,
+                x.forced != y.forced,
+                x.control != y.control,
+                x.limits != y.limits,
+                x.nrx != y.nrx,
+                x.queue != y.queue,
+                x.selectors != y.selectors,
+                x.agc != y.agc,
+            ];
+            for (n, d) in counts.iter_mut().zip(diff) {
+                *n += u32::from(d);
+            }
+        }
+    }
+    Ok(
+        json!({"source":"verification/v38/vendor.txt","paired_by_ordinal":6,
+        "fields":["power","clocks","forced","control","limits","nrx","queue","selectors","agc"],"mismatches":counts}),
+    )
+}
+
+const A46: &str = include_str!("../../../verification/v46/c6-initial.txt");
+const B46: &str = include_str!("../../../verification/v46/c6-split6.txt");
+const Q46: &str = include_str!("../../../verification/v46/c6-quiet6.txt");
+const COST46: &str = include_str!("../../../verification/v46/c6-drift.txt");
+pub(super) fn verify46() -> Result<Value> {
+    let mut value = paired(
+        46,
+        A46,
+        B46,
+        COST46,
+        include_str!("../../../verification/v46/images.txt"),
+        include_str!("../../../verification/v46/c6-normal.txt"),
+    )?;
+    value["quiet"] = replay("quiet6", "quiet6", Q46, 46)?.1;
+    Ok(value)
+}
+
+#[test]
+fn reject_mixed_controls_and_fixed_timings() {
+    for token in [
+        "FOCUS 0 ",
+        "FOCUS 55 ",
+        "RELEASE 0 ",
+        "RELEASE 1 ",
+        "LAYER 3 ",
+    ] {
+        assert!(replay("split6", "split6", &B46.replacen(token, "?", 1), 46).is_err());
+    }
+    assert!(
+        replay(
+            "quiet6",
+            "quiet6",
+            &Q46.replacen("AUTO 0 0", "AUTO 0 1", 1),
+            46
+        )
+        .is_err()
+    );
+    assert!(costs(&COST46.replacen("65535", "0", 1), 46).is_err());
+    assert!(costs(COST45, 46).is_err());
 }

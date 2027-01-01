@@ -20,6 +20,10 @@ mod port;
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
     all(feature = "tap6-lab", feature = "span6-lab"),
+    all(
+        feature = "quiet6-lab",
+        any(feature = "tap6-lab", feature = "span6-lab")
+    ),
     all(feature = "drift-lab", any(feature = "wifi-lab", feature = "dsss-lab")),
     all(feature = "dsss-lab", feature = "wifi-lab"),
     all(feature = "dump-lab", feature = "stall-lab"),
@@ -122,6 +126,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "quiet6-lab") {
+    "quiet6"
 } else if cfg!(feature = "split6-lab") {
     "split6"
 } else if cfg!(feature = "tap6-lab") {
@@ -242,12 +248,13 @@ fn main() -> ! {
         use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_work, fill};
         static SCRATCH: StaticCell<Buffer> = StaticCell::new();
         let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
-        let mut times = [[0u32; 6]; 4];
+        let mut times = [[0u32; 6]; 5];
+        let mut batches = [[0u32; 3]; 2];
         let mut damaged = [0u32; 5];
         for i in 0..COUNT {
             let input = fill(buf, i).unwrap();
-            for offset in 0..4 {
-                let j = (i + offset) % 4;
+            for offset in 0..5 {
+                let j = (i + offset) % 5;
                 let mut work = [0; 5];
                 let t = now();
                 let passed = check_work(input, i, j, &mut work);
@@ -264,8 +271,22 @@ fn main() -> ! {
                 }
                 wdt.feed();
             }
+            // Run eight consecutive replays per block, alternating method order.
+            for k in [i % 2, 1 - i % 2] {
+                let mut ok = true;
+                let t = now();
+                for _ in 0..8 {
+                    ok &= slos_rt::dsss::burst::lab::check_method(input, i, k + 3);
+                }
+                let us = (now() - t) as u32;
+                let batch = &mut batches[k];
+                batch[0] |= u32::from(ok) << i;
+                batch[1] += us;
+                batch[2] = batch[2].max(us);
+                wdt.feed();
+            }
         }
-        (times, damaged)
+        (times, damaged, batches)
     };
     #[cfg(feature = "dsss-lab")]
     let digital = {
@@ -564,6 +585,14 @@ fn main() -> ! {
         pos = 0;
         match &cmd {
             #[cfg(feature = "drift-lab")]
+            b"SL46D" => {
+                tx.write_str("FIXED 0").unwrap();
+                for v in burst.0[4].iter().chain(burst.2.iter().flatten()) {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "drift-lab")]
             b"SL45D" => {
                 tx.write_str("CACHE 0").unwrap();
                 for v in burst.0[3].iter().chain(&burst.1) {
@@ -583,21 +612,39 @@ fn main() -> ! {
             b"SL41B" => {
                 writeln!(tx, "DSSS synthetic {} {}", digital.0, digital.1).unwrap();
             }
-            #[cfg(feature = "split6-lab")]
+            #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
             [b'S', b'4', b'5', b'L', b'0'..=b'3'] => {
                 let i = usize::from(cmd[4] - b'0');
                 write!(tx, "LAYER {i}").unwrap();
-                for v in &wifi[i][1688..] {
+                for v in &wifi[i][port::wifi::DETAIL + 14..] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
+            [b'S', b'4', b'6', b'R', b'0'..=b'1'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(
+                    tx,
+                    "{} {i}",
+                    if cfg!(feature = "quiet6-lab") {
+                        "AUTO"
+                    } else {
+                        "RELEASE"
+                    }
+                )
+                .unwrap();
+                for v in &wifi[1 + i][port::wifi::DETAIL..port::wifi::DETAIL + 14] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();
             }
             #[cfg(feature = "split6-lab")]
-            [b'S', b'4', b'5', b'0'..=b'3', b'A'..=b'Q'] => {
-                let i = usize::from(cmd[3] - b'0') * 17 + usize::from(cmd[4] - b'A');
-                let p = 668 + i % 34 * 30;
-                write!(tx, "PATH45 {i}").unwrap();
-                for v in &wifi[1 + i / 34][p..p + 30] {
+            [b'S', b'4', b'6', b'0'..=b'3', b'A'..=b'N'] => {
+                let i = usize::from(cmd[3] - b'0') * 14 + usize::from(cmd[4] - b'A');
+                let p = 668 + i % 28 * 32;
+                write!(tx, "FOCUS {i}").unwrap();
+                for v in &wifi[1 + i / 28][p..p + 32] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();

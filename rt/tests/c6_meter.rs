@@ -121,3 +121,31 @@ fn end_masks() {
     assert!(ends(&raw.replacen("48 48 0", "48 48 16", 1)).is_some());
     assert_eq!(ends(&format!("{raw} 0")), None);
 }
+
+#[test]
+fn distinguish_forcing_and_observation() {
+    use slos_rt::c6_meter::{Audit, automatic46, release46};
+    let mut a = Audit {
+        gain: [0; 79],
+        duration_us: [[0; 3]; 4],
+        counts: [[[0; 2]; 3]; 4],
+        policy: [[0; 3]; 4],
+        rx_info: [[0; 4]; 4],
+    };
+    a.gain[0] = 123;
+    a.gain[16] = 234;
+    let r = "RELEASE 0 16 234 234 234 0 123 123 123 0 123 0 0 123 0";
+    assert!(release46(r, 0, &a).is_some());
+    for (p, q) in [
+        ("16 ", "15 "),
+        ("234", "232"),
+        ("123 0 0", "123 0 1"),
+        ("123 0 0", "123 7501 0"),
+    ] {
+        assert!(release46(&r.replace(p, q), 0, &a).is_none());
+    }
+    let quiet = "AUTO 0 0 201472 201472 0 0 201472 141 1 0 201472 0 0 201472 0";
+    assert!(automatic46(quiet, 0).is_some());
+    assert!(automatic46(&quiet.replace("141 1", "141 0"), 0).is_none());
+    assert!(automatic46(r, 0).is_none());
+}

@@ -81,6 +81,7 @@ pub fn check_work(input: &[Chip], i: usize, method: usize, work: &mut [u32; 5]) 
         1 => super::acquire_fast(input, Clock::M16),
         2 => super::acquire_compact(input, Clock::M16),
         3 => super::acquire_cached(input, Clock::M16, work),
+        4 => super::acquire_fixed(input, Clock::M16),
         _ => return false,
     };
     if i >= VALID {
@@ -157,4 +158,56 @@ pub fn cached45(line: &str) -> Option<[u32; 11]> {
         }
     }
     Some(r)
+}
+
+/// Count identical chip positions at the same symbol in each later
+/// candidate against its best prior match. Diagnostic only, outside timing.
+pub fn overlap46() -> Option<[u32; 12]> {
+    let mut buf = [[0; 2]; SIZE];
+    let input = fill(&mut buf, 14)?;
+    let body = &input[super::onset(input).ok()?..];
+    let best = super::candidates::<true>(body, Clock::M16).ok()?;
+    let mut histogram = [0; 12];
+    for i in 1..3 {
+        for j in 0..576u64 {
+            let pos =
+                |t: &super::Timing, k: u64| (t.phase as u64 + (j * 11 + k) * t.step as u64) >> 20;
+            let n = best[..i]
+                .iter()
+                .map(|prev| {
+                    (0..11)
+                        .filter(|&k| pos(prev, k) == pos(&best[i], k))
+                        .count()
+                })
+                .max()?;
+            histogram[n] += 1;
+        }
+    }
+    Some(histogram)
+}
+
+/// Single-pass costs followed by two eight-pass batch measurements:
+/// mask, total microseconds and slowest block of eight identical records.
+pub fn fixed46(line: &str) -> Option<[u32; 12]> {
+    let row: [u32; 12] = crate::c6_reference::fields(line, "FIXED", 0)?;
+    valid_time(row[..6].try_into().ok()?)?;
+    for &[mask, total, peak] in row[6..].as_chunks::<3>().0 {
+        if mask != 65535
+            || !(1..1_000_000).contains(&peak)
+            || !(peak + 15..=peak * 16).contains(&total)
+        {
+            return None;
+        }
+    }
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i)?;
+        if !check_method(input, i, 4)
+            || super::acquire_fixed(input, Clock::M16)
+                != super::acquire_cached(input, Clock::M16, &mut [0; 5])
+        {
+            return None;
+        }
+    }
+    Some(row)
 }

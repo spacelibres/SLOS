@@ -184,3 +184,7 @@ The untuned selector and baseband sweeps run separately before the RX queue is p
 ### 0.0.45
 
 Only one of the two previously verified SRAM destinations is lent to the writer at a time. The HP checks ownership, untouched guard regions and erasure before publishing RX descriptors. A change in end fields is a polled observation. Classify wireless reception separately from the USB and synthetic fixtures. The cache stores only integer sample offsets, with independent bounds, status, length and FCS checks. Hardware permission expires with this version.
+
+### 0.0.46
+
+Both split6 and quiet6 start automatically on RAM load. Obtain version-specific permission before channel 6, gain, clock or MAC work, including the separate untuned front-end and SRAM tests in split6. A deferred sweep still forces indices after reception. Keep unknown test controls separate. Never infer writable gain entries from snapshots or copy the vendor TX power settings. Restore ordinary SLOS. The MCP tool only replays aggregate logs.

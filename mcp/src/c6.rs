@@ -787,6 +787,7 @@ pub fn verify() -> Result<Value> {
     report["rx_v43"] = meter::verify43()?;
     report["rx_v44"] = meter::verify44()?;
     report["rx_v45"] = meter::verify45()?;
+    report["rx_v46"] = meter::verify46()?;
     report["bank_v37"] = json!({"trials":[bank_lab(BANK,"embedded verification/v37/c6-table6.txt")?,bank_lab(REPEAT_BANK,"embedded verification/v37/c6-repeat.txt")?],
         "vendor_reference":"build_only","vendor_ap_count":null,"table_committed":false,"table_readback_verified":false,
         "agc_tracking_verified":false,"lock":"unknown","controlled_ap":false,"rf_verified":false,"over_air":false});

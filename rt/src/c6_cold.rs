@@ -12,6 +12,8 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
+        "focus46" => Some(5),
+        "quiet6" => Some(7),
         "cold6" => Some(0),
         "clock6" => Some(2),
         "agc6" | "meter6" | "span6" | "tap6" | "split6" => Some(4),
@@ -103,7 +105,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                     } else {
                         c6_bank::LIMITS
                     }
-                || s.agc != if p == 5 { 1028 } else { 0 }
+                || s.agc != if p >= 5 { 1028 } else { 0 }
                 || s.queue & 7 != 5
                 || (returned == 0 && s.queue != 13)
                 || (last && s.queue & 16 == 0)

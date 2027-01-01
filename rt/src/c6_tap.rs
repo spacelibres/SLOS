@@ -242,3 +242,90 @@ pub fn path_record(line: &str, i: usize) -> Option<[u32; 30]> {
         && (shift == 64 || row[21] == if div == 1 { 32 } else { 64 }))
     .then_some(row)
 }
+
+/// Four blocks of six front-end windows, followed by four baseband controls.
+/// Swap 4/6 between the two runs without changing the bank or clock.
+pub fn source46(i: usize) -> u32 {
+    let j = i % 28;
+    if matches!(j, 6..=17 | 25 | 26) ^ (i >= 28) {
+        6
+    } else {
+        4
+    }
+}
+
+/// SRAM order only. No invented adjacency between words 16383 and 0.
+/// Positions are the indices after a jump. Zero is the absent sentinel.
+pub fn jumps46(words: &[u32; 16384]) -> [u32; 6] {
+    use crate::window::signed10;
+    let mut result = [0u32; 6];
+    let mut initial = 0;
+    let mut prev = signed10(words[0]);
+    for (j, &w) in words.iter().enumerate().skip(1) {
+        let x = signed10(w);
+        let delta = u32::from(x.abs_diff(prev));
+        if delta > 8 {
+            match result[0] {
+                0 => {
+                    result[1] = j as u32;
+                    initial = prev;
+                }
+                1 => {
+                    result[2] = j as u32;
+                    result[5] = u32::from(x.abs_diff(initial));
+                }
+                _ => {}
+            }
+            result[0] += 1;
+            result[3] = j as u32;
+            result[4] = result[4].max(delta);
+        }
+        prev = x;
+    }
+    result
+}
+
+pub fn focus46(line: &str, i: usize) -> Option<[u32; 32]> {
+    if i >= 56 {
+        return None;
+    }
+    let r: [u32; 32] = crate::c6_reference::fields(line, "FOCUS", i)?;
+    validate(r[..22].try_into().ok()?, i, (source46(i), 0))?;
+    let expected = if i % 28 < 24 { 573 } else { 189 };
+    let [
+        before,
+        after,
+        bank,
+        cursor,
+        n,
+        first,
+        second,
+        last,
+        peak,
+        residual,
+    ]: [u32; 10] = r[22..].try_into().ok()?;
+    if before != expected
+        || after != before
+        || bank != 4
+        || cursor >= 16384
+        || n > r[8]
+        || last >= 16384
+        || peak > r[10]
+        || residual > r[10]
+    {
+        return None;
+    }
+    let valid = match n {
+        0 => first | second | last | peak | residual == 0,
+        1 => first > 0 && last == first && second | residual == 0 && peak > 8,
+        _ => {
+            first > 0
+                && first < second
+                && second <= last
+                && n - 2 <= last - second
+                && (n == 2) == (second == last)
+                && peak > 8
+        }
+    };
+    valid.then_some(r)
+}
