@@ -2741,4 +2741,38 @@ theorem last53_rejection (slot : ℕ) (hs : 0 < slot ∧ slot < 1048576) :
 #print axioms last53_banks
 #print axioms last53_rejection
 
+-- Long preamble, one bit per symbol, eleven chips per bit.
+theorem link54_duration (n : ℕ) (h : 24 ≤ n ∧ n ≤ 1500) :
+    let bits := (n + 4) * 8
+    bits ≤ 65535 ∧ bits / 8 = n + 4 ∧
+      (192 + bits) * 11 = (n + 28) * 88 ∧
+      (192 + bits) * 11 ≤ 134464 := by
+  dsimp
+  omega
+
+theorem link54_index (n s c : ℕ) (hs : s < (n + 28)*8) (hc : c < 11) :
+    s*11 + c < (n + 28)*88 ∧ s / 8 < n + 28 ∧
+      (24 ≤ s/8 → s/8 - 24 < n + 4) := by omega
+
+theorem link54_carry (s n : ℕ) (hs : s < (n + 28)*8) :
+    (n + 28)*88 - s*11 - 10 = (n + 28)*88 - (s+1)*11 + 1 := by omega
+
+theorem link54_lfsr (input z4 z7 : Bool) :
+    (((input ^^ z4) ^^ z7) ^^ z4) ^^ z7 = input := by
+  cases input <;> cases z4 <;> cases z7 <;> decide
+
+theorem link54_phase (prior raw : Bool) :
+    prior ^^ (prior ^^ raw) = raw := by
+  cases prior <;> cases raw <;> decide
+
+theorem link54_chunks (n first second : ℕ) (h : first + second ≤ (n+28)*88) :
+    (n+28)*88 - first - second + (first + second) = (n+28)*88 := by omega
+
+#print axioms link54_duration
+#print axioms link54_index
+#print axioms link54_carry
+#print axioms link54_lfsr
+#print axioms link54_phase
+#print axioms link54_chunks
+
 end SLOS

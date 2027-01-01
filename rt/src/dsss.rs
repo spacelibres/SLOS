@@ -1,12 +1,14 @@
 //! Bounded, chip-synchronous long-preamble DSSS (1 Mbit/s, SERVICE=0).
 //! Input starts 0..10 chips before SYNC, one complex sample per chip.
-//! No resampling, carrier tracking, hardware access or frame export.
+//! No resampling, carrier tracking or hardware access. Diagnostics report
+//! aggregates only. The link module lends verified data frames to the MAC.
 use crate::{
     c6_wifi::{self, Kind},
     wifi::{FCS, HEADER, MAX_RAW},
 };
 pub mod burst;
 pub mod fixture;
+pub mod link;
 pub type Chip = [i8; 2];
 const BARKER: [i32; 11] = [1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1];
 
@@ -80,8 +82,17 @@ fn demod(offset: usize, symbol: impl FnMut() -> Option<[i32; 2]>) -> Result<Repo
 }
 fn demod_checked(
     offset: usize,
+    symbol: impl FnMut() -> Option<[i32; 2]>,
+    fits: impl FnOnce(usize) -> bool,
+) -> Result<Report, Error> {
+    demod_into(offset, symbol, fits, &mut [0; MAX_RAW + FCS])
+}
+
+fn demod_into(
+    offset: usize,
     mut symbol: impl FnMut() -> Option<[i32; 2]>,
     fits: impl FnOnce(usize) -> bool,
+    buf: &mut [u8; MAX_RAW + FCS],
 ) -> Result<Report, Error> {
     let mut prev = symbol().ok_or(Error::Truncated)?;
     let mut history = 0u8;
@@ -128,7 +139,6 @@ fn demod_checked(
     if !fits(octets) {
         return Err(Error::Truncated);
     }
-    let mut buf = [0; MAX_RAW + FCS];
     for dst in &mut buf[..octets] {
         *dst = byte()?;
     }

@@ -329,7 +329,18 @@ fn main() -> ! {
             }
             wdt.feed();
         }
-        (mask, now() - start)
+        let decoder_us = now() - start;
+        use slos_rt::dsss::link::lab::{CASES, Trial};
+        static LINK: StaticCell<Trial> = StaticCell::new();
+        let trial = LINK.init_with(Trial::begin);
+        let start = now();
+        for _ in 0..CASES {
+            if trial.step().is_none() {
+                break;
+            }
+            wdt.feed();
+        }
+        (mask, decoder_us, trial.totals(), now() - start)
     };
     #[cfg(feature = "phy-lab")]
     let _switch = {
@@ -708,6 +719,11 @@ fn main() -> ! {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "dsss-lab")]
+            b"SL54D" => {
+                let (frames, chips) = digital.2;
+                writeln!(tx, "LINK synthetic {frames} {chips} {}", digital.3).unwrap();
             }
             #[cfg(feature = "dsss-lab")]
             b"SL41B" => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.54 · 2027-01-01
+
+- 中文 · [纯 Rust DSSS 数据链路](verification/v54/README.md)接通 Station、流式调制和接收。主机完成 8 组数字往返。新增独立逐码片回归、C6 数字自测和 MCP 汇总。尚未验证空口收发。
+- English · Added a streaming Rust DSSS data path, chip-by-chip reference tests, a C6 digital test and host MCP totals. Eight host loopbacks passed. Radio RX/TX remains unverified.
+- 日本語 · Rust で DSSS のストリーム送受信とチップ単位の比較、C6 のデジタル試験、MCP 集計を追加しました。ホストで 8 往復が成功し、無線送受信は未検証です。
+
 ## 0.0.53 · 2027-01-01
 
 - 中文 · [C6 接收队列](verification/v53/README.md)修复末描述符地址误拒，停收后复读队尾，检查双槽推进顺序。仅离线验证。

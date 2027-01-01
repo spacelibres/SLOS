@@ -1,6 +1,8 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.53
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.54
 
-[验证与边界](../../verification/v53/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[验证与边界](../../verification/v54/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+
+dsss-lab 独立运行合成数据的流式调制和接收测试。该镜像不启动无线电。The digital test uses generated packets only. 合成データを使う独立したデジタル試験です。
 
 sync6-lab 使用同版主机程序。停收后双读队尾，将末描述符地址拆成区域和偏移校验。仅允许经确认的 RAM 被动实验。Use a matching probe and check the stopped queue before counting frames. 同じ版のプローブで停止後のキューを確認してください。
 

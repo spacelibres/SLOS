@@ -159,3 +159,7 @@ Give `slos_c6_boundary` only the 12 lines starting with BBGATE, BBPRE or BBPOST 
 ### 0.0.53
 
 In `slos_c6_verify`, each replayed RX layer now includes `queue_completions`. It counts returned slots after cross-checking the event, next pointer, split last address and descriptor changes. Check the FCS and target masks separately. A synthetic last-bucket test exercises the replay code only. The [address model](../verification/v53/README.md) does not turn historical zero returns into new evidence.
+
+### 0.0.54
+
+`slos_c6_verify({}).digital_link_v54` executes the [pure Rust DSSS link test](../verification/v54/README.md) on the host. It requires eight pairs and 456896 chips. The tool accepts no frames and returns only totals and provenance. It does not access the C6 or attest to RF reception.

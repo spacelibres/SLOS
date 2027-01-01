@@ -790,6 +790,16 @@ pub fn verify() -> Result<Value> {
     report["rx_v46"] = meter::verify46()?;
     report["rx_v50"] = meter::verify50()?;
     report["rx_v51"] = meter::verify51()?;
+    let mut link = slos_rt::dsss::link::lab::Trial::begin();
+    for _ in 0..slos_rt::dsss::link::lab::CASES {
+        link.step().ok_or("host DSSS link failure")?;
+    }
+    let (pairs, chips) = link.totals();
+    report["digital_link_v54"] = json!({
+        "source":"host synthetic", "pairs":pairs, "chips":chips,
+        "modulation":"DSSS DBPSK 1 Mbit/s", "chip_aligned":true,
+        "device_access":false, "rf_verified":false, "over_air":false, "he_verified":false
+    });
     report["rx_v49"] = meter::verify49()?;
     report["rx_v48"] = meter::verify48()?;
     report["rx_v47"] = meter::verify47()?;

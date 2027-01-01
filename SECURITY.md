@@ -218,3 +218,7 @@ The sync6 experiment pulses only the digital Wi-Fi baseband reset, with RF power
 ### 0.0.53
 
 The stopped queue comparison never reads memory through a device-provided address. Inconsistent samples, damaged guards, mixed event causes and invalid returns suppress classification. A consistent snapshot alone cannot establish DMA quiescence. Keep the post-reset ownership check before accessing the reserved buffers.
+
+### 0.0.54
+
+The digital link accepts only the bounded plain data subset. The caller is responsible for BSS and address checks before delivery to an application. FCS does not authenticate a sender. The receiver lends a complete checked frame locally. Do not forward payloads to MCP or diagnostic logs. The C6 digital test uses fixed inputs, has no RF backend and takes no commands to transmit.

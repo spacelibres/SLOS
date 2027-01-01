@@ -64,6 +64,13 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let link = &rx["digital_link_v54"];
+    assert_eq!(link["source"], "host synthetic");
+    assert_eq!(link["pairs"], 8);
+    assert_eq!(link["chips"], 456896);
+    for field in ["device_access", "rf_verified", "over_air", "he_verified"] {
+        assert_eq!(link[field], false);
+    }
     let v51 = &rx["rx_v51"];
     assert_eq!(v51["normal"]["samples"], 1024);
     assert_eq!(v51["vendor_library"], false);

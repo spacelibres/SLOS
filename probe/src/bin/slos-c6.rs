@@ -776,6 +776,20 @@ fn main() -> Result<()> {
         {
             return Err("unexpected layer".into());
         }
+        let link = request(p, b"SL54D")?;
+        if mode == "dsss" {
+            use slos_rt::dsss::link::lab::{CASES, Trial, verify};
+            let mut trial = Trial::begin();
+            if request(p, b"SL54D")? != link
+                || verify(&link).is_none()
+                || !(0..CASES).all(|_| trial.step().is_some())
+            {
+                return Err("invalid synthetic DSSS link".into());
+            }
+            println!("{link}");
+        } else if link != "DENY" {
+            return Err("unexpected digital link".into());
+        }
         let digital = request(p, b"SL41B")?;
         if mode == "dsss" {
             use slos_rt::dsss::fixture::{CASE_COUNT, SIZE, check, verify};
