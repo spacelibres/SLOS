@@ -2815,4 +2815,38 @@ theorem divider55_duplicate (a b : ℕ) (ha : a < 65536) :
 #print axioms divider55_code
 #print axioms divider55_duplicate
 
+/- A valid UDP request names the next sequence or repeats its predecessor.
+   The client increments only on a matching reply for the active session. -/
+def pair56Step (count seq : ℕ) :=
+  if seq < 16 ∧ (seq = count ∨ seq + 1 = count) then seq + 1 else count
+
+theorem pair56_progress (count seq : ℕ) (h : count ≤ 16) :
+    count ≤ pair56Step count seq ∧ pair56Step count seq ≤ count + 1 ∧
+    pair56Step count seq ≤ 16 := by
+  unfold pair56Step
+  split <;> omega
+
+theorem pair56_retry (seq : ℕ) :
+    pair56Step (seq + 1) seq = seq + 1 := by
+  unfold pair56Step
+  split <;> rfl
+
+theorem pair56_no_skip (count seq : ℕ) (h : count ≠ seq) :
+    pair56Step count seq = count := by
+  unfold pair56Step
+  split <;> omega
+
+theorem pair56_advance (count : ℕ) (h : count < 16) :
+    pair56Step count count = count + 1 := by
+  simp [pair56Step, h]
+
+theorem pair56_volume : 16 * 256 = 4096 ∧ 2 * 16 * 256 = 8192 ∧
+    14 + 20 + 8 + 256 ≤ 342 := by decide
+
+#print axioms pair56_progress
+#print axioms pair56_retry
+#print axioms pair56_no_skip
+#print axioms pair56_advance
+#print axioms pair56_volume
+
 end SLOS

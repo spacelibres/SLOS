@@ -64,6 +64,14 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let pair = &rx["pair_v56"];
+    assert_eq!(pair["pure_rust"]["target_beacon_verified"], false);
+    assert_eq!(
+        pair["pure_rust"]["ap_on"]["returned"],
+        serde_json::json!([0, 0])
+    );
+    assert_eq!(pair["vendor_pair"]["vendor_library"], true);
+    assert_eq!(pair["vendor_pair"]["udp_roundtrips"], 16);
     let link = &rx["digital_link_v54"];
     assert_eq!(link["source"], "host synthetic");
     assert_eq!(link["pairs"], 8);

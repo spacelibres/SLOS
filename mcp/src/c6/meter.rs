@@ -48,7 +48,15 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=51) {
+    let sync = mode == "sync6" && version == 55;
+    let boundary = if sync {
+        Some(crate::tools::boundary(core::array::from_fn(|_| {
+            lines.next().unwrap_or_default()
+        }))?)
+    } else {
+        None
+    };
+    let ends = if matches!(version, 41..=51) || sync {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -61,8 +69,22 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     let paths = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let obs = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let syn: [&str; 4] = core::array::from_fn(|_| lines.next().unwrap_or_default());
-    let div = c6_synth::verify_reference(syn, lines.next().ok_or("NRX")?).ok_or("meter divider")?;
-    if !syn[0].starts_with("SYN 0 99 ") || lines.next() != Some(div.to_string().as_str()) {
+    let nrx = lines.next().ok_or("NRX")?;
+    let (summary, restored, readback, control, word) = if sync {
+        let codes = core::array::from_fn(|_| lines.next().unwrap_or_default());
+        let d = c6_synth::divider::verify(syn, nrx, codes).ok_or("coarse divider")?;
+        (
+            d.to_string(),
+            d.restored,
+            d.readback,
+            Some(d.control),
+            c6_synth::divider::TARGET,
+        )
+    } else {
+        let d = c6_synth::verify_reference(syn, nrx).ok_or("meter divider")?;
+        (d.to_string(), d.restored, d.code, None, c6_synth::CHANNEL6)
+    };
+    if !syn[0].starts_with("SYN 0 99 ") || lines.next() != Some(summary.as_str()) {
         return Err("meter clock");
     }
     let phy = core::array::from_fn(|_| lines.next().unwrap_or_default());
@@ -91,7 +113,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             )
             .ok_or("layer mismatch")?;
             if version >= 50 {
-                let check = if version == 51 {
+                let check = if version == 51 || sync {
                     slos_rt::c6_queue::verify51
                 } else {
                     slos_rt::c6_queue::verify
@@ -103,12 +125,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                     "reset_filter":q[8],"quiescent":q[9]==1}),
                 );
             }
-            if version == 51 {
-                let stages = slos_rt::c6_queue::ready51(
-                    lines.next().ok_or("missing MAC states")?,
-                    i,
-                    mode == "buf6",
-                )
+            if version == 51 || sync {
+                let line = lines.next().ok_or("missing MAC states")?;
+                let stages = if sync {
+                    slos_rt::c6_sync::ready(line, i)
+                } else {
+                    slos_rt::c6_queue::ready51(line, i, mode == "buf6")
+                }
                 .ok_or("MAC state order or buffer mismatch")?;
                 queues[i]["checkpoints"] =
                     json!(stages.map(|[flags, disable, irq, buffer, timing]| json!({
@@ -197,7 +220,8 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if lines.next() != Some(cold.front.to_string().as_str()) {
         return Err("meter summary");
     }
-    let source = format!("embedded verification/v{version}/c6-{name}.txt");
+    let folder = if sync { 56 } else { version };
+    let source = format!("embedded verification/v{folder}/c6-{name}.txt");
     let usb = super::mac_summary(lines, &source)?;
     let mut result = json!({
         "source":source, "mode":mode, "duration_us":a.duration_us, "counts":a.counts,
@@ -205,15 +229,18 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "steps":cold.trial.steps[0],"listen_us":cold.front.listen_us,
         "returned":cold.front.returned,"data_fcs":cold.front.data,
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
-        "restored":div.restored,"usb":usb
+        "restored":restored,"usb":usb
     });
     if version >= 50 {
-        use c6_synth::{CHANNEL6, divider, packed};
+        use c6_synth::{divider, packed};
+        if let Some(bb) = boundary {
+            result["baseband"] = bb;
+        }
         result["synthesizer"] = json!({
-            "readback_codes":div.code,
-            "control_codes":Value::Null,
-            "original_word":CHANNEL6,
-            "recalculated_hz":divider::modeled_hz(packed(CHANNEL6)),
+            "readback_codes":readback,
+            "control_codes":control,
+            "original_word":word,
+            "recalculated_hz":divider::modeled_hz(packed(word)),
             "lock":"unknown", "measured_hz":Value::Null
         });
         result["queues"] = json!(queues);
@@ -1185,6 +1212,80 @@ fn rejects_mismatched_queue_slots() {
         assert!(replay("queue6", "queue6", &log, 50).is_err());
     }
     assert!(slos_rt::c6_queue::reference(&REF50.replace("IFACE 0", "IFACE 1")).is_none());
+}
+
+const OFF56: &str = include_str!("../../../verification/v56/c6-off.txt");
+
+const ON56: &str = include_str!("../../../verification/v56/c6-on.txt");
+const AP56: &str = include_str!("../../../verification/v56/s3-ap.txt");
+const STA56: &str = include_str!("../../../verification/v56/c6-sta.txt");
+
+fn receipts56(ap: &str, sta: &str) -> Result<Value> {
+    let mut records = sta.lines();
+    let strength = records
+        .next()
+        .and_then(|s| s.strip_prefix("SCAN 6 1 "))
+        .and_then(|s| s.parse::<i8>().ok())
+        .filter(|r| *r < 0)
+        .ok_or("pair scan")?;
+    if ap
+        .lines()
+        .ne(["AP UP 6", "AP LEASE 1", "AP RX 16", "END AP56"])
+        || records.ne(["WPA2 6 1", "DHCP 4 24 1", "UDP RX 16", "END ST56"])
+    {
+        return Err("incomplete paired receipts");
+    }
+    Ok(
+        json!({"source":"verification/v56/s3-ap.txt and c6-sta.txt","vendor_library":true,
+        "ap":"S3","station":"C6","channel":6,"rssi_dbm":strength,
+        "wpa2":true,"dhcp_prefix":24,"udp_roundtrips":16,"payload_bytes_each":256,
+        "raw_fcs_observed":false,"he_verified":false,"internet_tested":false}),
+    )
+}
+
+pub(super) fn verify56() -> Result<Value> {
+    let off = replay("sync6", "off", OFF56, 55)?.1;
+    let on = replay("sync6", "on", ON56, 55)?.1;
+    let matched = on["matched_beacons"].as_u64().ok_or("pair match count")?;
+    let vendor = receipts56(AP56, STA56)?;
+    Ok(
+        json!({"pure_rust":{"ap_off":off,"ap_on":on,"image_version":"0.0.55","vendor_library":false,
+        "target_beacon_verified":matched>0,"tx_attempted":false},
+        "live_access":false,"vendor_pair":vendor}),
+    )
+}
+
+#[test]
+fn require_both_roles_and_terminal_receipts() {
+    for (from, to) in [
+        ("DHCP 4 24 1", "DHCP 4 24 0"),
+        ("UDP RX 16", "UDP RX 15"),
+        ("END ST56", "END AP56"),
+        ("SCAN 6 1", "SCAN 6 2"),
+    ] {
+        assert!(receipts56(AP56, &STA56.replace(from, to)).is_err());
+    }
+    assert!(receipts56(&AP56.replace("AP RX 16", "AP RX 15"), STA56).is_err());
+    assert!(receipts56(STA56, AP56).is_err());
+    assert!(receipts56(AP56, &format!("{STA56}\nextra")).is_err());
+}
+
+#[test]
+fn sync6_checks_new_evidence() {
+    let v = verify56().unwrap();
+    let record = &v["pure_rust"]["ap_off"];
+    assert_eq!(record["matched_beacons"], 0);
+    assert_eq!(record["synthesizer"]["control_codes"], json!([256, 256]));
+    for (from, to) in [
+        ("BBGATE 2 0 256", "BBGATE 2 0 0"),
+        ("COARSE 1 402659328", "COARSE 1 402659329"),
+        ("MATCH 1 0", "MATCH 1 1"),
+        ("DIV55 word=40413", "DIV55 word=40414"),
+    ] {
+        let changed = OFF56.replacen(from, to, 1);
+        assert_ne!(changed, OFF56);
+        assert!(replay("sync6", "off", &changed, 55).is_err());
+    }
 }
 
 const READY51: &str = include_str!("../../../verification/v51/c6-ready6.txt");

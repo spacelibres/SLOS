@@ -1,0 +1,38 @@
+[package]
+name = "slos-pair-reference"
+version = "0.0.56"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "slos-pair-reference"
+path = "src/main.rs"
+test = false
+bench = false
+
+[target.'cfg(target_os = "none")'.dependencies]
+esp-hal = { version = "=1.3.0", features = ["unstable"] }
+esp-bootloader-esp-idf = { version = "=0.7.0", features = [] }
+esp-rtos = { version = "=0.5.0", features = ["esp-radio"] }
+esp-alloc = { version = "=0.12.0", features = [] }
+esp-radio = { version = "=1.0.0-rc.0", features = ["wifi","unstable"] }
+
+embassy-net-driver = "=0.2.0"
+[dependencies]
+smoltcp = { version="=0.12.0", default-features=false,features=["medium-ethernet","proto-ipv4","socket-dhcpv4"] }
+
+[target.'cfg(not(target_os = "none"))'.dev-dependencies]
+slos-rt = { path = "../../rt" }
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+
+[features]
+ap = ["esp-hal/esp32s3","esp-bootloader-esp-idf/esp32s3","esp-rtos/esp32s3","esp-alloc/esp32s3","esp-radio/esp32s3"]
+sta = ["esp-hal/esp32c6","esp-bootloader-esp-idf/esp32c6","esp-rtos/esp32c6","esp-alloc/esp32c6","esp-radio/esp32c6"]

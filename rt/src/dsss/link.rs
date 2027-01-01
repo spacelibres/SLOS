@@ -57,6 +57,18 @@ impl<'a> DataTx<'a> {
         Ok(Self::build(&scratch[..size]))
     }
 
+    /// Serialize one local AP response to a configured peer or group.
+    pub fn downlink(
+        ap: &mut wifi::ApPeer,
+        destination: Address,
+        body: &[u8],
+        scratch: &'a mut [u8; CAPACITY],
+    ) -> Result<Self, wifi::Error> {
+        let n = ap.transmit(destination, body, scratch)?;
+        let size = wifi::append_fcs(scratch, n)?;
+        Ok(Self::build(&scratch[..size]))
+    }
+
     fn build(psdu: &'a [u8]) -> Self {
         let [lo, hi] = ((psdu.len() * 8) as u16).to_le_bytes();
         let fields = [10, 0, lo, hi];

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.56 · 2027-01-01
+
+- 中文 · [S3 与 C6 实机互通](verification/v56/README.md)。独立乐鑫库对照完成 WPA2、DHCP 和 16 轮 UDP 往返，恢复两板原 Flash。纯 Rust C6 在热点开关两轮均归还 0 帧。新增单客户端 AP 数据帧、合成 DSSS 双向测试、USB 探针和 MCP 复核。
+- English · Verified S3 AP and C6 station with the vendor stack, including DHCP and 16 UDP round trips. Restored both boards. Pure Rust RX returned zero frames. Added a single-peer AP data path, synthetic DSSS tests, serial probes and MCP evidence checks.
+- 日本語 · ベンダーライブラリで S3 と C6 の WPA2 接続、DHCP、UDP 16 往復を確認し、両基板の Flash を復元しました。純 Rust 版の受信は 0 件です。単一端末用 AP データ処理、合成 DSSS 試験、USB と MCP による検証を追加しました。
+
 ## 0.0.55 · 2027-01-01
 
 - 中文 · [C6 分频](verification/v55/README.md)补入保留的最低三位。sync6 只改一个字节，分开记录粗调控制和读回。复核 39 份历史日志。未上板。
