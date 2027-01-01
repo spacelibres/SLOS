@@ -64,6 +64,25 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let audit = &rx["rx_v41"];
+    assert_eq!(audit["changed_indices"], 39);
+    assert_eq!(audit["reload_changed_indices"], 0);
+    assert_eq!(audit["reload"]["returned"], serde_json::json!([0, 0]));
+    assert_eq!(audit["indices"].as_array().unwrap().len(), 39);
+    assert_eq!(audit["changed_bits"], 511);
+    assert_eq!(audit["digital"]["cases"], 22);
+    assert_eq!(audit["digital"]["source"], "synthetic");
+    assert_eq!(audit["digital"]["over_air"], false);
+    assert_eq!(audit["rf_verified"], false);
+    for i in 0..2 {
+        let trial = &audit["trials"][i];
+        assert_eq!(trial["distinct"], 75 + i);
+        assert_eq!(trial["returned"], serde_json::json!([0, 0]));
+        for j in 0..4 {
+            assert_eq!(trial["ends"][j][0], 7500);
+            assert_eq!(trial["ends"][j][4], 0);
+        }
+    }
     let meter = &rx["meter_v40"];
     assert_eq!(meter["timer_completions"], 36);
     assert_eq!(meter["trials"].as_array().unwrap().len(), 3);

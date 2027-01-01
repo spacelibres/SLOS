@@ -515,6 +515,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--mac") => "mac",
+        Some("--dsss") => "dsss",
         Some("--wifi") => "wifi",
         Some("--phy") => "phy",
         Some("--synth") => "synth",
@@ -566,6 +567,32 @@ fn main() -> Result<()> {
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
+    if mode != "stall" {
+        let digital = request(p, b"SL41B")?;
+        if mode == "dsss" {
+            use slos_rt::dsss::fixture::{CASE_COUNT, SIZE, check, verify};
+            println!("{digital}");
+            let mut buf = [[0; 2]; SIZE];
+            if request(p, b"SL41B")? != digital
+                || verify(&digital).is_none()
+                || !(0..CASE_COUNT).all(|i| check(&mut buf, i))
+            {
+                return Err("invalid synthetic DSSS run".into());
+            }
+        } else if digital != "DENY" {
+            return Err("unexpected baseband test".into());
+        }
+        let row = request(p, b"SL41E")?;
+        if matches!(mode, "meter6" | "span6") {
+            if request(p, b"SL41E")? != row {
+                return Err("unstable RX end fields".into());
+            }
+            println!("{row}");
+            slos_rt::c6_meter::ends(&row).ok_or("invalid RX end fields")?;
+        } else if row != "DENY" {
+            return Err("unexpected RX end fields".into());
+        }
+    }
     let mut meter_rows = Vec::new();
     if mode != "stall" {
         for suffix in b'A'..=b'Z' {
@@ -776,7 +803,7 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if cold || gain || matches!(mode, "mac" | "wifi" | "phy" | "synth" | "ref6") {
+    if cold || gain || matches!(mode, "mac" | "dsss" | "wifi" | "phy" | "synth" | "ref6") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

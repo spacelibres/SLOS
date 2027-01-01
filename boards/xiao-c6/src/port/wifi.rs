@@ -47,7 +47,7 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "meter6-lab") {
-    231
+    236
 } else if cfg!(feature = "cold6-lab") {
     100
 } else if cfg!(feature = "ref6-lab") {
@@ -144,8 +144,12 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
                 }
                 #[cfg(feature = "phy-lab")]
                 let mut next_check = 500;
+                #[cfg(feature = "meter6-lab")]
+                let mut ends = front::meter::Ends::new(&mut r[231..]);
                 let start = now();
                 while now() - start < 250_000 {
+                    #[cfg(feature = "meter6-lab")]
+                    ends.poll((now() - start) as u32, &mut r[231..]);
                     #[cfg(feature = "meter6-lab")]
                     meter.poll((now() - start) as u32, &mut r[116..152]);
                     #[cfg(feature = "phy-lab")]

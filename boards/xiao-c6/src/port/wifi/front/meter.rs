@@ -151,3 +151,45 @@ impl Meter {
         row[1] = u32::from(read(PERIOD) == self.original);
     }
 }
+
+/// Read-only RX end evidence. Never export metadata or hardware addresses.
+pub(in crate::port::wifi) struct Ends {
+    before: [u32; 6],
+    last: u32,
+}
+fn end_fields() -> [u32; 6] {
+    [
+        mac(0xa8) & 0xffff00ff,
+        mac(0xe24),
+        mac(0xe28),
+        mac(0x3b0),
+        mac(0x3ac),
+        mac(0x3a8),
+    ]
+}
+fn mask(a: [u32; 6], b: [u32; 6]) -> u32 {
+    let mut bits = 0;
+    for i in 0..6 {
+        bits |= u32::from(a[i] != b[i]) << i;
+    }
+    bits
+}
+impl Ends {
+    pub(in crate::port::wifi) fn new(row: &mut [u32]) -> Self {
+        let before = end_fields();
+        row[2] = mask(before, [0; 6]);
+        Self { before, last: 0 }
+    }
+    pub(in crate::port::wifi) fn poll(&mut self, us: u32, row: &mut [u32]) {
+        // Exactly 7,500 deadlines in the first 240 ms. No retries after RX stop.
+        if row[0] >= 7500 || us < (row[0] + 1) * 32 {
+            return;
+        }
+        let v = end_fields();
+        row[0] += 1;
+        row[1] = row[1].max(us - self.last);
+        self.last = us;
+        row[3] |= mask(v, [0; 6]);
+        row[4] |= mask(v, self.before);
+    }
+}

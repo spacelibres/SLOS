@@ -19,6 +19,7 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(feature = "dsss-lab", feature = "wifi-lab"),
     all(feature = "dump-lab", feature = "stall-lab"),
     all(feature = "cycle-lab", feature = "handoff-lab"),
     all(
@@ -143,6 +144,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "phy"
 } else if cfg!(feature = "wifi-lab") {
     "wifi"
+} else if cfg!(feature = "dsss-lab") {
+    "dsss"
 } else if cfg!(feature = "mac-lab") {
     "mac"
 } else if cfg!(feature = "usb-lab") {
@@ -226,6 +229,21 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    #[cfg(feature = "dsss-lab")]
+    let digital = {
+        use slos_rt::dsss::fixture::{Buffer, CASE_COUNT, SIZE, check};
+        static SCRATCH: StaticCell<Buffer> = StaticCell::new();
+        let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
+        let start = now();
+        let mut mask = 0u32;
+        for i in 0..CASE_COUNT {
+            if check(buf, i) {
+                mask |= 1 << i;
+            }
+            wdt.feed();
+        }
+        (mask, now() - start)
+    };
     #[cfg(feature = "phy-lab")]
     let _switch = {
         use esp_hal::gpio::{Level, Output, OutputConfig};
@@ -507,6 +525,20 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "dsss-lab")]
+            b"SL41B" => {
+                writeln!(tx, "DSSS synthetic {} {}", digital.0, digital.1).unwrap();
+            }
+            #[cfg(feature = "meter6-lab")]
+            b"SL41E" => {
+                tx.write_str("ENDS 0").unwrap();
+                for window in &wifi {
+                    for value in &window[231..] {
+                        write!(tx, " {value}").unwrap();
+                    }
+                }
+                tx.write_str("\n").unwrap();
+            }
             #[cfg(feature = "meter6-lab")]
             [b'S', b'L', b'4', b'0', b'A'..=b'Z'] => {
                 let id = usize::from(cmd[4] - b'A');

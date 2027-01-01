@@ -164,3 +164,7 @@ cold6-lab、clock6-lab 和 agc6-lab 在 USB 握手前即启动实验。必须在
 ### 0.0.40
 
 meter6-lab 与 span6-lab 在 USB 枚举完成前就可能开始测试。加载前确认专用板身份及单频只收、增益、时钟和计数权限。计数周期固定，禁止主机输入地址或寄存器数据。接收策略和统计仅读取。增益响应不能用作表项备份。任何中断或不完整报告作废，重新确认设备后恢复普通 RAM 镜像。
+
+### 0.0.41
+
+The DSSS lab accepts no USB sample input. Only the built-in synthetic results and elapsed time are exposed. It cannot enable the radio lab. A valid CRC or advertised channel does not authenticate a sender. The meter exposes six-bit activity masks without addresses, decoded payloads or station identity. Sampled silence cannot establish physical inactivity. The gain table remains outside the write boundary.

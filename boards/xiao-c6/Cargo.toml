@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.40"
+version = "0.0.41"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -11,6 +11,7 @@ publish = false
 stall-lab = []
 usb-lab = []
 mac-lab = []
+dsss-lab = ["mac-lab"]
 wifi-lab = ["mac-lab"]
 phy-lab = ["wifi-lab"]
 synth-lab = ["phy-lab"]

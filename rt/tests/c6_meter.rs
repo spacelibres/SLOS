@@ -102,3 +102,22 @@ fn sweep() {
     assert!(replay("meter6", &BASE.replace("INDEX 23", "INDEX 22")).is_none());
     assert!(replay("meter6", &BASE.replace("201367 201309", "201367 201310")).is_none());
 }
+
+#[test]
+fn end_masks() {
+    use slos_rt::c6_meter::ends;
+    let raw = "ENDS 0 7500 39 48 48 0 7500 40 48 48 0 7500 39 48 48 0 7500 39 48 48 0";
+    assert_eq!(ends(raw).unwrap()[1], [7500, 40, 48, 48, 0]);
+    for bad in [
+        "7499 39 48 48 0",
+        "7500 97 48 48 0",
+        "7500 39 48 49 0",
+        "7500 39 48 48 1",
+        "7500 39 64 64 0",
+    ] {
+        assert_eq!(ends(&raw.replacen("7500 39 48 48 0", bad, 1)), None);
+    }
+    assert!(ends(&raw.replacen("48 48 0", "48 49 1", 1)).is_some());
+    assert!(ends(&raw.replacen("48 48 0", "48 48 16", 1)).is_some());
+    assert_eq!(ends(&format!("{raw} 0")), None);
+}

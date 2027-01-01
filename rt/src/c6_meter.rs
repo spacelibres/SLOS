@@ -149,3 +149,24 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
     }
     Some(out)
 }
+
+/// Fixed observation order: off, on, on, off. Each row contains a poll
+/// count, maximum inter-read interval (us) and three six-bit masks.
+/// Nonzero or changing metadata alone cannot establish synchronization.
+pub fn ends(line: &str) -> Option<[[u32; 5]; 4]> {
+    let words: [u32; 20] = fields(line, "ENDS", 0)?;
+    let mut out = [[0; 5]; 4];
+    for (dst, src) in out.iter_mut().zip(words.as_chunks::<5>().0) {
+        dst.copy_from_slice(src);
+        let [n, gap, baseline, seen, changed] = *dst;
+        if n != 7500
+            || !(32..=96).contains(&gap)
+            || (baseline | seen | changed) > 63
+            || (baseline ^ seen) & !changed != 0
+            || changed & !(baseline | seen) != 0
+        {
+            return None;
+        }
+    }
+    Some(out)
+}

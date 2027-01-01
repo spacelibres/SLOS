@@ -6,11 +6,13 @@
 
 ## 中文
 
-SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.40 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
+SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.41 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
 
 SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次重启。切换任务时只开放当前实时任务的栈区。致命故障会锁定首个原因并停止喂狗。两个 CPU 仍共享权限配置和公共数据区，尚无不可信应用沙箱、任意异常的局部恢复、Linux 兼容层或最坏时延保证。D0 是原始 ADC 值。正常 RAM 镜像保持 rf=0。
 
 组帧与自检通过有界消息队列传递进度。调度器支持 8 把互斥锁、传递优先级继承、循环等待检测和限时获取。CPU 0 使用静态内存池和 GDMA 搬运待发送的 ADC 帧，逐字节比对成功后才允许输出。
+
+**[0.0.41 数字接收与冷启动](verification/v41/README.md)** · XIAO C6 在 RAM 中通过全部 22 项合成 DSSS 解码测试。两次断电后，79 个增益索引中有 39 个响应变化。空口仍未收到 FCS 有效的帧。
 
 **[0.0.40 信道检测计时与增益](verification/v40/README.md)** · 纯 Rust 核验了 C6 的四种计数周期和 79 个增益索引。接收关闭时计时器仍在运行。没有接收描述符归还或 FCS 帧。
 
@@ -87,6 +89,8 @@ SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次
 ## English
 
 SLOS is an experimental Rust dual-core executive for time-sensitive applications. On the XIAO ESP32-S3, a timer interrupt captures ADC samples. A fixed-priority packetizer can preempt a restartable self-test on a separate stack. SRAM code is write-protected. The port revokes access to the inactive task bank on each switch. Both CPUs share the policy and common RAM. Fatal faults latch the first reported cause. The scheduler supports transitive priority inheritance across eight mutexes, cycle detection and timed waits. A driver registry arbitrates resource masks. Separate labs exercise timer-driven wakeups and 50 kS/s double-buffered input. USB telemetry remains at 1 kHz. See the [measurements](verification/README.md) for load, stack and latency limits. The other CPU supervises both and validates each GDMA-staged frame before sending it over USB. The one-slot diagnostic mailbox and eight-block data FIFO report drops separately. The RAM image has no hardware sandbox, guaranteed real-time bounds or native RF support.
+
+[Version 0.0.41](verification/v41/README.md) passes 22 synthetic DSSS cases on C6. Across two cold starts 39 of 79 gain responses changed. No over-the-air frame passed FCS.
 
 [Version 0.0.40](verification/v40/README.md) measures four CCA timer periods and 79 selector responses on the C6. The timer also runs with the receiver off. No RX descriptor was returned.
 
@@ -193,6 +197,8 @@ lake env lean -DwarningAsError=true SLOS.lean
 [Apache-2.0](LICENSE) covers the portable workspace, MCP server, Skill, verifier, model and root documentation. [XIAO S3](boards/xiao-s3/LICENSE) and [XIAO C6](boards/xiao-c6/LICENSE) are separate GPL-3.0-only examples. Third-party components retain their licenses. See [NOTICE](NOTICE).
 
 ## 日本語
+
+[0.0.41](verification/v41/README.md) は C6 上の合成 DSSS 試験 22 件に合格しました。電源再投入で 79 項目中 39 項目が変化し、実際の無線フレームは未受信です。
 
 [0.0.40](verification/v40/README.md) では C6 の CCA 計時と 79 個の利得インデックスを検証しました。受信記述子の返却はありませんでした。
 

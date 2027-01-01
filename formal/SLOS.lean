@@ -2148,4 +2148,43 @@ theorem meter40_projection (a b : ℕ) (ha : a < 262144)
 #print axioms meter40_record
 #print axioms meter40_projection
 
+theorem rx41_schedule (i : ℕ) (h : i < 7500) :
+    32 ≤ (i+1)*32 ∧ (i+1)*32 ≤ 240000 ∧ (i+1)*32 + 10000 ≤ 250000 := by omega
+
+theorem rx41_order (i j : ℕ) (hi : i < 4) (hj : j < 5) :
+    5*i+j < 20 ∧ 231+j < 236 ∧ (5*i+j)/5=i ∧ (5*i+j)%5=j := by omega
+
+theorem rx41_chip (i j p : ℕ) (hi : i < 576) (hj : j < 11) (hp : p < 11) :
+    p+11*i+j < 6346 ∧ (11*i+j)/88=i/8 ∧ (11*i+j)/11=i := by omega
+
+theorem rx41_phase (p i j n : ℕ) (hp : p < 11) (hi : i < 32) (hj : j < 11)
+    (hn : 192*11 ≤ n) : p+11*i+j < n := by omega
+
+theorem rx41_dot (a b : ℤ) (ha : -1982464 ≤ a ∧ a ≤ 1982464)
+    (hb : -1982464 ≤ b ∧ b ≤ 1982464) :
+    -3964928 ≤ a+b ∧ a+b ≤ 3964928 := by omega
+
+theorem rx41_accumulate (k s x : ℕ) (hk : k < 32)
+    (hs : s ≤ k*3964928) (hx : x ≤ 3964928) :
+    s+x ≤ (k+1)*3964928 ∧ s+x < 2147483648 := by omega
+
+theorem rx41_duration (d : ℕ) (h : d%8=0) (lo : 28 ≤ d/8) (hi : d/8 ≤ 1504) :
+    8*(d/8)=d ∧ 24 ≤ d/8-4 ∧ d/8-4 ≤ 1500 ∧ d ≤ 12032 := by omega
+
+theorem rx41_history (i : ℕ) (h : 8 ≤ i) :
+    1 ≤ i-7 ∧ i-7 < i-4 ∧ i-4 < i := by omega
+
+theorem rx41_fcs (n j : ℕ) (lo : 28 ≤ n) (hi : n ≤ 1504) (hj : j < 4) :
+    24 ≤ n-4+j ∧ n-4+j < n ∧ n-4+j < 1504 := by omega
+
+#print axioms rx41_schedule
+#print axioms rx41_order
+#print axioms rx41_chip
+#print axioms rx41_phase
+#print axioms rx41_dot
+#print axioms rx41_accumulate
+#print axioms rx41_duration
+#print axioms rx41_history
+#print axioms rx41_fcs
+
 end SLOS

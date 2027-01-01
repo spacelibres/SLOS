@@ -22,10 +22,19 @@ const LOGS: [(&str, &str, &str); 3] = [
 ];
 
 fn trial(mode: &str, name: &str, log: &str) -> Result<(c6_meter::Audit, Value)> {
+    replay(mode, name, log, 40)
+}
+
+fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::Audit, Value)> {
     let mut lines = log.lines();
-    if lines.next() != Some(format!("SLOS C6 0.0.40 {mode} 1000 rf=0").as_str()) {
+    if lines.next() != Some(format!("SLOS C6 0.0.{version} {mode} 1000 rf=0").as_str()) {
         return Err("meter header");
     }
+    let ends = if version == 41 {
+        Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
+    } else {
+        None
+    };
     let rows = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let paths = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let obs = core::array::from_fn(|_| lines.next().unwrap_or_default());
@@ -40,9 +49,9 @@ fn trial(mode: &str, name: &str, log: &str) -> Result<(c6_meter::Audit, Value)> 
     if lines.next() != Some(cold.front.to_string().as_str()) {
         return Err("meter summary");
     }
-    let source = format!("embedded verification/v40/c6-{name}.txt");
+    let source = format!("embedded verification/v{version}/c6-{name}.txt");
     let usb = super::mac_summary(lines, &source)?;
-    let result = json!({
+    let mut result = json!({
         "source":source, "mode":mode, "duration_us":a.duration_us, "counts":a.counts,
         "policy_masks":a.policy,"rx_info":a.rx_info,"distinct":a.distinct(),
         "steps":cold.trial.steps[0],"listen_us":cold.front.listen_us,
@@ -50,6 +59,9 @@ fn trial(mode: &str, name: &str, log: &str) -> Result<(c6_meter::Audit, Value)> 
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
         "restored":div.restored,"usb":usb
     });
+    if let Some(e) = ends {
+        result["ends"] = json!(e)
+    }
     Ok((a, result))
 }
 
@@ -87,4 +99,68 @@ fn rejects_wrong_clock_and_partial_evidence() {
         }
         assert!(trial(mode, name, &format!("{log}extra")).is_err());
     }
+}
+
+const FIRST: &str = include_str!("../../../verification/v41/c6-meter6.txt");
+const SECOND: &str = include_str!("../../../verification/v41/c6-repeat.txt");
+const DIGITAL: &str = include_str!("../../../verification/v41/c6-dsss.txt");
+
+fn digital(log: &str) -> Result<Value> {
+    use slos_rt::dsss::fixture::*;
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.41 dsss 1000 rf=0") {
+        return Err("DSSS header");
+    }
+    let us = verify(lines.next().ok_or("missing DSSS")?).ok_or("digital result")?;
+    let mut buf = [[0; 2]; SIZE];
+    if !(0..CASE_COUNT).all(|i| check(&mut buf, i)) {
+        return Err("DSSS replay");
+    }
+    let usb = super::mac_summary(lines, "embedded verification/v41/c6-dsss.txt")?;
+    Ok(json!({"source":"synthetic","cases":CASE_COUNT,"elapsed_us":us,"usb":usb,"over_air":false}))
+}
+
+pub(super) fn verify41() -> Result<Value> {
+    let (a, x) = replay("meter6", "meter6", FIRST, 41)?;
+    let (b, y) = replay("meter6", "repeat", SECOND, 41)?;
+    let (c, reload) = replay(
+        "meter6",
+        "reload",
+        include_str!("../../../verification/v41/c6-reload.txt"),
+        41,
+    )?;
+    let (reloaded, reload_mask) = b.changes(&c);
+    let hashes = include_str!("../../../verification/v41/images.txt");
+    let mut lines = hashes.lines();
+    let id = lines
+        .next()
+        .and_then(|s| s.strip_suffix("  c6-meter6"))
+        .ok_or("meter hash")?;
+    if id.len() != 64
+        || !id.bytes().all(|b| b.is_ascii_hexdigit())
+        || lines.next() != Some(format!("{id}  c6-repeat").as_str())
+    {
+        return Err("different images");
+    }
+    let (n, mask) = a.changes(&b);
+    let indices: Vec<_> = (0..79).filter(|&i| a.gain[i] != b.gain[i]).collect();
+    Ok(
+        json!({"trials":[x,y],"operator_reported_power_cycles":2,"image_sha256":id,
+ "reload":reload,"reload_changed_indices":reloaded,"reload_changed_bits":reload_mask,
+ "digital":digital(DIGITAL)?,"changed_indices":n,"changed_bits":mask,"indices":indices,
+ "gain_table_readback":false,"controlled_ap":false,"sync_verified":false,
+ "rf_verified":false,"live_access":false}),
+    )
+}
+
+#[test]
+fn rejects_mixed_trials() {
+    for token in ["ENDS 0", "7500", "METER 0", "INDEX 21", "failed=0"] {
+        assert!(replay("meter6", "meter6", &FIRST.replacen(token, "-", 1), 41).is_err());
+    }
+    for token in ["synthetic", "4194303", "failed=0"] {
+        assert!(digital(&DIGITAL.replacen(token, "-", 1)).is_err());
+    }
+    assert!(replay("meter6", "meter6", LOGS[0].2, 41).is_err());
+    assert!(digital(FIRST).is_err());
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.41 · 2027-01-01
+
+- 中文 · 新增纯 Rust 长前导码 1 Mbit/s DSSS 解码和板上合成自测，复用 MAC 帧校验。两次冷启动有 39/79 个增益响应变化。提高采样频率观察接收结束字段后仍未观察到变化，真实 FCS 帧为零。[实测与限制](verification/v41/README.md)
+- English · Added a bounded DSSS decoder, a separate C6 synthetic test, faster RX status polling and MCP replay. Two cold starts differed at 39 selectors. No radio frame returned.
+- 日本語 · 長いプリアンブルの DSSS 復号、実機での合成試験、受信終了状態の観測と MCP 再検証を追加しました。電源再投入で 39 項目の応答が変化しました。無線受信は未確認です。
+
 ## 0.0.40 · 2027-01-01
 
 - 中文 · 纯 Rust 实测 CCA 计时、接收状态和全部 79 个增益索引。接收开关均能触发计时，未取得有效空口帧。[验证报告](verification/v40/README.md)

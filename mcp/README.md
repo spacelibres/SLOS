@@ -106,3 +106,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.40
 
 `slos_c6_verify({}).meter_v40` replays [the three timer trials](../verification/v40/README.md). Read the four rows in off/on/on/off order. The count pairs have no assigned busy/idle meaning. The change mask concerns 18-bit selector outputs only. Vendor software statistics, PHY synchronization and frame reception remain unverified.
+
+### 0.0.41
+
+`slos_c6_verify({}).rx_v41` checks [two cold starts and one separate RAM reload](../verification/v41/README.md). Compare `trials` using `changed_indices`, `indices` and `changed_bits`. Compare `reload` to the second trial separately. Each `ends` row holds sample count, maximum interval in microseconds, baseline, nonzero and changed masks. `digital` reruns the fixed DSSS cases locally and checks the independent lab log. Its elapsed time is the board's total for fixture generation and testing. No live access or RF inference.

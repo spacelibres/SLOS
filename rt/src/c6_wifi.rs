@@ -20,10 +20,14 @@ fn checked_data(bytes: &[u8]) -> Option<&[u8]> {
         return None;
     }
     let len = usize::from(u16::from_le_bytes([rest[0], rest[1]]) & 0x3fff);
+    checked_mpdu(rest.get(8..8 + len)?)
+}
+
+pub(crate) fn checked_mpdu(frame: &[u8]) -> Option<&[u8]> {
+    let len = frame.len();
     if !(HEADER + FCS..=MAX_RAW + FCS).contains(&len) {
         return None;
     }
-    let frame = rest.get(8..8 + len)?;
     let (data, tail) = frame.split_at(len - FCS);
     if crc32(data).to_le_bytes() != tail {
         return None;
@@ -31,7 +35,10 @@ fn checked_data(bytes: &[u8]) -> Option<&[u8]> {
     Some(data)
 }
 pub fn classify(bytes: &[u8]) -> Option<Kind> {
-    let data = checked_data(bytes)?;
+    classify_body(checked_data(bytes)?)
+}
+
+pub(crate) fn classify_body(data: &[u8]) -> Option<Kind> {
     if data[0] & 0x0f == 8 {
         return Some(Kind::Data);
     }
@@ -68,10 +75,14 @@ pub fn classify(bytes: &[u8]) -> Option<Kind> {
 /// A channel advertised by a checked infrastructure beacon. This is neither
 /// source authentication nor a measurement of the receiver frequency.
 pub fn beacon_channel(bytes: &[u8]) -> Option<u8> {
-    if classify(bytes) != Some(Kind::Beacon) {
+    body_channel(checked_data(bytes)?)
+}
+
+pub(crate) fn body_channel(data: &[u8]) -> Option<u8> {
+    if classify_body(data) != Some(Kind::Beacon) {
         return None;
     }
-    let mut tags = checked_data(bytes)?.get(36..)?;
+    let mut tags = data.get(36..)?;
     let mut ds = None;
     let mut ht = None;
     while !tags.is_empty() {
