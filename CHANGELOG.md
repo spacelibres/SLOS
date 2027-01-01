@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.65 · 2027-01-02
+
+- 中文 · 新增 C6 纯 Rust 基带使能顺序交叉试验、完整控制字核验、8 个只读输入观测点和 MCP 离线复核。结合反编译和指令检查拆分 IQ 校正相关字段。四次开收共归还 0 帧。保留电脑一次刷新失败记录。两板恢复验证通过。[实测与限制](verification/v65/README.md)
+- English · Crossed the two C6 enable orders and audited the full baseband control word. Offline replay compares eight observed inputs with selected initialization fields. No frames returned. One host refresh failed. Both boards passed recovery checks.
+- 日本語 · C6 の有効化順序を入れ替え、制御語全体を検証しました。入力 8 か所と初期化時の設定をオフラインで比較しました。受信フレームは 0 件、PC の更新失敗は 1 回でした。両基板の復元を確認しました。
+
 ## 0.0.64 · 2027-01-02
 
 - 中文 · 增加 [C6 模拟接收路径只读核验](verification/v64/README.md)、复位保留值对照、MCP 回放和 Lean 证明。反编译独立对照固件与 ROM，区分滤波参数和关机值。纯 Rust 归还 0 帧，乐鑫库对照收到 15 次目标信标回调。

@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.65 C6 基带使能顺序与输入配置](v65/README.md) · [固件和 ROM 字段核对](v65/README.md#初始化写入与实机读数)
+
 [0.0.64 C6 模拟接收路径和复位保留值](v64/README.md) · [对照固件与 ROM 分析](v64/firmware.md)
 
 [0.0.63 C6 基带 ADC 分频与数字选择对照](v63/README.md)

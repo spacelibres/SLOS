@@ -3068,4 +3068,27 @@ theorem rx64_filter (raw : ℕ) (hr : raw < 64) :
 
 #print axioms rx64_filter
 
+-- Digital BB sequencing. Both boot orders pulse bit 1 once in an active
+-- window. No statement here asserts analog connectivity or RF lock.
+theorem rx65_edge (hi low : ℕ) (hh : hi < 2^30) (hl : low < 2) :
+    let base := hi * 4 + low
+    let enabled := base + 2
+    enabled < 2^32 ∧ enabled / 4 = base / 4 ∧
+    enabled % 2 = base % 2 ∧ enabled / 2 % 2 = 1 ∧
+    base / 2 % 2 = 0 ∧ enabled - 2 = base := by
+  omega
+
+theorem rx65_orders (i : ℕ) (h : i = 1 ∨ i = 2) :
+    (22 + i = 23 ↔ 22 + i ≠ 24) ∧ (22 + (3-i) = 24 ↔ 22 + i = 23) := by
+  omega
+
+theorem rx65_slots (phase k : ℕ) (hp : phase < 2) (hk : k < 8) :
+    let col := 383 + 14 + phase * 8 + k
+    397 ≤ col ∧ col < 413 ∧ (col - 397) / 8 = phase ∧ (col - 397) % 8 = k := by
+  omega
+
+#print axioms rx65_edge
+#print axioms rx65_orders
+#print axioms rx65_slots
+
 end SLOS

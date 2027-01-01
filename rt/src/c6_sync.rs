@@ -29,16 +29,16 @@ pub fn ready(line: &str, i: usize) -> Option<[[u32; 5]; 4]> {
     crate::c6_queue::checkpoints(line, i, matches!(i, 1 | 2), false)
 }
 pub fn verify(lines: [&str; 3], i: usize) -> Option<Audit> {
-    boundary(lines, i, false, false)
+    boundary(lines, i, false, false, false)
 }
 
 /// Check the CKGEN-only experiment separately from v52's BB reset.
 pub fn verify_clock(lines: [&str; 3], i: usize) -> Option<Audit> {
-    boundary(lines, i, true, false)
+    boundary(lines, i, true, false, false)
 }
 
 pub fn verify_hold(lines: [&str; 3], i: usize) -> Option<Audit> {
-    boundary(lines, i, true, true)
+    boundary(lines, i, true, true, false)
 }
 
 pub fn clock(line: &str, i: usize) -> Option<[u32; 5]> {
@@ -59,7 +59,11 @@ fn supply(line: &str, i: usize, both: bool) -> Option<[u32; 5]> {
     (seen == [base, during, during, base, 250]).then_some(seen)
 }
 
-fn boundary(lines: [&str; 3], i: usize, clock: bool, both: bool) -> Option<Audit> {
+/// Only the initial off window pulses reset. The RF supplies are off.
+pub fn verify_sequence(lines: [&str; 3], i: usize) -> Option<Audit> {
+    boundary(lines, i, true, true, true)
+}
+fn boundary(lines: [&str; 3], i: usize, clock: bool, both: bool, sequence: bool) -> Option<Audit> {
     let controls = fields(lines[0], "BBGATE", i)?;
     let [off, held, released, start, end, bb0, bb1, ctrl0, ctrl1] = controls;
     let active = matches!(i, 1 | 2);
@@ -72,7 +76,13 @@ fn boundary(lines: [&str; 3], i: usize, clock: bool, both: bool) -> Option<Audit
     };
     if i >= 4
         || [off, held, released, start, end]
-            != [0, u32::from(!clock && i == 2) << 8, 0, power, power]
+            != [
+                0,
+                u32::from((!clock && i == 2) || (sequence && i == 0)) << 8,
+                0,
+                power,
+                power,
+            ]
         || (bb0 | bb1) & !0x802 != 0
         || bb0 & 2 != 2 * u32::from(active)
         || bb1 & 2 != bb0 & 2

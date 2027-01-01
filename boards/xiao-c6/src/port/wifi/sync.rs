@@ -27,7 +27,8 @@ fn stopped(sys: &Sys) {
 pub(super) fn prepare(sys: &Sys, r: &mut Row) {
     stopped(sys);
     let rst = sys.modem_rst_conf();
-    let pulse = !cfg!(feature = "ckgen6-lab") && r[88] == 24;
+    let pulse = (!cfg!(feature = "ckgen6-lab") && r[88] == 24)
+        || (cfg!(feature = "bbseq6-lab") && r[20] == 0 && r[0] == 0);
     r[202] = power();
     if pulse {
         rst.modify(|_, w| w.rst_wifibb().set_bit());

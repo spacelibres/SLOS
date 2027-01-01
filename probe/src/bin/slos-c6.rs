@@ -539,6 +539,8 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--bbseq6") => "bbseq6",
+        Some("--bbrev6") => "bbrev6",
         Some("--retained") => "retained",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
@@ -588,7 +590,9 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let rfpath = image_mode == "rfpath6";
-    let clock_trial = rfpath || adc || index || matches!(image_mode, "free6" | "fe6" | "analog6");
+    let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
+    let clock_trial =
+        sequence || rfpath || adc || index || matches!(image_mode, "free6" | "fe6" | "analog6");
     let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
@@ -688,7 +692,33 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S64P0")? != "DENY" {
         return Err("unexpected analog bank access".into());
     }
-    if rfpath || adc || index || image_mode == "analog6" {
+    let mut gates = Vec::new();
+    if sequence {
+        for i in 0..4u8 {
+            let mut rows = [String::new(), String::new()];
+            for (row, op) in rows.iter_mut().zip(*b"GI") {
+                let cmd = [b'S', b'6', b'5', op, b'0' + i];
+                *row = request(p, &cmd)?;
+                println!("{row}");
+                if request(p, &cmd)? != *row {
+                    return Err("unstable BB sequence".into());
+                }
+            }
+            gates.push(
+                slos_rt::c6_bbseq::verify(
+                    rows.each_ref().map(String::as_str),
+                    image_mode,
+                    i as usize,
+                )
+                .ok_or("unexpected gate sequence or restoration")?,
+            );
+        }
+    } else if mode != "stall"
+        && (request(p, b"S65G0")? != "DENY" || request(p, b"S65I0")? != "DENY")
+    {
+        return Err("unexpected BB sequence".into());
+    }
+    if sequence || rfpath || adc || index || image_mode == "analog6" {
         for i in 0..20u8 {
             let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
             let row = request(p, &cmd)?;
@@ -699,6 +729,13 @@ fn main() -> Result<()> {
             } else {
                 slos_rt::c6_analog::pure(&row, usize::from(i))
             };
+            if sequence
+                && !parsed.is_some_and(|pair| {
+                    gates[usize::from(i / 5)].matches_analog(pair, usize::from(i % 5))
+                })
+            {
+                return Err("analog gate mismatch".into());
+            }
             if request(p, &cmd)? != row || parsed.is_none() {
                 return Err("invalid analog receipt".into());
             }
@@ -766,14 +803,24 @@ fn main() -> Result<()> {
                     return Err("unstable BB report".into());
                 }
             }
-            let check = if live || mode == "hold6" {
+            let check = if sequence {
+                slos_rt::c6_sync::verify_sequence
+            } else if live || mode == "hold6" {
                 slos_rt::c6_sync::verify_hold
             } else if mode == "ckgen6" {
                 slos_rt::c6_sync::verify_clock
             } else {
                 slos_rt::c6_sync::verify
             };
-            check(rows.each_ref().map(String::as_str), i).ok_or("invalid BB trial")?;
+            let boundary =
+                check(rows.each_ref().map(String::as_str), i).ok_or("invalid BB trial")?;
+            if sequence
+                && !gates
+                    .get(i)
+                    .is_some_and(|g| g.matches_boundary(boundary.controls))
+            {
+                return Err("BB boundary mismatch".into());
+            }
         }
     }
     if mode != "stall" && request(p, b"SLOSF")? != "DENY" {

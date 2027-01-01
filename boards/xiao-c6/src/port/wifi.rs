@@ -1,6 +1,8 @@
 //! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX or RF calibration. Only synth-lab changes the divider.
 #[cfg(feature = "analog6-lab")]
 mod analog;
+#[cfg(feature = "bbseq6-lab")]
+mod bbseq;
 #[cfg(feature = "sync6-lab")]
 mod counters;
 #[cfg(feature = "phy-lab")]
@@ -73,6 +75,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "index6-lab") as usize) * slos_rt::c6_index::WORDS
         + (cfg!(feature = "bbadc6-lab") as usize) * slos_rt::c6_bbadc::WORDS
         + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
+        + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -141,8 +144,12 @@ fn run(
         return;
     }
     r[3] = 1;
+    #[cfg(feature = "bbseq6-lab")]
+    bbseq::capture(sys, r, 0);
     #[cfg(feature = "sync6-lab")]
     sync::prepare(sys, r);
+    #[cfg(feature = "bbseq6-lab")]
+    bbseq::capture(sys, r, 1);
     #[cfg(feature = "split6-lab")]
     {
         front::split::untuned(sys, r);
@@ -165,6 +172,8 @@ fn run(
     }
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1, bank == 0);
+    #[cfg(feature = "bbseq6-lab")]
+    bbseq::capture(sys, r, 2);
     #[cfg(feature = "split6-lab")]
     {
         front::split::gate(sys, r);
@@ -271,6 +280,8 @@ fn run(
     synth::rfpath::observe(r, false);
     #[cfg(feature = "hold6-lab")]
     let held = front::HeldRx::begin(r[88]);
+    #[cfg(feature = "bbseq6-lab")]
+    let can_arm = can_arm && r[4] == 1 && read(EVENTS) == 0 && bbseq::prepare(sys, r);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -329,6 +340,10 @@ fn run(
                         }
                         #[cfg(feature = "bbadc6-lab")]
                         if adc.as_ref().is_some_and(|s| !s.poll(r)) {
+                            break;
+                        }
+                        #[cfg(feature = "bbseq6-lab")]
+                        if !bbseq::poll(sys, r) {
                             break;
                         }
                         if state() != r[21] {
@@ -458,6 +473,8 @@ fn run(
             }
         }
     }
+    #[cfg(feature = "bbseq6-lab")]
+    bbseq::tail(sys, r);
     #[cfg(feature = "rfpath6-lab")]
     synth::rfpath::observe(r, true);
     #[cfg(feature = "bbadc6-lab")]
@@ -522,6 +539,8 @@ fn run(
     #[cfg(feature = "phy-lab")]
     {
         r[23] = u32::from(frontend.stop());
+        #[cfg(feature = "bbseq6-lab")]
+        bbseq::capture(sys, r, 12);
         #[cfg(feature = "auto6-lab")]
         {
             r[166] = state();

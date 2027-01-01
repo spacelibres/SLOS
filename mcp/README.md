@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 基带使能顺序
+
+`slos_c6_verify({}).bbseq_v65` 离线复核[两组交叉试验](../verification/v65/README.md)。`bbseq6.gate_sequence` 和 `bbrev6.gate_sequence` 按关、开、开、关排列。用 `edge` 区分开收前有无再次使能。`input_addresses` 给出 `inputs` 和 `tail_inputs` 的地址顺序，`input_xor` 和 `tail_xor` 只对照反编译确认的初始化字段。`input_0450` 将该地址的差异按 `iq_corr_enable` 和 `reg_set_new` 分开，每对数值按切换前、停收后排列。静态比较掩码只用于离线分析。读数相同与否见 `paired_inputs_equal`，只比较顺序交换后的同类开收窗口。此版 `vendor_live_readback=false`。电脑未能刷新的记录保留数字错误码，不能充当未发现热点的证据。
+
 ## 模拟接收路径
 
 `slos_c6_verify({}).rfpath_v64` 复核[接收与复位对照](../verification/v64/README.md)。`pure.rf_path` 为五次双读，`order` 标明控制字节顺序。`before`、`after_pure`、`after_reference` 是三次独立启动记录。`xor` 比较首次和末次启动，`filter_model.compatible_rc_if_fresh` 仅列出给定初始化参数且重新校准时的兼容输入，不表示已测量。厂商回调计入 `separate_reference`，不影响纯 Rust 信标判定。

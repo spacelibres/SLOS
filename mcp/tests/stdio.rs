@@ -64,6 +64,43 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let gates = &rx["bbseq_v65"];
+    assert_eq!(gates["verified_host_observations"], 3);
+    assert_eq!(gates["host"][0][0]["error"], 170);
+    assert_eq!(gates["target_beacon_verified"], false);
+    assert_eq!(gates["paired_inputs_equal"], true);
+    assert_eq!(gates["vendor_live_readback"], false);
+    for mode in ["bbseq6", "bbrev6"] {
+        let trial = &gates[mode];
+        assert_eq!(
+            trial["analog_ranges"]["active"]["selector"],
+            json!([40960, 40960])
+        );
+        for i in 0..4 {
+            let phase = &trial["gate_sequence"][i];
+            let edge = i == if mode == "bbseq6" { 2 } else { 1 };
+            let active = matches!(i, 1 | 2);
+            assert_eq!(phase["edge"], edge);
+            assert_eq!(phase["middle"], u32::from(active && !edge) * 2);
+            assert_eq!(phase["armed"], u32::from(active) * 2);
+            assert_eq!(phase["restored"], 0);
+            assert_eq!(phase["polls"], 250);
+            assert_eq!(phase["inputs"], phase["tail_inputs"]);
+            assert_eq!(
+                phase["input_xor"],
+                json!([
+                    4,
+                    0x0a40_0000u32,
+                    0xe000_e000u32,
+                    256,
+                    1 << 29,
+                    6,
+                    0x6000,
+                    256
+                ])
+            );
+        }
+    }
     let path = &rx["rfpath_v64"];
     assert_eq!(path["before"], path["after_pure"]);
     assert_eq!(path["pure"]["rf_path"].as_array().unwrap().len(), 5);

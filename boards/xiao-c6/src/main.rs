@@ -26,6 +26,14 @@ mod port;
         feature = "rfpath6-lab",
         any(feature = "index6-lab", feature = "bbadc6-lab")
     ),
+    all(
+        feature = "bbseq6-lab",
+        any(
+            feature = "index6-lab",
+            feature = "bbadc6-lab",
+            feature = "rfpath6-lab"
+        )
+    ),
     all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
@@ -135,6 +143,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "bbrev6-lab") {
+    "bbrev6"
+} else if cfg!(feature = "bbseq6-lab") {
+    "bbseq6"
 } else if cfg!(feature = "rfpath6-lab") {
     "rfpath6"
 } else if cfg!(feature = "rate6-lab") {
@@ -429,7 +441,11 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "rfpath6-lab") {
+                if cfg!(feature = "bbrev6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbrev6\n").as_bytes()
+                } else if cfg!(feature = "bbseq6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbseq6\n").as_bytes()
+                } else if cfg!(feature = "rfpath6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rfpath6\n").as_bytes()
                 } else if cfg!(feature = "rate6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rate6\n").as_bytes()
@@ -867,6 +883,22 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "bbseq6-lab")]
+            [b'S', b'6', b'5', b'G' | b'I', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                let row = &wifi[i][383..port::wifi::DETAIL];
+                let (gate, input) = row.split_at(slos_rt::c6_bbseq::GATE_WORDS);
+                let (tag, values) = if cmd[3] == b'G' {
+                    ("BBSEQ", gate)
+                } else {
+                    ("BBIN", input)
+                };
+                write!(tx, "{tag} {i}").unwrap();
+                for v in values {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "rfpath6-lab")]
             [b'S', b'6', b'4', b'P', b'0'..=b'4'] => {

@@ -1,6 +1,7 @@
 //! Compare actual CCA timing and FE response projections across complete boots.
 pub(super) mod analog;
 pub(super) mod bbadc;
+pub(super) mod bbseq;
 pub(super) mod hold;
 pub(super) mod index;
 pub(super) mod rfpath;
@@ -78,7 +79,17 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let analog = rf || adc || indexed || (mode == "analog6" && version == 61);
+    let sequence = matches!(mode, "bbseq6" | "bbrev6") && version == 65;
+    let mut gates65 = Vec::new();
+    if sequence {
+        for i in 0..4 {
+            let gate = lines.next().ok_or("missing digital gate")?;
+            let inputs = lines.next().ok_or("missing input controls")?;
+            gates65
+                .push(slos_rt::c6_bbseq::verify([gate, inputs], mode, i).ok_or("enable sequence")?);
+        }
+    }
+    let analog = sequence || rf || adc || indexed || (mode == "analog6" && version == 61);
     let mut analog_rows = Vec::new();
     if analog {
         for i in 0..20 {
@@ -93,6 +104,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 }
                 .ok_or("analog projection")?,
             );
+            if sequence && !gates65[i / 5].matches_analog(analog_rows[i], i % 5) {
+                return Err("gate / analog mismatch");
+            }
         }
     }
     let clock_trial = analog || (matches!(mode, "free6" | "fe6") && version == 60);
@@ -132,9 +146,20 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let boundary = if sync {
+        let boundary_rows = core::array::from_fn(|_| lines.next().unwrap_or_default());
+        if sequence {
+            for (i, words) in boundary_rows.as_chunks::<3>().0.iter().enumerate() {
+                let gate = slos_rt::c6_sync::verify_sequence(*words, i).ok_or("BB reset order")?;
+                if !gates65[i].matches_boundary(gate.controls) {
+                    return Err("BB gate mismatch");
+                }
+            }
+        }
         Some(crate::tools::boundary_for(
-            core::array::from_fn(|_| lines.next().unwrap_or_default()),
-            if hold {
+            boundary_rows,
+            if sequence {
+                slos_rt::c6_sync::verify_sequence
+            } else if hold {
                 slos_rt::c6_sync::verify_hold
             } else if ckgen {
                 slos_rt::c6_sync::verify_clock
@@ -343,6 +368,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "stopped":bbadc::describe(r.samples[2]),"restored":bbadc::describe(r.samples[3]),
             "digital_polls":r.polls
         })).collect::<Vec<_>>());
+    }
+    if sequence {
+        result["gate_sequence"] = json!(gates65.iter().map(bbseq::describe).collect::<Vec<_>>());
     }
     if let Some(rows) = snapshots {
         result["rf_path"] = json!(rows.map(rfpath::describe));

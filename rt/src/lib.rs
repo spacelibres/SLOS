@@ -6,6 +6,7 @@ pub mod beacon;
 pub mod c6_analog;
 pub mod c6_bank;
 pub mod c6_bbadc;
+pub mod c6_bbseq;
 pub mod c6_clock;
 pub mod c6_cold;
 pub mod c6_domain;
