@@ -3244,4 +3244,34 @@ theorem rf70_pair (rf bb : ℕ) (hr : rf = 64 * 512) (hb : bb = 393 * 512 + 112)
 #print axioms rf70_edge
 #print axioms rf70_pair
 
+-- Receiver-only 4.2 and 0.2 pulses. Arithmetic, not a calibration claim.
+theorem rx71_aux (upper value : ℕ) (hu : upper < 32768) (hv : value ≤ 1) :
+    let w := 131072*upper + 65536 + value*64 + 4*4 + 1
+    w+2 < 4294967296 ∧ (w+2)/131072 = upper ∧ (w+2)/32768%4 = 2 ∧
+    (w+2)/4%16 = 4 ∧ (w+2)/64%512 = value ∧
+    w%4 = 1 ∧ (w+2)%4 = 3 := by
+  omega
+
+theorem rx71_config (upper v : ℕ) (hu : upper < 32768) (hv : v = 0 ∨ v = 191) :
+    let w := 131072*upper + 65536 + 64*v + 1
+    w+2 < 4294967296 ∧ (w+2)/131072 = upper ∧ (w+2)/32768%4 = 2 ∧
+    (w+2)/4%16 = 0 ∧ (w+2)/64%512 = v ∧
+    w%4 = 1 ∧ (w+2)%4 = 3 := by
+  omega
+
+theorem rx71_off (v : ℕ) (hv : v = 0 ∨ v = 191) :
+    let pair := 64*512 + v
+    pair/512 = 64 ∧ pair%512 = v ∧ pair - 64*512 = v ∧
+    (pair - 64*512)/512 = 0 ∧ pair - 64*512 - v = 0 := by
+  omega
+
+theorem rx71_bound (acquired : ℕ) (h : acquired ≤ 3) :
+    acquired + 2*acquired ≤ 9 := by
+  omega
+
+#print axioms rx71_aux
+#print axioms rx71_config
+#print axioms rx71_off
+#print axioms rx71_bound
+
 end SLOS

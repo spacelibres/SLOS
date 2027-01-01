@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.71 · 2027-01-02
+
+- 中文 · [C6 接收开关](verification/v71/README.md)增加 4.2、0.2 的只收控制和有界撤回。实机分别验证两步并恢复，两次均未归还无线帧。
+- English · Verified the C6 receiver's auxiliary and parameter selections in separate trials with bounded rollback. No wireless frame reached the MAC queue.
+- 日本語 · C6 の受信補助選択とパラメータを個別に検証し、元の状態に戻しました。無線フレームの返却はありませんでした。
+
 ## 0.0.70 · 2027-01-02
 
 - 中文 · [C6 单独启用射频接收选择](verification/v70/README.md)。修复手动切换时基带残值，加入停止条件、读回与恢复检查。射频和基带字段共同匹配主表索引 10，仍未收到有效帧。

@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 receiver switches** — Inspect `slos_c6_verify({}).rx_switch_v71` and the [two board runs](https://github.com/spacelibres/SLOS/blob/main/verification/v71/README.md). Only aux6 and cfg6 implement the stopped auxiliary and parameter transitions. Compare the shared intermediate state and verify shutdown. Static parameter agreement across images does not prove a calibrated setting. Reject incomplete trials and RFSTOP. Keep the gain and sequencer memories untouched.
+
 - **C6 isolated RF selection** — Inspect `slos_c6_verify({}).rf_select_v70` and the [trial record](https://github.com/spacelibres/SLOS/blob/main/verification/v70/README.md). Compare both active windows with identical BB codes. Only rfsel6 uses a fixed 0.1 RX selection after verifying stopped state and clearing PBUS 1. Keep 0.2 and auxiliary groups read-only. Reject RFSTOP and incomplete runs. Verify the final off window, same-slot FCS and target separately. A matching row does not establish reception.
 
 - **C6 receive ports** — Read `slos_c6_verify({}).pbus_v69` and the [board report](https://github.com/spacelibres/SLOS/blob/main/verification/v69/README.md). Compare both snapshots around the six range words. Contiguous bounds cannot verify SRAM contents. A host observation cannot verify a C6 frame. Require the same slot, length, FCS and target match. Keep PBUS 0, 4, 5 and the sequencer read-only on hardware. The stopped transaction runs in a model only. Keep the RAM-only receiver separate from the independent vendor build.

@@ -255,7 +255,9 @@ pub fn trace_for_mode(
         || !(250000..=250100).contains(&elapsed)
         || polls == 0
         || tail > 0x3ffff
-        || (if matches!(mode, "gaincode6" | "pbus6" | "rfsel6") && matches!(i, 1 | 2) {
+        || (if matches!(mode, "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6")
+            && matches!(i, 1 | 2)
+        {
             field(2)? != 241 || Some(tail) != crate::c6_gain_plan::for_window(mode, i)
         } else {
             field(2)? == 241 && (i != 2 || tail != 201472)

@@ -8,7 +8,10 @@ const AUTONOMOUS: u32 = 1 << 27;
 const RX_CLOCKS: u32 = 0xc000;
 #[cfg(feature = "rfsel6-lab")]
 static ERROR: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-pub(in crate::port::wifi) struct HeldRx(Option<[u32; 4]>, #[cfg(feature = "rfsel6-lab")] bool);
+pub(in crate::port::wifi) struct HeldRx(
+    Option<[u32; 4]>,
+    #[cfg(feature = "rfsel6-lab")] Option<slos_rt::c6_rx_switch::Lease>,
+);
 
 impl HeldRx {
     #[cfg(feature = "rfsel6-lab")]
@@ -22,7 +25,7 @@ impl HeldRx {
             return Self(
                 None,
                 #[cfg(feature = "rfsel6-lab")]
-                false,
+                None,
             );
         }
         assert_eq!(mac(RX_CTL), 0);
@@ -43,14 +46,19 @@ impl HeldRx {
         }
 
         #[cfg(feature = "rfsel6-lab")]
-        if profile == 24 {
-            let mut attempted = false;
-            if let Err(code) = rf::edge(slos_rt::c6_pbus::RfEdge::Enter, &mut attempted) {
-                ERROR.store(code, core::sync::atomic::Ordering::Relaxed);
-                // Never clear a pre-existing 0.1 value if entry was refused.
-                return Self(Some(saved), attempted);
+        let lease = if let Some(plan) =
+            slos_rt::c6_rx_switch::Profile::from_window(crate::MODE, (profile - 22) as usize)
+        {
+            match slos_rt::c6_rx_switch::Lease::enter(&mut rf::Stopped, plan) {
+                Ok(owned) => Some(owned),
+                Err(failure) => {
+                    ERROR.store(rf::code(failure), core::sync::atomic::Ordering::Relaxed);
+                    return Self(Some(saved), None);
+                }
             }
-        }
+        } else {
+            None
+        };
         let selected = if cfg!(feature = "rfsel6-lab") {
             slos_rt::c6_gain_plan::trial(1).expect("matched BB")
         } else if manual {
@@ -64,7 +72,7 @@ impl HeldRx {
         let held = Self(
             Some(saved),
             #[cfg(feature = "rfsel6-lab")]
-            (profile == 24),
+            lease,
         );
         if manual
             && (sample() != (0xf1 | (selected[0] << 18) | (selected[1] << 9)) || mac(RX_CTL) != 0)
@@ -83,10 +91,9 @@ impl HeldRx {
         change(CLOCK, RX_CLOCKS, RX_CLOCKS);
         pair([0, 0]);
         #[cfg(feature = "rfsel6-lab")]
-        if self.1 {
-            let mut attempted = false;
-            if let Err(code) = rf::edge(slos_rt::c6_pbus::RfEdge::Leave, &mut attempted) {
-                ERROR.fetch_add(100 * code, core::sync::atomic::Ordering::Relaxed);
+        if let Some(lease) = self.1 {
+            if let Err(e) = lease.release(&mut rf::Stopped) {
+                ERROR.store(100 * rf::code(e), core::sync::atomic::Ordering::Relaxed);
             }
         }
         change(SELECT, u32::MAX, sel);
@@ -104,67 +111,61 @@ impl HeldRx {
 mod rf {
     use super::*;
     use crate::port::wifi::pbus;
-    use slos_rt::c6_pbus::{RfEdge, Selectors};
-    fn observe() -> Selectors {
-        let [rf, bb, aux] = pbus::selectors();
-        Selectors { rf, bb, aux }
+    use slos_rt::{
+        c6_pbus::Selectors,
+        c6_rx_switch::{Error, Outcome, Port, Step},
+    };
+    pub(super) fn code(e: Error) -> u32 {
+        match e {
+            Error::Refused => 21,
+            Error::Restored => 22,
+            Error::Uncertain => 23,
+        }
     }
-    pub(super) fn edge(edge: RfEdge, attempted: &mut bool) -> Result<(), u32> {
-        // MAC stopped, TX control supply off, receiver side powered, AGC
-        // inhibited and only manual selection active, both BB fields zero.
-        if mac(RX_CTL) != 0 || power().rf_pwc().read().bits() >> 28 != 14 {
-            return Err(1);
-        }
-        if sample() & 511 != 0xfd {
-            return Err(2);
-        }
+    pub(super) struct Stopped;
+    fn idle() -> bool {
         let start = crate::now();
         while read(CLOCK) >> 31 != 0 {
             if crate::now() - start >= 50 {
-                return Err(3);
+                return false;
             }
         }
-        let before = observe();
-        if observe() != before {
-            return Err(4);
+        true
+    }
+    fn ready() -> bool {
+        mac(RX_CTL) == 0 && power().rf_pwc().read().bits() >> 28 == 14 && sample() == 0xfd && idle()
+    }
+    impl Port for Stopped {
+        fn read(&mut self) -> Option<Selectors> {
+            if !ready() {
+                return None;
+            }
+            let [rf, bb, aux] = pbus::selectors();
+            Some(Selectors { rf, bb, aux })
         }
-        if before.aux != 0 {
-            return Err(5);
-        }
-        if before.bb != 0 {
-            return Err(6);
-        }
-        if edge == RfEdge::Leave && before.rf == 0 {
-            return Err(7);
-        }
-        let cmd = edge.images(read(SELECT), before).ok_or(8u32)?;
-        change(SELECT, u32::MAX, cmd[0]);
-        *attempted = true;
-        change(SELECT, u32::MAX, cmd[1]);
-        delay(2);
-        change(SELECT, u32::MAX, cmd[2]);
-        delay(5);
-        let start = crate::now();
-        while read(CLOCK) >> 31 != 0 {
-            if crate::now() - start >= 50 {
-                return Err(3);
+        fn pulse(&mut self, step: Step) -> Outcome {
+            let (Some(a), Some(b)) = (self.read(), self.read()) else {
+                return Outcome::Rejected;
+            };
+            let Some(cmd) = step.images(read(SELECT), a, b) else {
+                return Outcome::Rejected;
+            };
+            if !ready() {
+                return Outcome::Rejected;
+            }
+            change(SELECT, u32::MAX, cmd[0]);
+            if read(SELECT) != cmd[0] || self.read() != Some(a) {
+                return Outcome::Rejected;
+            }
+            change(SELECT, u32::MAX, cmd[1]);
+            delay(2);
+            change(SELECT, u32::MAX, cmd[2]);
+            delay(5);
+            if idle() && read(SELECT) == cmd[2] {
+                Outcome::Applied
+            } else {
+                Outcome::Uncertain
             }
         }
-        if read(SELECT) != cmd[2] {
-            return Err(9);
-        }
-        for _ in 0..2 {
-            let seen = observe();
-            if seen.rf != edge.expected().rf {
-                return Err(10);
-            }
-            if seen.bb != 0 {
-                return Err(11);
-            }
-            if seen.aux != 0 {
-                return Err(12);
-            }
-        }
-        Ok(())
     }
 }

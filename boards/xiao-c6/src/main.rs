@@ -19,6 +19,7 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(feature = "aux6-lab", feature = "cfg6-lab"),
     all(feature = "sync6-lab", feature = "buf6-lab"),
     all(feature = "live6-lab", feature = "hold6-lab"),
     all(feature = "gaincode6-lab", feature = "iqctrl6-lab"),
@@ -173,6 +174,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "cfg6-lab") {
+    "cfg6"
+} else if cfg!(feature = "aux6-lab") {
+    "aux6"
 } else if cfg!(feature = "rfsel6-lab") {
     "rfsel6"
 } else if cfg!(feature = "pbus6-lab") {
@@ -483,7 +488,11 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "rfsel6-lab") {
+                if cfg!(feature = "cfg6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " cfg6\n").as_bytes()
+                } else if cfg!(feature = "aux6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " aux6\n").as_bytes()
+                } else if cfg!(feature = "rfsel6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rfsel6\n").as_bytes()
                 } else if cfg!(feature = "pbus6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " pbus6\n").as_bytes()

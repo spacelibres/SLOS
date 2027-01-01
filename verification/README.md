@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.71 C6 接收开关](v71/README.md) · [辅助选择](v71/c6-aux6.txt) · [参数选择](v71/c6-cfg6.txt)
+
 [0.0.70 C6 射频接收选择与恢复](v70/README.md) · [实机记录](v70/c6-rfsel6.txt)
 
 [0.0.69 C6 接收端口与时序范围](v69/README.md) · [实机记录](v69/c6-pbus6.txt)

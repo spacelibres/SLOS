@@ -64,6 +64,21 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let sw = &rx["rx_switch_v71"];
+    assert_eq!(sw["same_intermediate_routes"], true);
+    assert_eq!(sw["target_beacon_verified"], false);
+    for (name, i, rf, aux) in [
+        ("aux6", 5, 32768, 0),
+        ("aux6", 10, 32768, 512),
+        ("cfg6", 5, 32768, 512),
+        ("cfg6", 10, 32959, 512),
+    ] {
+        let row = &sw[name]["pure_rust"]["routes"][i as usize]["pbus"];
+        assert_eq!(row["before"][0], rf);
+        assert_eq!(row["before"][2], aux);
+        assert_eq!(row["primary_candidate"], 10);
+    }
+
     let rf = &rx["rf_select_v70"];
     assert_eq!(rf["target_beacon_verified"], false);
     let samples = rf["pure_rust"]["routes"].as_array().unwrap();

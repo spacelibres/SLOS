@@ -100,3 +100,53 @@ fn reject_inconsistent_rf_edges() {
     }
     verify70().unwrap();
 }
+
+#[test]
+fn refuse_reordered_windows_and_mismatched_control_reads() {
+    for (mode, log, old, new) in [
+        (
+            "aux6",
+            AUX,
+            "PBUS 10 32768 201328 512",
+            "PBUS 10 32768 201328 0",
+        ),
+        ("aux6", AUX, "ROUTE 5 32768", "ROUTE 5 32959"),
+        ("cfg6", CFG, "PBUS 10 32959", "PBUS 10 32768"),
+        ("cfg6", CFG, "ROUTE 11 32959", "ROUTE 11 32768"),
+        ("cfg6", CFG, "PBUS 15 0 0 0", "PBUS 15 0 0 512"),
+    ] {
+        assert!(replay(mode, mode, &log.replacen(old, new, 1), 71).is_err());
+    }
+    verify71().unwrap();
+}
+const AUX: &str = include_str!("../../../../verification/v71/c6-aux6.txt");
+const CFG: &str = include_str!("../../../../verification/v71/c6-cfg6.txt");
+pub(in crate::c6) fn verify71() -> Result<Value> {
+    let aux = check(
+        "aux6",
+        71,
+        AUX,
+        include_str!("../../../../verification/v71/host-aux6.txt"),
+        include_str!("../../../../verification/v71/aux6-normal.txt"),
+    )?;
+    let cfg = check(
+        "cfg6",
+        71,
+        CFG,
+        include_str!("../../../../verification/v71/host-cfg6.txt"),
+        include_str!("../../../../verification/v71/cfg6-normal.txt"),
+    )?;
+    let rows = |v: &Value| {
+        v["pure_rust"]["routes"]
+            .as_array()
+            .cloned()
+            .filter(|r| r.len() == 20)
+            .ok_or("RX switch rows")
+    };
+    let repeated = rows(&aux)?[10..15] == rows(&cfg)?[5..10];
+    Ok(
+        json!({"aux6":aux,"cfg6":cfg,"same_intermediate_routes":repeated,
+ "target_beacon_verified":aux["target_beacon_verified"]==true || cfg["target_beacon_verified"]==true,
+ "parameter_source":"static image byte","calibrated":false,"tx_tested":false,"live_access":false}),
+    )
+}

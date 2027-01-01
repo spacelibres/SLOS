@@ -172,11 +172,13 @@ pub fn running(line: &str, i: usize) -> Option<c6_analog::Pair> {
     running_mode(line, i, "gaincode6")
 }
 pub fn for_window(mode: &str, window: usize) -> Option<u32> {
-    expected(if mode == "rfsel6" && window == 2 {
-        1
-    } else {
-        window
-    })
+    expected(
+        if matches!(mode, "rfsel6" | "aux6" | "cfg6") && window == 2 {
+            1
+        } else {
+            window
+        },
+    )
 }
 pub fn running_mode(line: &str, i: usize, mode: &str) -> Option<c6_analog::Pair> {
     let row = c6_analog::pure(line, i)?;

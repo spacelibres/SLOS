@@ -539,6 +539,8 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--aux6") => "aux6",
+        Some("--cfg6") => "cfg6",
         Some("--rfsel6") => "rfsel6",
         Some("--pbus6") => "pbus6",
         Some("--gaincode6") => "gaincode6",
@@ -597,7 +599,8 @@ fn main() -> Result<()> {
     }
     let rfpath = image_mode == "rfpath6";
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
-    let pbus = matches!(image_mode, "pbus6" | "rfsel6");
+    let switches = matches!(image_mode, "aux6" | "cfg6" | "rfsel6");
+    let pbus = switches || image_mode == "pbus6";
     let gaincode = pbus || image_mode == "gaincode6";
     let digital = iq || gaincode || image_mode == "bbread6";
     let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
@@ -645,7 +648,7 @@ fn main() -> Result<()> {
             env!("CARGO_PKG_VERSION")
         )
     {
-        if image_mode == "rfsel6"
+        if switches
             && hello.len() == 12
             && hello.starts_with("RFSTOP ")
             && matches!(hello.as_bytes()[7], b'H' | b'M' | b'X' | b'W' | b'P' | b'E')
@@ -820,11 +823,11 @@ fn main() -> Result<()> {
                         let cmd = [b'S', b'6', b'9', b'0' + i / 5, b'0' + i % 5];
                         let row = request(p, &cmd)?;
                         if request(p, &cmd)? != row
-                            || (if image_mode == "rfsel6" {
-                                slos_rt::c6_pbus::Sample::rf_window
+                            || (if switches {
+                                slos_rt::c6_rx_switch::window(image_mode, &row, i.into(), decoded)
                             } else {
-                                slos_rt::c6_pbus::Sample::passive
-                            })(&row, i.into(), decoded)
+                                slos_rt::c6_pbus::Sample::passive(&row, i.into(), decoded)
+                            })
                             .is_none()
                         {
                             return Err("invalid PBUS sample".into());

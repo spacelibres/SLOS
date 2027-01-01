@@ -104,7 +104,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             );
         }
     }
-    let bus = matches!((mode, version), ("pbus6", 69) | ("rfsel6", 70));
+    let bus = matches!(
+        (mode, version),
+        ("pbus6", 69) | ("rfsel6", 70) | ("aux6" | "cfg6", 71)
+    );
     let gaincode = bus || (mode == "gaincode6" && version == 68);
     let digital = gaincode || iq || (mode == "bbread6" && version == 66);
     let mut inputs = Vec::new();
@@ -148,13 +151,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 routes.push(json!({"rf_pair":route.rf,"bb":route.bb,"primary_candidate":route.candidate(Bank::Primary),
                     "secondary_candidate":route.candidate(Bank::Secondary)}));
                 if bus {
-                    let parse = if mode == "rfsel6" {
-                        slos_rt::c6_pbus::Sample::rf_window
+                    let line = lines.next().ok_or("missing PBUS")?;
+                    let s = if mode == "pbus6" {
+                        slos_rt::c6_pbus::Sample::passive(line, i, route)
                     } else {
-                        slos_rt::c6_pbus::Sample::passive
-                    };
-                    let s = parse(lines.next().ok_or("missing PBUS")?, i, route)
-                        .ok_or("PBUS projection")?;
+                        slos_rt::c6_rx_switch::window(mode, line, i, route)
+                    }
+                    .ok_or("PBUS projection")?;
                     routes[i]["pbus"] = pbus::describe(s);
                 }
             }
