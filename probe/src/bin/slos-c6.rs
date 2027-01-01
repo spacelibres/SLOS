@@ -539,6 +539,7 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--pbus6") => "pbus6",
         Some("--gaincode6") => "gaincode6",
         Some("--iqctrl6") => "iqctrl6",
         Some("--iqstep6") => "iqstep6",
@@ -595,7 +596,8 @@ fn main() -> Result<()> {
     }
     let rfpath = image_mode == "rfpath6";
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
-    let gaincode = image_mode == "gaincode6";
+    let pbus = image_mode == "pbus6";
+    let gaincode = pbus || image_mode == "gaincode6";
     let digital = iq || gaincode || image_mode == "bbread6";
     let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
     let clock_trial = digital
@@ -746,6 +748,9 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
     }
+    if !pbus && mode != "stall" && request(p, b"S6900")? != "DENY" {
+        return Err("unexpected PBUS access".into());
+    }
     if !gaincode && mode != "stall" && request(p, b"S6800")? != "DENY" {
         return Err("unexpected RF route access".into());
     }
@@ -792,15 +797,24 @@ fn main() -> Result<()> {
                     let cmd = [b'S', b'6', b'8', b'0' + i / 5, b'0' + i % 5];
                     let route = request(p, &cmd)?;
                     println!("{route}");
-                    if request(p, &cmd)? != route
-                        || slos_rt::c6_gain_plan::Route::parse(
-                            &route,
-                            i.into(),
-                            parsed.ok_or("analog")?,
-                        )
-                        .is_none()
-                    {
-                        return Err("invalid gain route".into());
+                    let decoded = slos_rt::c6_gain_plan::Route::parse(
+                        &route,
+                        i.into(),
+                        parsed.ok_or("analog")?,
+                    )
+                    .ok_or("invalid gain route")?;
+                    if request(p, &cmd)? != route {
+                        return Err("unstable route".into());
+                    }
+                    if pbus {
+                        let cmd = [b'S', b'6', b'9', b'0' + i / 5, b'0' + i % 5];
+                        let row = request(p, &cmd)?;
+                        if request(p, &cmd)? != row
+                            || slos_rt::c6_pbus::Sample::passive(&row, i.into(), decoded).is_none()
+                        {
+                            return Err("invalid PBUS sample".into());
+                        }
+                        println!("{row}");
                     }
                 }
             }

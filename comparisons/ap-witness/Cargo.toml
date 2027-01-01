@@ -1,6 +1,6 @@
 [package]
 name="slos-ap-witness"
-version="0.0.62"
+version="0.0.69"
 edition="2024"
 license="GPL-3.0-only"
 publish=false

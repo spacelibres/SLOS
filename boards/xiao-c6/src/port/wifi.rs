@@ -15,6 +15,8 @@ mod iq;
 pub(crate) mod live;
 #[cfg(feature = "free6-lab")]
 mod modem;
+#[cfg(feature = "pbus6-lab")]
+mod pbus;
 #[cfg(feature = "queue6-lab")]
 mod queue;
 mod rx;
@@ -83,6 +85,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
         + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
         + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
+        + (cfg!(feature = "pbus6-lab") as usize) * slos_rt::c6_pbus::WINDOW
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {

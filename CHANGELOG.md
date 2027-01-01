@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.69 · 2027-01-02
+
+- 中文 · [C6 接收端口实测](verification/v69/README.md)确认两个基带码可保持，射频和辅助选择读数为零，MAC 归还 0 帧。新增时序范围解码、离线回退测试、主机信号核对、MCP 重放和四项 Lean 证明。
+- English · The C6 retained both baseband codes. RF and auxiliary selectors read zero and the MAC returned no frames. Added range decoding, offline rollback tests, a private host witness, MCP replay and four Lean proofs.
+- 日本語 · C6 実機で両方のベースバンド設定を確認しました。RF と補助選択値はゼロで、MAC からのフレーム返却はありませんでした。範囲の復号、復元試験、ホスト側の照合、MCP 再検証と Lean 証明 4 件を追加しました。
+
 ## 0.0.68 · 2027-01-02
 
 - 中文 · [C6 接收增益表](verification/v68/README.md)新增纯 Rust 双表生成、三字编码和两端口联合判断。MCP 重放历史记录。新增五项 Lean 证明。固定选择固件完成构建，待上板。

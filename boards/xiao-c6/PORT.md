@@ -486,6 +486,10 @@ SL45D 返回 CACHE 0。前 6 项与 COST 的每组相同，后 5 项为损坏帧
 - 同版 `slos-c6 <port> --dsss` 双读 SL54D，预期格式为 `LINK synthetic 8 456896 <us>`。四个字段为来源、往返组数、双向码片总数、八组耗时。时间从 Trial 初始化后开始，包含循环内验证和喂狗。主机独立运行相同代码复核。摘要不能单独证明实时性或硬件吞吐。
 - 该实验与 USB MAC 用例、ADC 审计、信道 6 只收实验分开。普通版和 sync6 均不执行该数字收发实验。详见[验证报告](../../verification/v54/README.md)。
 
+## 0.0.69 · pbus6
+
+[端口与时序记录](../../verification/v69/README.md)采用 `pbus6-lab`，继承 gaincode6 的只收窗口和 PBUS 1 固定选择。在 RAM 中运行同版镜像，使用 `slos-c6 <port> --pbus6`，通过私有标准输入提供目标网络名。每条 ROUTE 后紧跟一条 PBUS，依次记录索引、前后三字段和六个范围字。只读端口 0、4、5 和时序范围，程序没有把离线事务接到硬件。结束时重载普通镜像并检查 32 帧。参考工程的 pbus-lab 使用独立协议 REF69，不能混用。
+
 ## 0.0.68 · gaincode6
 
 [接收选择对照](../../verification/v68/README.md)使用 `gaincode6-lab` 和 `slos-c6 --gaincode6`。专用镜像仅在 RAM 中使用。与 iqctrl6、iqstep6、hold6 等实验互斥。固定窗口在停收、TX 断电时经原 PBUS 1 选用基带码 112、254，两个窗口都保留第一字 393。无增益 RAM 写入或 RF 端口写入。时钟配置沿用 bbread6，结束恢复原控制并重载普通镜像。

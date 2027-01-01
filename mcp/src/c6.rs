@@ -799,6 +799,7 @@ pub fn verify() -> Result<Value> {
     report["index_v62"] = meter::index::verify()?;
     report["bbadc_v63"] = meter::bbadc::verify()?;
     report["rfpath_v64"] = meter::rfpath::verify()?;
+    report["pbus_v69"] = meter::pbus::verify()?;
     report["gain_plan_v68"] = meter::gain_plan::verify()?;
     report["rx_iq_v67"] = meter::iq::verify()?;
     report["digital_v66"] = meter::digital::verify()?;

@@ -9,13 +9,22 @@ mod beacon;
 #[cfg(feature = "counter-lab")]
 #[path = "../../../boards/xiao-c6/src/port/wifi/counters.rs"]
 mod counters;
-#[cfg(feature = "digital-lab")]
+#[cfg(all(feature = "digital-lab", not(feature = "pbus-lab")))]
 #[path = "../../../boards/xiao-c6/src/port/wifi/digital.rs"]
 mod digital;
+#[cfg(feature = "pbus-lab")]
+#[path = "../../../boards/xiao-c6/src/port/wifi/pbus.rs"]
+mod digital;
+#[cfg(feature = "digital-lab")]
+const WIDTH: usize = if cfg!(feature = "pbus-lab") { 12 } else { 9 };
 #[path = "../../../boards/xiao-c6/src/port/wifi/snapshot.rs"]
 mod snapshot;
 #[cfg(feature = "digital-lab")]
-const LABEL: &str = "REF66";
+const LABEL: &str = if cfg!(feature = "pbus-lab") {
+    "REF69"
+} else {
+    "REF66"
+};
 #[cfg(all(feature = "analog-lab", not(feature = "digital-lab")))]
 const LABEL: &str = "REF61";
 #[cfg(all(feature = "counter-lab", not(feature = "analog-lab")))]
@@ -73,10 +82,11 @@ static INTERFACES: AtomicU32 = AtomicU32::new(0);
 #[cfg(feature = "digital-lab")]
 static NEXT: AtomicU32 = AtomicU32::new(0);
 #[cfg(feature = "digital-lab")]
-static RECORDS: [[AtomicU32; 9]; 32] = [const { [const { AtomicU32::new(u32::MAX) }; 9] }; 32];
+static RECORDS: [[AtomicU32; WIDTH]; 32] =
+    [const { [const { AtomicU32::new(u32::MAX) }; WIDTH] }; 32];
 
 #[cfg(feature = "digital-lab")]
-fn report(usb: &mut Console, tag: &str, i: usize, values: [u32; 9]) {
+fn report(usb: &mut Console, tag: &str, i: usize, values: [u32; WIDTH]) {
     write!(usb, "{tag} {i}").unwrap();
     for x in values {
         write!(usb, " {x}").unwrap();
@@ -180,7 +190,16 @@ fn counters_at(i: usize, usb: &mut Console) {
         writeln!(usb).unwrap();
     }
     #[cfg(feature = "digital-lab")]
-    report(usb, "INPUT", i, inputs);
+    report(
+        usb,
+        if cfg!(feature = "pbus-lab") {
+            "PBUS"
+        } else {
+            "INPUT"
+        },
+        i,
+        inputs,
+    );
     usb.end();
 }
 
@@ -235,7 +254,16 @@ fn measure(wifi: &mut WifiController<'_>, usb: &mut Console) -> Result<(), u8> {
             return Err(9);
         }
         for (i, row) in RECORDS.iter().take(count as usize).enumerate() {
-            report(usb, "CALL", i, row.each_ref().map(|x| x.load(SeqCst)));
+            report(
+                usb,
+                if cfg!(feature = "pbus-lab") {
+                    "RXBUS"
+                } else {
+                    "CALL"
+                },
+                i,
+                row.each_ref().map(|x| x.load(SeqCst)),
+            );
         }
     }
     usb.end();
@@ -261,7 +289,9 @@ fn main() -> ! {
     let mut beat = Instant::now();
     while pos < token.len() {
         if beat.elapsed() > Duration::from_millis(250) {
-            let _ = usb.write(if cfg!(feature = "digital-lab") {
+            let _ = usb.write(if cfg!(feature = "pbus-lab") {
+                b"WAIT REF69\n"
+            } else if cfg!(feature = "digital-lab") {
                 b"WAIT REF66\n"
             } else if cfg!(feature = "analog-lab") {
                 b"WAIT REF61\n"

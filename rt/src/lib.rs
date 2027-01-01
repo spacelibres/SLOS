@@ -18,6 +18,7 @@ pub mod c6_iq_trial;
 pub mod c6_live;
 pub mod c6_meter;
 pub mod c6_path;
+pub mod c6_pbus;
 pub mod c6_queue;
 pub mod c6_reference;
 pub mod c6_rfpath;

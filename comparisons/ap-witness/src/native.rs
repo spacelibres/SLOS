@@ -36,7 +36,7 @@ fn time() -> u64 {
             .as_nanos()
             / 100) as u64
 }
-pub(super) fn observe(name: &[u8]) -> Result<Option<(i32, u64)>, u32> {
+pub(super) fn observe(name: &[u8], local: bool) -> Result<Option<(i32, u64)>, u32> {
     let mut level = 0;
     let mut handle = null_mut();
     // SAFETY: out parameters valid, reserved inputs zero. Handle owned until drop.
@@ -74,7 +74,15 @@ pub(super) fn observe(name: &[u8]) -> Result<Option<(i32, u64)>, u32> {
         || {
             start = time();
             // SAFETY: GUID and exact target remain live. No custom information elements.
-            unsafe { check(WlanScan(client.0, &interface, &target, null(), null())) }
+            unsafe {
+                check(WlanScan(
+                    client.0,
+                    &interface,
+                    if local { null() } else { &target },
+                    null(),
+                    null(),
+                ))
+            }
         },
         |ms| sleep(Duration::from_millis(ms)),
     )?;

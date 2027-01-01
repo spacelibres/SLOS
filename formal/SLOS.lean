@@ -3199,4 +3199,33 @@ theorem gain68_high (rf conf : ℕ) (hr : 64 ≤ rf) (hr' : rf < 128) (hc : conf
 #print axioms gain68_mid
 #print axioms gain68_high
 
+-- PBUS field arithmetic, independent of electrical state or timing.
+theorem pbus69_pulse (upper port sub v : ℕ) (hu : upper < 32768)
+    (hp : port < 2) (hs : 1 ≤ sub) (ht : sub ≤ 2) (hv : v < 512) :
+    let w := upper*131072 + sub*32768 + v*64 + port*4 + 3
+    w < 4294967296 ∧ w/131072 = upper ∧ w/32768%4 = sub ∧
+    w/64%512 = v ∧ w/4%16 = port ∧ w%4 = 3 := by
+  omega
+
+theorem pbus69_aux (a b c : ℕ) (ha : a < 512) (hb : b < 512) (hc : c < 512) :
+    let w := a + b*512 + c*262144
+    w < 134217728 ∧ (w = 512 ↔ a = 0 ∧ b = 1 ∧ c = 0) := by
+  omega
+
+theorem pbus69_range (i a b : ℕ) (hi : i < 2) (ha : a ≤ b) (hb : b < 30) :
+    let w := a+30*i + (b+30*i)*256
+    w < 65536 ∧ w%256 = a+30*i ∧ w/256 = b+30*i ∧
+    w%256 ≤ w/256 ∧ w/256 < 60 := by
+  omega
+
+theorem pbus69_undo (n : ℕ) (hn : 0 < n) (hl : n ≤ 4) :
+    (n-1)/2 < 2 ∧ 1 ≤ (n-1)%2+1 ∧ (n-1)%2+1 ≤ 2 ∧
+    2*((n-1)/2) + ((n-1)%2+1) = n ∧ n-1 < n := by
+  omega
+
+#print axioms pbus69_pulse
+#print axioms pbus69_aux
+#print axioms pbus69_range
+#print axioms pbus69_undo
+
 end SLOS

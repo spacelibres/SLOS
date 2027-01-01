@@ -14,6 +14,7 @@ const _: () = assert!(
         + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
         + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
         + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
+        + (cfg!(feature = "pbus6-lab") as usize) * slos_rt::c6_pbus::WINDOW
         == super::DETAIL
 );
 
@@ -62,6 +63,7 @@ pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
             BASE + slos_rt::c6_digital::WINDOW
                 + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
                 + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
+                + (cfg!(feature = "pbus6-lab") as usize) * slos_rt::c6_pbus::WINDOW
                 == super::DETAIL
         );
         let k = BASE + j * N;
@@ -74,6 +76,12 @@ pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
         let rf = || super::front::read(0x600a_0920) >> 9 & 0x3ffff;
         let bb = || super::front::read(0x600a_0914) & 0x3ffff;
         r[k..k + WORDS].copy_from_slice(&[rf(), bb(), bb(), rf()]);
+    }
+    #[cfg(feature = "pbus6-lab")]
+    {
+        use slos_rt::c6_pbus::{BASE, WORDS};
+        let k = BASE + j * WORDS;
+        r[k..k + WORDS].copy_from_slice(&super::pbus::sample());
     }
     let q1 = queue(head);
     let e1 = read(EVENTS);

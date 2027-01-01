@@ -7,6 +7,7 @@ pub(super) mod gain_plan;
 pub(super) mod hold;
 pub(super) mod index;
 pub(super) mod iq;
+pub(super) mod pbus;
 pub(super) mod rfpath;
 use crate::tools::Result;
 use serde_json::{Value, json};
@@ -103,7 +104,8 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             );
         }
     }
-    let gaincode = mode == "gaincode6" && version == 68;
+    let bus = mode == "pbus6" && version == 69;
+    let gaincode = bus || (mode == "gaincode6" && version == 68);
     let digital = gaincode || iq || (mode == "bbread6" && version == 66);
     let mut inputs = Vec::new();
     let analog =
@@ -140,6 +142,15 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                     .ok_or("bad route")?;
                 routes.push(json!({"rf_pair":route.rf,"bb":route.bb,"primary_candidate":route.candidate(Bank::Primary),
                     "secondary_candidate":route.candidate(Bank::Secondary)}));
+                if bus {
+                    let s = slos_rt::c6_pbus::Sample::passive(
+                        lines.next().ok_or("missing PBUS")?,
+                        i,
+                        route,
+                    )
+                    .ok_or("PBUS projection")?;
+                    routes[i]["pbus"] = pbus::describe(s);
+                }
             }
             if iq && (5..15).contains(&i) && !receipts67[i / 5 - 1].live(inputs[i]) {
                 return Err("inconsistent RX IQ observation");

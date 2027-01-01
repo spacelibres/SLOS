@@ -153,6 +153,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "pbus6-lab") {
+    "pbus6"
 } else if cfg!(feature = "gaincode6-lab") {
     "gaincode6"
 } else if cfg!(feature = "iqstep6-lab") {
@@ -459,7 +461,9 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "gaincode6-lab") {
+                if cfg!(feature = "pbus6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " pbus6\n").as_bytes()
+                } else if cfg!(feature = "gaincode6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " gaincode6\n").as_bytes()
                 } else if cfg!(feature = "iqstep6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " iqstep6\n").as_bytes()
@@ -965,6 +969,18 @@ fn main() -> ! {
                 let i = usize::from(cmd[4] - b'0');
                 write!(tx, "RXIQ {i}").unwrap();
                 for v in &wifi[i][slos_rt::c6_iq_trial::BASE..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
+            }
+            #[cfg(feature = "pbus6-lab")]
+            [b'S', b'6', b'9', b'0'..=b'3', b'0'..=b'4'] => {
+                use slos_rt::c6_pbus::{BASE, WORDS};
+                let i = usize::from(cmd[3] - b'0');
+                let j = usize::from(cmd[4] - b'0');
+                let k = BASE + j * WORDS;
+                write!(tx, "PBUS {}", 5 * i + j).unwrap();
+                for v in &wifi[i][k..k + WORDS] {
                     write!(tx, " {v}").unwrap();
                 }
                 writeln!(tx).unwrap();

@@ -64,6 +64,21 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let bus = &rx["pbus_v69"];
+    assert_eq!(bus["target_beacon_verified"], false);
+    assert_eq!(bus["host"].as_array().unwrap().len(), 2);
+    let routes = bus["pure_rust"]["routes"].as_array().unwrap();
+    assert_eq!(routes.len(), 20);
+    for (i, r) in routes.iter().enumerate() {
+        let s = &r["pbus"];
+        assert_eq!(s["stable"], true);
+        assert_eq!(s["before"][0], 0);
+        assert_eq!(s["before"][1], [0, 201328, 201470, 0][i / 5]);
+        assert_eq!(s["before"][2], 0);
+        assert_eq!(s["range_match_mask"], 0);
+        assert_eq!(s["aux_matches_rx"], false);
+    }
+
     let plan = &rx["gain_plan_v68"];
     let saved: Value =
         serde_json::from_str(include_str!("../../verification/v68/gain-plan.json")).unwrap();

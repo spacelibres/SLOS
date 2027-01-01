@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.69 C6 接收端口与时序范围](v69/README.md) · [实机记录](v69/c6-pbus6.txt)
+
 [0.0.68 C6 增益表与前端选择](v68/README.md) · [历史数据重放](v68/gain-plan.json)
 
 [0.0.67 C6 接收 IQ 控制与单步恢复](v67/README.md) · [反编译证据](v67/README.md#反编译证据)

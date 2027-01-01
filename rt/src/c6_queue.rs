@@ -91,19 +91,19 @@ pub struct Reference {
     pub buckets: [u32; 16],
 }
 pub fn reference(log: &str) -> Option<Reference> {
-    reference_rows(log, false, None, None).map(|(legacy, _)| legacy)
+    reference_rows(log, false, None, None, None).map(|(legacy, _)| legacy)
 }
 
 /// Callback totals bracket the ten adjacent-read counter projections.
 /// Keep the control nibble, power, queue state and selector on each row.
 pub type CounterSamples = [[u32; 16]; 4];
 pub fn reference58(log: &str) -> Option<(Reference, CounterSamples)> {
-    reference_rows(log, true, None, None)
+    reference_rows(log, true, None, None, None)
 }
 pub type AnalogSamples = [crate::c6_analog::Pair; 4];
 pub fn reference61(log: &str) -> Option<(Reference, CounterSamples, AnalogSamples)> {
     let mut a = [[0; crate::c6_analog::WORDS]; 4];
-    let (reference, samples) = reference_rows(log, true, Some(&mut a), None)?;
+    let (reference, samples) = reference_rows(log, true, Some(&mut a), None, None)?;
     Some((reference, samples, a))
 }
 pub fn reference66(
@@ -116,14 +116,28 @@ pub fn reference66(
 )> {
     let mut a = [[0; crate::c6_analog::WORDS]; 4];
     let mut d = crate::c6_digital::Capture::new();
-    let (legacy, samples) = reference_rows(log, true, Some(&mut a), Some(&mut d))?;
+    let (legacy, samples) = reference_rows(log, true, Some(&mut a), Some(&mut d), None)?;
     Some((legacy, samples, a, d))
+}
+pub fn reference69(
+    log: &str,
+) -> Option<(
+    Reference,
+    CounterSamples,
+    AnalogSamples,
+    crate::c6_pbus::Capture,
+)> {
+    let mut a = [[0; crate::c6_analog::WORDS]; 4];
+    let mut p = crate::c6_pbus::Capture::default();
+    let (rx, counts) = reference_rows(log, true, Some(&mut a), None, Some(&mut p))?;
+    Some((rx, counts, a, p))
 }
 fn reference_rows(
     log: &str,
     counters: bool,
     mut analog: Option<&mut AnalogSamples>,
     mut digital: Option<&mut crate::c6_digital::Capture>,
+    mut pbus: Option<&mut crate::c6_pbus::Capture>,
 ) -> Option<(Reference, CounterSamples)> {
     let mut samples = [[0; 16]; 4];
     use crate::c6_reference::fields;
@@ -191,6 +205,9 @@ fn reference_rows(
                     if let Some(d) = digital.as_mut() {
                         d.inputs[j] = crate::c6_digital::input(lines.next()?, j, a[j])?;
                     }
+                    if let Some(p) = pbus.as_mut() {
+                        p.timed[j] = crate::c6_pbus::Sample::parse(lines.next()?, "PBUS", j)?;
+                    }
                     if j > 0 && a[j][1] & 8192 == 0 {
                         return None;
                     }
@@ -213,6 +230,9 @@ fn reference_rows(
     if let Some(d) = digital.as_mut() {
         d.read_calls(&mut lines, count)?;
     }
+    if let Some(p) = pbus.as_mut() {
+        p.read_calls(&mut lines, count)?;
+    }
     if sum != count
         || combined != seen
         || est > count
@@ -220,7 +240,9 @@ fn reference_rows(
         || (count > 0 && (min < 49 || min > max || max > 16383))
         || (counters && samples[3][1] > count)
         || lines.next()?
-            != if digital.is_some() {
+            != if pbus.is_some() {
+                "END REF69"
+            } else if digital.is_some() {
                 "END REF66"
             } else if analog.is_some() {
                 "END REF61"

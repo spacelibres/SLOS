@@ -26,7 +26,12 @@ fn digital_row(port: &mut impl Read, log: &mut String, tag: &str, index: u32) ->
         return Err("input order".into());
     }
     log.push_str(&format!("{tag} {index}"));
-    for _ in 0..slos_rt::c6_digital::WORDS {
+    let width = if matches!(tag, "PBUS" | "RXBUS") {
+        slos_rt::c6_pbus::WORDS
+    } else {
+        slos_rt::c6_digital::WORDS
+    };
+    for _ in 0..width {
         let word = parts.next().ok_or("short input")?.parse::<u32>()?;
         log.push_str(&format!(" {word}"));
     }
@@ -43,14 +48,17 @@ fn main() -> Result<()> {
     }
     let device = std::env::args().nth(1).ok_or("serial port required")?;
     let arg = std::env::args().nth(2);
-    let digital = arg.as_deref() == Some("--digital");
+    let pbus = arg.as_deref() == Some("--pbus");
+    let digital = pbus || arg.as_deref() == Some("--digital");
     let analog = digital || arg.as_deref() == Some("--analog");
     let counters = match arg.as_deref() {
         None => false,
-        Some("--counters" | "--analog" | "--digital") => true,
+        Some("--counters" | "--analog" | "--digital" | "--pbus") => true,
         _ => return Err("unexpected mode".into()),
     };
-    let label = if digital {
+    let label = if pbus {
+        "REF69"
+    } else if digital {
         "REF66"
     } else if analog {
         "REF61"
@@ -132,20 +140,27 @@ fn main() -> Result<()> {
                         log.push_str(&extra);
                         log.push('\n');
                         if digital {
-                            digital_row(&mut port, &mut log, "INPUT", idx)?;
+                            digital_row(
+                                &mut port,
+                                &mut log,
+                                if pbus { "PBUS" } else { "INPUT" },
+                                idx,
+                            )?;
                         }
                     }
                 }
                 if digital {
                     for i in 0..callbacks.min(slos_rt::c6_digital::LIMIT as u32) {
-                        digital_row(&mut port, &mut log, "CALL", i)?;
+                        digital_row(&mut port, &mut log, if pbus { "RXBUS" } else { "CALL" }, i)?;
                     }
                 }
                 if line(&mut port)? != format!("END {label}") {
                     return Err("incomplete reference".into());
                 }
                 log.push_str(&format!("END {label}\n"));
-                if digital {
+                if pbus {
+                    slos_rt::c6_queue::reference69(&log).ok_or("inconsistent PBUS reference")?;
+                } else if digital {
                     if slos_rt::c6_queue::reference66(&log).is_none() {
                         eprint!("{log}");
                         return Err("inconsistent passive digital record".into());
