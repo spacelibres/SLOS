@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.60"
+version = "0.0.61"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -38,6 +38,7 @@ hold6-lab = ["ckgen6-lab"]
 live6-lab = ["ckgen6-lab"]
 free6-lab = ["live6-lab"]
 fe6-lab = ["free6-lab"]
+analog6-lab = ["fe6-lab"]
 swap6-lab = ["auto6-lab"]
 span6-lab = ["meter6-lab"]
 tap6-lab = ["meter6-lab"]

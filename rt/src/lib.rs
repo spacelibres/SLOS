@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod beacon;
+pub mod c6_analog;
 pub mod c6_bank;
 pub mod c6_clock;
 pub mod c6_cold;

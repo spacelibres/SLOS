@@ -2956,4 +2956,28 @@ theorem rx60_storage (slot field : ℕ) (hs : slot < 6) (hf : field < 2) :
 #print axioms rx60_front
 #print axioms rx60_storage
 
+-- The two reads are distinct and lie between RXCLK and the DMA audit.
+theorem rx61_layout (tick half field : ℕ) (ht : tick < 5)
+    (hh : half < 2) (hf : field < 4) :
+    let pos := 343 + 8 * tick + 4 * half + field
+    343 ≤ pos ∧ pos < 383 ∧ (pos - 343) / 8 = tick ∧
+    (pos - 343) / 4 % 2 = half ∧ (pos - 343) % 4 = field := by
+  omega
+
+theorem rx61_wait (cfg bit : ℕ) (hc : cfg < 65536) (hb : bit < 2) :
+    let word := cfg + bit * 65536
+    word < 131072 ∧ word % 65536 = cfg ∧ word / 65536 = bit := by
+  omega
+
+theorem rx61_controls (power fe adc bb : ℕ)
+    (hp : power < 16) (hf : fe < 256) (ha : adc < 2) (hb : bb < 2) :
+    let word := power + fe * 16 + adc * 4096 + bb * 8192
+    word < 16384 ∧ word % 16 = power ∧ word / 16 % 256 = fe ∧
+    word / 4096 % 2 = adc ∧ word / 8192 = bb := by
+  omega
+
+#print axioms rx61_layout
+#print axioms rx61_wait
+#print axioms rx61_controls
+
 end SLOS

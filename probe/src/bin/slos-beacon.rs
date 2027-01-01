@@ -24,12 +24,20 @@ fn main() -> Result<()> {
         return Err("private input pipe required".into());
     }
     let device = std::env::args().nth(1).ok_or("serial port required")?;
-    let counters = match std::env::args().nth(2).as_deref() {
+    let arg = std::env::args().nth(2);
+    let analog = arg.as_deref() == Some("--analog");
+    let counters = match arg.as_deref() {
         None => false,
-        Some("--counters") => true,
+        Some("--counters" | "--analog") => true,
         _ => return Err("unexpected mode".into()),
     };
-    let label = if counters { "REF58" } else { "REF50" };
+    let label = if analog {
+        "REF61"
+    } else if counters {
+        "REF58"
+    } else {
+        "REF50"
+    };
     let mut name = String::new();
     io::stdin().read_line(&mut name)?;
     let name = name.trim_end_matches(['\r', '\n']).as_bytes();
@@ -88,12 +96,26 @@ fn main() -> Result<()> {
                         log.push_str(&format!(" {v}"))
                     }
                     log.push('\n');
+                    if analog && tag == "COUNT" {
+                        let extra = line(&mut port)?;
+                        if !extra
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || b == b' ' || b.is_ascii_uppercase())
+                        {
+                            return Err("malformed analog row".into());
+                        }
+                        log.push_str(&extra);
+                        log.push('\n');
+                    }
                 }
                 if line(&mut port)? != format!("END {label}") {
                     return Err("incomplete reference".into());
                 }
                 log.push_str(&format!("END {label}\n"));
-                if counters {
+                if analog {
+                    slos_rt::c6_queue::reference61(&log)
+                        .ok_or("inconsistent passive analog record")?;
+                } else if counters {
                     if slos_rt::c6_queue::reference58(&log).is_none() {
                         eprint!("{log}");
                         return Err("inconsistent counters".into());

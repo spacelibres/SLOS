@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.61 · 2027-01-01
+
+- 中文 · 增加 [C6 只读接收状态对照](verification/v61/README.md)、启动与监听阶段分离的 MCP 回放和 Lean 记录边界证明。纯 Rust 队列归还 0 帧，独立被动对照报告 14 次目标回调。两板全片恢复一致。
+- English · Added paired C6 receiver observations, separate pre-listener and live MCP ranges, and Lean layout checks. Pure Rust returned zero frames. The independent reference reported 14 target callbacks. Both flash restores matched byte for byte.
+- 日本語 · C6 受信状態の連続読取り、受信開始前と受信中を分けた MCP 検証、Lean による記録範囲の証明を追加しました。純 Rust の返却は 0 件、独立比較系の対象通知は 14 件でした。両基板とも復元後の全バイトが一致しました。
+
 ## 0.0.60 · 2027-01-01
 
 - 中文 · [C6 数字时钟对照](verification/v60/README.md)增加强制时钟释放与前端使能两组纯 Rust 模式、分阶段恢复核验和 MCP 回放。四个接收窗口共 12 次计时均有响应，队列归还 0 帧。

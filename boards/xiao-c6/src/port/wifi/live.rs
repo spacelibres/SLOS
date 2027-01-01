@@ -3,7 +3,10 @@ use super::{EVENTS, OFFSET_MASK, READY, RX_CTL, RX_LAST, RX_NEXT, Row, counters,
 use slos_rt::c6_live::{TICKS, WORDS};
 const BEGIN: usize = 245;
 const _: () = assert!(
-    BEGIN + TICKS.len() * WORDS + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
+    BEGIN
+        + TICKS.len() * WORDS
+        + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
+        + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
         == super::DETAIL
 );
 
@@ -40,6 +43,11 @@ pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
     let q0 = queue(head);
     let e0 = read(EVENTS);
     let (control, values) = counters::project(read);
+    #[cfg(feature = "analog6-lab")]
+    {
+        let a = 343 + j * slos_rt::c6_analog::WORDS;
+        r[a..a + slos_rt::c6_analog::WORDS].copy_from_slice(&super::analog::sample());
+    }
     let q1 = queue(head);
     let e1 = read(EVENTS);
     let end = (now() - start) as u32;

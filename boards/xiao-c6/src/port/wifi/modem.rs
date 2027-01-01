@@ -3,7 +3,12 @@
 //! No clock-source, PMU, PLL, calibration or transmitter writes.
 use super::{GATES, RX_CTL, Row, Sys, delay, read};
 const BASE: usize = 330;
-const _: () = assert!(super::DETAIL == BASE + slos_rt::c6_clock::WORDS);
+const _: () = assert!(
+    super::DETAIL
+        == BASE
+            + slos_rt::c6_clock::WORDS
+            + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
+);
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;
 fn pair(sys: &Sys) -> [u32; 2] {
@@ -27,7 +32,8 @@ impl Override {
         assert_eq!(read(RX_CTL), 0);
         let live = matches!(r[88], 23 | 24);
         let release = live && (cfg!(feature = "fe6-lab") || r[88] == 24);
-        let trim = cfg!(feature = "fe6-lab") && r[88] == 24;
+        let trim = cfg!(feature = "fe6-lab")
+            && (r[88] == 24 || (cfg!(feature = "analog6-lab") && r[88] == 23));
         let original = record(sys, r, 0);
         assert_eq!(
             original,

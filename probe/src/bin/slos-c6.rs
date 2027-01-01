@@ -533,6 +533,7 @@ fn main() -> Result<()> {
         Some("--live6") => "live6",
         Some("--free6") => "free6",
         Some("--fe6") => "fe6",
+        Some("--analog6") => "analog6",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
@@ -567,7 +568,7 @@ fn main() -> Result<()> {
     let p = &mut dev;
     // live6 uses ckgen6's transport with its own handshake and RX controls.
     let image_mode = mode;
-    let clock_trial = matches!(image_mode, "free6" | "fe6");
+    let clock_trial = matches!(image_mode, "free6" | "fe6" | "analog6");
     let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
@@ -618,6 +619,19 @@ fn main() -> Result<()> {
         .into());
     }
     println!("{hello}");
+    if image_mode == "analog6" {
+        for i in 0..20u8 {
+            let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
+            let row = request(p, &cmd)?;
+            if request(p, &cmd)? != row || slos_rt::c6_analog::pure(&row, usize::from(i)).is_none()
+            {
+                return Err("invalid analog receipt".into());
+            }
+            println!("{row}");
+        }
+    } else if mode != "stall" && request(p, b"S6100")? != "DENY" {
+        return Err("unexpected analog access".into());
+    }
     if clock_trial {
         for i in 0..4 {
             let cmd = [b'S', b'6', b'0', b'C', b'0' + i];

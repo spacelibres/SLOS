@@ -2,6 +2,10 @@
 
 本工程是独立的 GPL-3.0-only Rust 应用。使用 esp-radio 1.0.0-rc.0 和所依赖的乐鑫 Wi-Fi、PHY 库。依赖遵循各自许可。复用 [Rust 信标解析](../../rt/src/beacon.rs) 和 [C6 只读采样](../../boards/xiao-c6/src/port/wifi/snapshot.rs)。普通 SLOS 未链接厂商库。参见[实测](../../verification/v50/README.md)。
 
+## REF61
+
+[0.0.61](../../verification/v61/README.md) 独立对照在构建时增加 `--features analog-lab`，配合同版主机 `slos-beacon <port> --analog`，仅通过私有输入管道传入目标网络名。沿用 REF58 的四个 COUNT，每行后跟同序号 ANALOG。两组只读状态与计数均在前后两次目标回调总数读取之间采样。首组在开启混杂监听之前，其余三组在监听启用期间。USB 以 END REF61 结束。未读取模拟总线，不导出帧内容。回调只能证明独立对照收到符合条件的目标信标。
+
 ## 构建
 
 在本目录使用支持 rust-src 的 Espressif Rust 工具链。在仓库根目录构建主机工具。

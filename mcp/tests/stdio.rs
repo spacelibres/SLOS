@@ -64,6 +64,27 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let analog = &rx["analog_v61"];
+    assert_eq!(analog["target_beacon_verified"], false);
+    assert_eq!(analog["lock"], "unknown");
+    let rust = &analog["pure"]["analog_ranges"]["active"];
+    let library = &analog["separate_reference"];
+    assert_eq!(library["callbacks"], 14);
+    assert_eq!(library["raw_fcs"], false);
+    for (name, a, b) in [
+        ("frequency_config", 16384, 17028),
+        ("wait_bit", 0, 1),
+        ("adc_selection", 1, 0),
+        ("fe_gain_field", 192, 151),
+        ("gain_index", 48, 50),
+        ("cca_byte", 191, 191),
+    ] {
+        assert_eq!(rust[name], json!([a, a]));
+        assert_eq!(library["active"][name], json!([b, b]));
+    }
+    assert_eq!(library["before_listener"]["wait_bit"], json!([1, 1]));
+    assert_eq!(rust["selector"], json!([0, 0]));
+    assert_eq!(library["active"]["selector"], json!([201328, 201470]));
     let clocks = &rx["clock_v60"];
     assert_eq!(clocks["timer_responses"], 12);
     assert_eq!(clocks["target_beacon_verified"], false);

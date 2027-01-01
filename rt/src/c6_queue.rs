@@ -91,16 +91,26 @@ pub struct Reference {
     pub buckets: [u32; 16],
 }
 pub fn reference(log: &str) -> Option<Reference> {
-    reference_rows(log, false).map(|(legacy, _)| legacy)
+    reference_rows(log, false, None).map(|(legacy, _)| legacy)
 }
 
 /// Callback totals bracket the ten adjacent-read counter projections.
 /// Keep the control nibble, power, queue state and selector on each row.
 pub type CounterSamples = [[u32; 16]; 4];
 pub fn reference58(log: &str) -> Option<(Reference, CounterSamples)> {
-    reference_rows(log, true)
+    reference_rows(log, true, None)
 }
-fn reference_rows(log: &str, counters: bool) -> Option<(Reference, CounterSamples)> {
+pub type AnalogSamples = [crate::c6_analog::Pair; 4];
+pub fn reference61(log: &str) -> Option<(Reference, CounterSamples, AnalogSamples)> {
+    let mut a = [[0; crate::c6_analog::WORDS]; 4];
+    let (reference, samples) = reference_rows(log, true, Some(&mut a))?;
+    Some((reference, samples, a))
+}
+fn reference_rows(
+    log: &str,
+    counters: bool,
+    mut analog: Option<&mut AnalogSamples>,
+) -> Option<(Reference, CounterSamples)> {
     let mut samples = [[0; 16]; 4];
     use crate::c6_reference::fields;
     let mut lines = log.lines();
@@ -162,6 +172,12 @@ fn reference_rows(log: &str, counters: bool) -> Option<(Reference, CounterSample
                 if r[6..11].iter().any(|v| v & 0xfc00_fc00 != 0) {
                     return None;
                 }
+                if let Some(a) = analog.as_mut() {
+                    a[j] = crate::c6_analog::parse(lines.next()?, j, r[3])?;
+                    if j > 0 && a[j][1] & 8192 == 0 {
+                        return None;
+                    }
+                }
                 samples[j] = r;
             }
         }
@@ -183,7 +199,14 @@ fn reference_rows(log: &str, counters: bool) -> Option<(Reference, CounterSample
         || (count == 0 && (min | max) != 0)
         || (count > 0 && (min < 49 || min > max || max > 16383))
         || (counters && samples[3][1] > count)
-        || lines.next()? != if counters { "END REF58" } else { "END REF50" }
+        || lines.next()?
+            != if analog.is_some() {
+                "END REF61"
+            } else if counters {
+                "END REF58"
+            } else {
+                "END REF50"
+            }
         || lines.next().is_some()
     {
         return None;

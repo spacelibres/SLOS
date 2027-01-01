@@ -1,4 +1,5 @@
 //! Compare actual CCA timing and FE response projections across complete boots.
+pub(super) mod analog;
 pub(super) mod hold;
 use crate::tools::Result;
 use serde_json::{Value, json};
@@ -49,7 +50,17 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let clock_trial = matches!(mode, "free6" | "fe6") && version == 60;
+    let analog = mode == "analog6" && version == 61;
+    let mut analog_rows = Vec::new();
+    if analog {
+        for i in 0..20 {
+            analog_rows.push(
+                slos_rt::c6_analog::pure(lines.next().ok_or("missing analog row")?, i)
+                    .ok_or("analog projection")?,
+            );
+        }
+    }
+    let clock_trial = analog || (matches!(mode, "free6" | "fe6") && version == 60);
     let mut phases = Vec::new();
     if clock_trial {
         for i in 0..4 {
@@ -290,6 +301,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "lock":"unknown", "measured_hz":Value::Null
         });
         result["queues"] = json!(queues);
+    }
+    if analog {
+        result["analog_ranges"] = json!({"before":analog::ranges(&analog_rows[..5])?,
+            "active":analog::ranges(&analog_rows[5..15])?,"after":analog::ranges(&analog_rows[15..])?});
     }
     if clock_trial {
         result["modem_clocks"] = json!(phases);

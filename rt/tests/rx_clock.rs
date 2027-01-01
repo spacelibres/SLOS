@@ -11,7 +11,7 @@ fn match_passive_clock_reference_without_changing_apb() {
     for sample in &reference.checks[2..4] {
         assert_eq!(active("fe6", 2), Some([sample[1], sample[2]]));
     }
-    for mode in ["free6", "fe6"] {
+    for mode in ["free6", "fe6", "analog6"] {
         for i in 0..4 {
             let [enable, force] = active(mode, i).unwrap();
             assert_eq!(enable & 0x10600, 0x10600);
@@ -25,7 +25,7 @@ fn match_passive_clock_reference_without_changing_apb() {
 
 #[test]
 fn reject_any_bit_flip_including_high_bits_and_restore() {
-    for mode in ["free6", "fe6"] {
+    for mode in ["free6", "fe6", "analog6"] {
         for i in 0..4 {
             let [enable, force] = active(mode, i).unwrap().map(|v| v | 0xf80000);
             let full = 0xf9ffff;

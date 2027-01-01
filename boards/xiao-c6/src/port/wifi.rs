@@ -1,4 +1,6 @@
 //! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX or RF calibration. Only synth-lab changes the divider.
+#[cfg(feature = "analog6-lab")]
+mod analog;
 #[cfg(feature = "sync6-lab")]
 mod counters;
 #[cfg(feature = "phy-lab")]
@@ -65,6 +67,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
     245 + slos_rt::c6_live::TICKS.len() * slos_rt::c6_live::WORDS
         + 23
         + (cfg!(feature = "free6-lab") as usize) * slos_rt::c6_clock::WORDS
+        + (cfg!(feature = "analog6-lab") as usize) * slos_rt::c6_analog::WINDOW
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {

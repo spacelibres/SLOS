@@ -12,7 +12,7 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
-        "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" => Some(23),
+        "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" | "analog6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -140,7 +140,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
             };
             let [enable, force] = crate::c6_clock::active(mode, i + 1).unwrap_or([131071, forced]);
             if s.power
-                != if matches!(mode, "hold6" | "live6" | "free6" | "fe6")
+                != if matches!(mode, "hold6" | "live6" | "free6" | "fe6" | "analog6")
                     || (mode == "ckgen6" && i == 1)
                 {
                     14

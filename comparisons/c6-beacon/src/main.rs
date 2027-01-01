@@ -1,6 +1,9 @@
 //! Passive, single-channel reference. No association or application TX.
 #![no_std]
 #![no_main]
+#[cfg(feature = "analog-lab")]
+#[path = "../../../boards/xiao-c6/src/port/wifi/analog.rs"]
+mod analog;
 #[path = "../../../rt/src/beacon.rs"]
 mod beacon;
 #[cfg(feature = "counter-lab")]
@@ -8,7 +11,9 @@ mod beacon;
 mod counters;
 #[path = "../../../boards/xiao-c6/src/port/wifi/snapshot.rs"]
 mod snapshot;
-#[cfg(feature = "counter-lab")]
+#[cfg(feature = "analog-lab")]
+const LABEL: &str = "REF61";
+#[cfg(all(feature = "counter-lab", not(feature = "analog-lab")))]
 const LABEL: &str = "REF58";
 #[cfg(not(feature = "counter-lab"))]
 const LABEL: &str = "REF50";
@@ -125,6 +130,8 @@ fn counters_at(i: usize, usb: &mut Console) {
         // guards and projections are used on the independent SLOS board.
         unsafe { core::ptr::without_provenance::<u32>(0x600a4000 + offset).read_volatile() }
     });
+    #[cfg(feature = "analog-lab")]
+    let paired = analog::sample();
     let after = MATCHES.load(SeqCst);
     write!(
         usb,
@@ -136,6 +143,14 @@ fn counters_at(i: usize, usb: &mut Console) {
         write!(usb, " {v}").unwrap();
     }
     writeln!(usb).unwrap();
+    #[cfg(feature = "analog-lab")]
+    {
+        write!(usb, "ANALOG {i}").unwrap();
+        for v in paired {
+            write!(usb, " {v}").unwrap();
+        }
+        writeln!(usb).unwrap();
+    }
     usb.end();
 }
 
@@ -207,7 +222,9 @@ fn main() -> ! {
     let mut beat = Instant::now();
     while pos < token.len() {
         if beat.elapsed() > Duration::from_millis(250) {
-            let _ = usb.write(if cfg!(feature = "counter-lab") {
+            let _ = usb.write(if cfg!(feature = "analog-lab") {
+                b"WAIT REF61\n"
+            } else if cfg!(feature = "counter-lab") {
                 b"WAIT REF58\n"
             } else {
                 b"WAIT REF50\n"
