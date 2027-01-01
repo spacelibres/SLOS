@@ -29,12 +29,39 @@ pub fn ready(line: &str, i: usize) -> Option<[[u32; 5]; 4]> {
     crate::c6_queue::checkpoints(line, i, matches!(i, 1 | 2), false)
 }
 pub fn verify(lines: [&str; 3], i: usize) -> Option<Audit> {
+    boundary(lines, i, false)
+}
+
+/// Check the CKGEN-only experiment separately from v52's BB reset.
+pub fn verify_clock(lines: [&str; 3], i: usize) -> Option<Audit> {
+    boundary(lines, i, true)
+}
+
+pub fn clock(line: &str, i: usize) -> Option<[u32; 5]> {
+    let seen = fields(line, "CKGEN", i)?;
+    let base = match i {
+        0 | 3 => 0,
+        1 | 2 => 10,
+        _ => return None,
+    };
+    let during = if i == 2 { 14 } else { base };
+    (seen == [base, during, during, base, 250]).then_some(seen)
+}
+
+fn boundary(lines: [&str; 3], i: usize, clock: bool) -> Option<Audit> {
     let controls = fields(lines[0], "BBGATE", i)?;
     let [off, held, released, start, end, bb0, bb1, ctrl0, ctrl1] = controls;
     let active = matches!(i, 1 | 2);
-    let power = if active { 10 } else { 0 };
+    let power = if clock && i == 2 {
+        14
+    } else if active {
+        10
+    } else {
+        0
+    };
     if i >= 4
-        || [off, held, released, start, end] != [0, u32::from(i == 2) << 8, 0, power, power]
+        || [off, held, released, start, end]
+            != [0, u32::from(!clock && i == 2) << 8, 0, power, power]
         || (bb0 | bb1) & !0x802 != 0
         || bb0 & 2 != 2 * u32::from(active)
         || bb1 & 2 != bb0 & 2

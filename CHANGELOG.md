@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.57 · 2027-01-01
+
+- 中文 · [C6 CKGEN 实测](verification/v57/README.md)仅在第二个接收窗口打开 CKGEN 控制总线电源。增加供电复核、故障拒绝和 MCP 回放。S3 报告 AP 启动，电脑未确认目标，C6 归还 0 帧。
+- English · Isolated CKGEN I²C power in the second C6 receive window. Added power checks, rejection tests and MCP replay. S3 reported AP startup. The host did not confirm the target. No C6 frames returned.
+- 日本語 · C6 の第 2 受信区間で CKGEN 制御電源だけを切り替え、電源検証、異常系テスト、MCP 再検証を追加しました。S3 は AP 起動を報告しましたが、PC での確認はなく、C6 の受信は 0 件でした。
+
 ## 0.0.56 · 2027-01-01
 
 - 中文 · [S3 与 C6 实机互通](verification/v56/README.md)。独立乐鑫库对照完成 WPA2、DHCP 和 16 轮 UDP 往返，恢复两板原 Flash。纯 Rust C6 在热点开关两轮均归还 0 帧。新增单客户端 AP 数据帧、合成 DSSS 双向测试、USB 探针和 MCP 复核。

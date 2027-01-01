@@ -27,7 +27,7 @@ fn stopped(sys: &Sys) {
 pub(super) fn prepare(sys: &Sys, r: &mut Row) {
     stopped(sys);
     let rst = sys.modem_rst_conf();
-    let pulse = r[88] == 24;
+    let pulse = !cfg!(feature = "ckgen6-lab") && r[88] == 24;
     r[202] = power();
     if pulse {
         rst.modify(|_, w| w.rst_wifibb().set_bit());
@@ -43,6 +43,63 @@ pub(super) fn prepare(sys: &Sys, r: &mut Row) {
     assert_eq!(r[203], u32::from(pulse) << 8);
 }
 
+// BOOT and post-divider baseline are unchanged. Only RX window 2
+// enables the CKGEN I2C power domain. No transactions to CKGEN.
+#[cfg(feature = "ckgen6-lab")]
+pub(super) struct Clock {
+    saved: u32,
+    expected: u32,
+}
+#[cfg(feature = "ckgen6-lab")]
+impl Clock {
+    fn pmu() -> &'static esp32c6::pmu::RegisterBlock {
+        // SAFETY: only HP accesses the PMU in this startup-only interval.
+        unsafe { &*esp32c6::PMU::ptr() }
+    }
+    pub(super) fn enter(r: &mut Row) -> Self {
+        let rf = Self::pmu().rf_pwc();
+        let saved = rf.read().bits();
+        assert_eq!(read(RX_CTL), 0);
+        let selected = r[88] == 24;
+        assert_eq!(saved >> 28, if matches!(r[88], 23 | 24) { 10 } else { 0 });
+        r[240] = saved >> 28;
+        let expected = saved | (u32::from(selected) << 30);
+        if selected {
+            rf.modify(|_, w| w.xpd_ckgen_i2c().set_bit());
+        }
+        delay(100);
+        let value = rf.read().bits();
+        r[241] = value >> 28;
+        if value != expected {
+            if selected {
+                rf.modify(|_, w| w.xpd_ckgen_i2c().clear_bit());
+            }
+            panic!("CKGEN refused");
+        }
+        Self { saved, expected }
+    }
+    pub(super) fn observe(&self, r: &mut Row) -> bool {
+        if Self::pmu().rf_pwc().read().bits() != self.expected {
+            return false;
+        }
+        r[244] += 1;
+        true
+    }
+    pub(super) fn restore(self, r: &mut Row) {
+        let rf = Self::pmu().rf_pwc();
+        let tail = rf.read().bits();
+        r[242] = tail >> 28;
+        if self.saved != self.expected {
+            rf.modify(|_, w| w.xpd_ckgen_i2c().clear_bit());
+        }
+        delay(100);
+        let after = rf.read().bits();
+        r[243] = after >> 28;
+        assert_eq!(after, self.saved);
+        assert_eq!(tail, self.expected);
+    }
+}
+
 // Fixed selections from the C6 RX statistics getters. The low half
 // of 0x30c is the MPDU projection. Its high half is not a packet count.
 const OFFSETS: [usize; 10] = [
@@ -53,6 +110,7 @@ pub(super) fn sample(sys: &Sys, r: &mut Row, tail: bool) {
     assert_eq!(read(RX_CTL), 0);
     assert_eq!(sys.modem_rst_conf().read().bits(), 0);
     r[205 + s] = power();
+    #[cfg(not(feature = "ckgen6-lab"))]
     assert_eq!(r[205 + s], 10 * r[20]);
     r[207 + s] = sys.wifi_bb_cfg().read().bits() & 0x802;
     let mut control = (read(0x308) & 3) | ((read(0xc00) >> 16 & 1) << 2);

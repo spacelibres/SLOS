@@ -56,7 +56,7 @@ type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
     236 + 18 * 24 + 28 * 32 + 14 + 9
 } else if cfg!(feature = "sync6-lab") {
-    236 + 4 + 23
+    236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
     236 + 23
 } else if cfg!(feature = "tap6-lab") {
@@ -241,6 +241,8 @@ fn run(
     let can_arm = pending.configure(r);
     #[cfg(not(feature = "queue6-lab"))]
     let can_arm = read(RX_NEXT) == 0;
+    #[cfg(feature = "ckgen6-lab")]
+    let clock = sync::Clock::enter(r);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -282,6 +284,10 @@ fn run(
                     meter.poll((now() - start) as u32, &mut r[116..152]);
                     #[cfg(feature = "phy-lab")]
                     if now() - start >= next_check {
+                        #[cfg(feature = "ckgen6-lab")]
+                        if !clock.observe(r) {
+                            break;
+                        }
                         if state() != r[21] {
                             break;
                         }
@@ -406,6 +412,8 @@ fn run(
     pending.withdraw(r);
     #[cfg(feature = "sync6-lab")]
     sync::sample(sys, r, true);
+    #[cfg(feature = "ckgen6-lab")]
+    clock.restore(r);
     #[cfg(feature = "ready6-lab")]
     queue::checkpoint(r, 3);
     #[cfg(feature = "cold6-lab")]

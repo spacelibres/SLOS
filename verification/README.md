@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.57 C6 CKGEN 控制总线供电对照](v57/README.md)
+
 [0.0.56 S3 测试热点、C6 接收和双向 UDP 对照](v56/README.md)
 
 [0.0.55 C6 接收分频与粗调读回](v55/README.md)

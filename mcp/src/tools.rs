@@ -209,7 +209,15 @@ fn sweep() -> Value {
 }
 
 pub(crate) fn boundary(lines: [&str; 12]) -> Result<Value> {
-    use slos_rt::c6_sync::{NAMES, verify};
+    boundary_for(lines, false)
+}
+pub(crate) fn boundary_for(lines: [&str; 12], clock: bool) -> Result<Value> {
+    use slos_rt::c6_sync::NAMES;
+    let verify = if clock {
+        slos_rt::c6_sync::verify_clock
+    } else {
+        slos_rt::c6_sync::verify
+    };
     let mut windows = Vec::new();
     for (i, group) in lines.as_chunks::<3>().0.iter().enumerate() {
         let audit = verify(*group, i).ok_or("invalid C6 counter row or order")?;

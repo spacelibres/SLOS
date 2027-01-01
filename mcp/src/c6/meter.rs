@@ -48,11 +48,22 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let sync = mode == "sync6" && version == 55;
+    let ckgen = mode == "ckgen6" && version == 57;
+    let sync = (mode == "sync6" && version == 55) || ckgen;
+    let mut gates = Vec::new();
+    if ckgen {
+        for i in 0..4 {
+            let [before, active, tail, restored, polls] =
+                slos_rt::c6_sync::clock(lines.next().ok_or("clock row missing")?, i)
+                    .ok_or("invalid clock power sequence")?;
+            gates.push(json!({"before":before,"active":active,"tail":tail,"restored":restored,"polls":polls}));
+        }
+    }
     let boundary = if sync {
-        Some(crate::tools::boundary(core::array::from_fn(|_| {
-            lines.next().unwrap_or_default()
-        }))?)
+        Some(crate::tools::boundary_for(
+            core::array::from_fn(|_| lines.next().unwrap_or_default()),
+            ckgen,
+        )?)
     } else {
         None
     };
@@ -220,7 +231,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if lines.next() != Some(cold.front.to_string().as_str()) {
         return Err("meter summary");
     }
-    let folder = if sync { 56 } else { version };
+    let folder = if version == 55 && sync { 56 } else { version };
     let source = format!("embedded verification/v{folder}/c6-{name}.txt");
     let usb = super::mac_summary(lines, &source)?;
     let mut result = json!({
@@ -233,6 +244,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     });
     if version >= 50 {
         use c6_synth::{divider, packed};
+        if ckgen {
+            result["clock_supply"] = json!(gates);
+        }
         if let Some(bb) = boundary {
             result["baseband"] = bb;
         }
@@ -1212,6 +1226,48 @@ fn rejects_mismatched_queue_slots() {
         assert!(replay("queue6", "queue6", &log, 50).is_err());
     }
     assert!(slos_rt::c6_queue::reference(&REF50.replace("IFACE 0", "IFACE 1")).is_none());
+}
+
+const CLOCK57: &str = include_str!("../../../verification/v57/c6-ckgen6.txt");
+pub(super) fn verify57() -> Result<Value> {
+    let trial = replay("ckgen6", "ckgen6", CLOCK57, 57)?.1;
+    let matched = trial["matched_beacons"].as_u64().ok_or("target count")?;
+    if include_str!("../../../verification/v57/s3-ap.txt")
+        .lines()
+        .ne(["AP UP 6"])
+        || include_str!("../../../verification/v57/host-ap.txt")
+            .lines()
+            .ne(["WINDOWS BEFORE 0", "WINDOWS AFTER 0"])
+    {
+        return Err("independent AP evidence mismatch");
+    }
+    Ok(
+        json!({"pure_rust":trial,"target_beacon_verified":matched>0,"c6_vendor_library":false,
+        "s3_vendor_ap_started":true,"host_observed_target":false,"ap_emission_verified":false,
+        "live_access":false,"c6_tx_attempted":false}),
+    )
+}
+
+#[test]
+fn reject_mixed_ckgen_evidence() {
+    let result = verify57().unwrap();
+    let data = &result["pure_rust"];
+    assert_eq!(data["clock_supply"][2]["active"], 14);
+    assert_eq!(data["baseband"]["windows"][2]["bb_reset"], false);
+    assert_eq!(data["receiver"][1][0]["power"], 14);
+    assert_eq!(result["target_beacon_verified"], false);
+    assert_eq!(result["ap_emission_verified"], false);
+    for (from, to) in [
+        ("CKGEN 2 10 14 14 10 250", "CKGEN 2 10 14 14 14 250"),
+        ("BBGATE 2 0 0 0 14 14", "BBGATE 2 0 256 0 14 14"),
+        ("14 131071 97791", "10 131071 97791"),
+        ("CKGEN 1 10 10 10", "CKGEN 1 10 11 11"),
+        ("MATCH 0 0", "MATCH 0 1"),
+    ] {
+        let changed = CLOCK57.replacen(from, to, 1);
+        assert_ne!(changed, CLOCK57);
+        assert!(replay("ckgen6", "ckgen6", &changed, 57).is_err());
+    }
 }
 
 const OFF56: &str = include_str!("../../../verification/v56/c6-off.txt");

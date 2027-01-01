@@ -64,6 +64,11 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let clock = &rx["ckgen_v57"];
+    assert_eq!(clock["pure_rust"]["clock_supply"][2]["restored"], 10);
+    assert_eq!(clock["pure_rust"]["clock_supply"][2]["polls"], 250);
+    assert_eq!(clock["host_observed_target"], false);
+    assert_eq!(clock["c6_vendor_library"], false);
     let pair = &rx["pair_v56"];
     assert_eq!(pair["pure_rust"]["target_beacon_verified"], false);
     assert_eq!(

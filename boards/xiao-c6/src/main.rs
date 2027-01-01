@@ -129,6 +129,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "ckgen6-lab") {
+    "ckgen6"
 } else if cfg!(feature = "sync6-lab") {
     "sync6"
 } else if cfg!(feature = "buf6-lab") {
@@ -379,7 +381,9 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "sync6-lab") {
+                if cfg!(feature = "ckgen6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " ckgen6\n").as_bytes()
+                } else if cfg!(feature = "sync6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " sync6\n").as_bytes()
                 } else if cfg!(feature = "buf6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " buf6\n").as_bytes()
@@ -795,6 +799,13 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "ckgen6-lab")]
+            [b'S', b'5', b'7', b'C', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                let [pre, on, tail, restored, polls] =
+                    wifi[i][240..245].first_chunk::<5>().unwrap();
+                writeln!(tx, "CKGEN {i} {pre} {on} {tail} {restored} {polls}").unwrap();
             }
             #[cfg(feature = "sync6-lab")]
             [b'S', b'5', b'5', b'P', b'0'..=b'3'] => {

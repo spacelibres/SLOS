@@ -12,7 +12,7 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
-        "sync6" => Some(23),
+        "sync6" | "ckgen6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -135,7 +135,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 1 => 98303,
                 _ => 97791,
             };
-            if s.power != 10
+            if s.power != if mode == "ckgen6" && i == 1 { 14 } else { 10 }
                 || s.clocks != 131071
                 || s.forced != forced
                 || s.control != if p < 3 { 75 } else { 72 }

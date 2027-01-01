@@ -2849,4 +2849,39 @@ theorem pair56_volume : 16 * 256 = 4096 ∧ 2 * 16 * 256 = 8192 ∧
 #print axioms pair56_advance
 #print axioms pair56_volume
 
+/- PMU high nibble, under the explicit precondition RF_PWC[31:28] = 10.
+   Model a single bit-30 change and its inverse. The unobserved interior of
+   the hardware sampling intervals is outside this arithmetic model. -/
+def ck57Word (low gate : ℕ) := (10 + 4*gate) * 2^28 + low
+
+theorem ck57_rx_only (low gate : ℕ) (hl : low < 2^28) (hg : gate ≤ 1) :
+    ck57Word low gate < 2^32 ∧
+    ck57Word low gate / 2^28 % 2 = 0 ∧
+    ck57Word low gate / 2^29 % 2 = 1 ∧
+    ck57Word low gate / 2^30 % 2 = gate ∧
+    ck57Word low gate / 2^31 = 1 := by
+  unfold ck57Word
+  omega
+
+theorem ck57_restore (low : ℕ) (h : low < 2^28) :
+    ck57Word low 1 % 2^28 = low ∧
+    ck57Word low 1 - 2^30 = ck57Word low 0 := by
+  unfold ck57Word
+  omega
+
+theorem ck57_windows (i : ℕ) :
+    let power := if i = 2 then 14 else if i = 1 then 10 else 0
+    power % 2 = 0 ∧ (power / 4 % 2 = 1 ↔ i = 2) := by
+  by_cases h : i = 2
+  · subst i
+    decide
+  by_cases k : i = 1
+  · subst i
+    decide
+  simp [h,k]
+
+#print axioms ck57_rx_only
+#print axioms ck57_restore
+#print axioms ck57_windows
+
 end SLOS
