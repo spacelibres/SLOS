@@ -87,6 +87,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
         + (cfg!(feature = "pbus6-lab") as usize) * slos_rt::c6_pbus::WINDOW
         + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
+        + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -340,7 +341,7 @@ fn run(
                 let mut ends = {
                     let fixed = (cfg!(feature = "hold6-lab") && r[88] == 24)
                         || (cfg!(feature = "gaincode6-lab") && matches!(r[88], 23 | 24));
-                    let tracking = cfg!(feature = "track6-lab") && r[88] == 24;
+                    let tracking = slos_rt::c6_agc_watch::release(crate::MODE, r[88]);
                     front::meter::Ends::new(&mut r[231..], fixed, tracking)
                 };
                 let start = now();

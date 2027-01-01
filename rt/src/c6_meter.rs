@@ -257,10 +257,11 @@ pub fn trace_for_mode(
         || tail > 0x3ffff
         || (if matches!(
             mode,
-            "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
+            "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
         ) && matches!(i, 1 | 2)
         {
-            field(2)? != crate::c6_agc_watch::gate(mode == "track6" && i == 2)
+            field(2)?
+                != crate::c6_agc_watch::gate(crate::c6_agc_watch::release(mode, 22 + i as u32))
                 || Some(tail) != crate::c6_gain_plan::for_window(mode, i)
         } else {
             field(2)? == 241 && (i != 2 || tail != 201472)

@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.73 C6 分频控制](v73/README.md) · [实测](v73/c6-sdm6.txt) · [恢复](v73/sdm6-normal.txt)
+
 [0.0.72 C6 增益控制对照](v72/README.md) · [四个观察窗口](v72/c6-track6.txt) · [恢复](v72/track6-normal.txt)
 
 [0.0.71 C6 接收开关](v71/README.md) · [辅助选择](v71/c6-aux6.txt) · [参数选择](v71/c6-cfg6.txt)

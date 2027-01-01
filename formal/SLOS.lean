@@ -3300,4 +3300,28 @@ theorem agc72_gate : (241:ℕ) - 2^6 = 177 ∧ (100:ℕ) - 2^5 = 68 := by decide
 #print axioms agc72_counts
 #print axioms agc72_gate
 
+-- Stopped channel-6 divider observations. No statement about physical lock.
+theorem sdm73_fields (gate high flags status : ℕ) (hg : gate = 83 ∨ gate = 91)
+    (hh : high = 157 ∨ high = 221) (hf : flags < 256) (hs : status < 256) :
+    let word := gate*16777216 + high*65536 + flags*256 + status
+    word < 4294967296 ∧ word/16777216 = gate ∧ word/65536%256 = high ∧
+    word/256%256 = flags ∧ word%256 = status := by omega
+
+theorem sdm73_preserve :
+    (91:ℕ)/16 = 83/16 ∧ (91:ℕ)%8 = 83%8 ∧ (91:ℕ)-83 = 8 ∧
+    (221:ℕ)/128 = 157/128 ∧ (221:ℕ)%64 = 157%64 ∧ (221:ℕ)-157 = 64 := by decide
+
+theorem sdm73_recover (rank faults : ℕ) (hr : rank ≤ 3) (hf : faults ≤ 3) :
+    rank + faults + 1 ≤ 7 := by omega
+
+theorem sdm73_rounding :
+    let ticks := (37:ℕ) * 524288
+    let frac := (157*256+221)*8+7
+    frac * 60 = ticks+4 ∧ (frac-1)*60 + 56 = ticks := by decide
+
+#print axioms sdm73_fields
+#print axioms sdm73_preserve
+#print axioms sdm73_recover
+#print axioms sdm73_rounding
+
 end SLOS

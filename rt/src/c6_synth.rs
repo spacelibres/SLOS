@@ -1,5 +1,6 @@
 //! C6 synthesizer register model for a single receive-only channel.
 pub mod divider;
+pub mod sdm;
 /// Historical two-byte approximation. Kept for unchanged log replay.
 pub const CHANNEL6: u16 = ((37u32 * 65536 + 30) / 60) as u16;
 

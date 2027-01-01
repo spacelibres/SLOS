@@ -81,7 +81,7 @@ impl HeldRx {
             panic!("RX selector readback");
         }
         #[cfg(feature = "track6-lab")]
-        if profile == 24 {
+        if slos_rt::c6_agc_watch::release(crate::MODE, profile) {
             // Match only the inhibit field. Keep PBUS under manual ownership.
             let stopped = || {
                 mac(RX_CTL) == 0

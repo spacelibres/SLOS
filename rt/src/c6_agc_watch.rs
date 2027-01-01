@@ -26,7 +26,18 @@ pub fn push(row: &mut Row, raw: u32, inhibited: bool) {
     *n += 1;
 }
 
+pub fn release(mode: &str, profile: u32) -> bool {
+    matches!((mode, profile), ("track6", 24) | ("sdm6", 23 | 24))
+}
+
 pub fn parse(line: &str, i: usize) -> Option<Row> {
+    parse_for("track6", line, i)
+}
+
+pub fn parse_for(mode: &str, line: &str, i: usize) -> Option<Row> {
+    if !matches!(mode, "track6" | "sdm6") {
+        return None;
+    }
     let r: Row = crate::c6_reference::fields(line, "AGCW", i)?;
     let [n, min, max, first, last, changes, below, held] = r;
     if i >= 4
@@ -42,7 +53,7 @@ pub fn parse(line: &str, i: usize) -> Option<Row> {
         || below > n
         || (below == 0) != (min >= 70)
         || (below == n) != (max < 70)
-        || held != if i == 1 { n } else { 0 }
+        || held != if i == 1 && mode == "track6" { n } else { 0 }
     {
         return None;
     }

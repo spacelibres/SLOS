@@ -64,6 +64,17 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let sdm = &rx["sdm_v73"];
+    assert_eq!(sdm["status_changed_before_fraction"], true);
+    assert_eq!(sdm["same_active_routes"], true);
+    assert_eq!(sdm["same_endpoints"], true);
+    assert_eq!(
+        sdm["pure_rust"]["sdm"][1][1],
+        serde_json::json!([83, 221, 3, 4])
+    );
+    assert_eq!(sdm["pure_rust"]["synthesizer"]["lock"], "unknown");
+    assert_eq!(sdm["target_beacon_verified"], false);
+
     let agc = &rx["agc_watch_v72"];
     assert_eq!(agc["target_beacon_verified"], false);
     assert_eq!(agc["same_active_routes"], true);

@@ -17,6 +17,7 @@ const _: () = assert!(
             + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
             + (cfg!(feature = "pbus6-lab") as usize) * slos_rt::c6_pbus::WINDOW
             + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
+            + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
 );
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;

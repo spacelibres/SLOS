@@ -87,6 +87,7 @@ fn access<T>(op: impl FnOnce(&Ana) -> T) -> T {
     assert_eq!(clk.read().clk_i2c_mst_en().bit(), en);
     result
 }
+#[cfg(not(feature = "sdm6-lab"))]
 const DEFAULT: u16 = slos_rt::c6_synth::RESET;
 const NRX: usize = 0x600a_7848;
 fn scale(value: u32) {
@@ -122,6 +123,9 @@ fn coarse() -> u32 {
 // The caller passes row[26..]. Only sync6 reserves these four words.
 #[cfg(feature = "sync6-lab")]
 const CODE: usize = 236 - 26;
+#[cfg(feature = "sdm6-lab")]
+mod sdm;
+#[cfg(not(feature = "sdm6-lab"))]
 fn program(value: u16) -> bool {
     // Only changed fractional bytes. No analog gain, calibration or TX commands.
     assert!(matches!(value, DEFAULT | TARGET));
@@ -227,9 +231,14 @@ impl Radio {
                     panic!("unstable coarse control")
                 }
             }
+            #[cfg(not(feature = "sdm6-lab"))]
             let changed = program(TARGET);
+            #[cfg(feature = "sdm6-lab")]
+            let changed = sdm::apply(row, false);
             let check = snapshot();
             row[5..10].copy_from_slice(&check);
+            #[cfg(feature = "sdm6-lab")]
+            let applied = changed;
             #[cfg(feature = "sync6-lab")]
             let changed = {
                 row[CODE + 1] = coarse();
@@ -239,7 +248,11 @@ impl Radio {
                 || check[1] != 0x08000007 | (u32::from(TARGET) << 8)
                 || check[2] & 0x2f != 42
             {
+                #[cfg(not(feature = "sdm6-lab"))]
                 let recovered = program(DEFAULT) && baseline(snapshot(), reference);
+                #[cfg(feature = "sdm6-lab")]
+                let recovered =
+                    (!applied || sdm::apply(row, true)) && baseline(snapshot(), reference);
                 rf.modify(|_, w| w.xpd_pll_i2c().clear_bit());
                 assert!(recovered, "divider restore");
                 panic!("divider write")
@@ -270,6 +283,11 @@ impl Radio {
         if self.active {
             row[CODE + 2] = coarse();
         }
+        #[cfg(feature = "sdm6-lab")]
+        if self.active {
+            restored = sdm::apply(row, true) && baseline(snapshot(), self.reference);
+        }
+        #[cfg(not(feature = "sdm6-lab"))]
         if self.active {
             for _ in 0..2 {
                 if program(DEFAULT) && baseline(snapshot(), self.reference) {

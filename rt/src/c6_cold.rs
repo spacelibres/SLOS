@@ -14,9 +14,8 @@ pub fn first(mode: &str) -> Option<u32> {
     match mode {
         "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" | "analog6" | "index6"
         | "reverse6" | "bbadc6" | "rate6" | "rfpath6" | "bbseq6" | "bbrev6" | "bbread6"
-        | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" => {
-            Some(23)
-        }
+        | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
+        | "sdm6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -40,9 +39,10 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
     }
     if matches!(
         mode,
-        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
+        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
     ) {
-        enabled = [0xf1, crate::c6_agc_watch::gate(mode == "track6")];
+        enabled =
+            [23, 24].map(|p| crate::c6_agc_watch::gate(crate::c6_agc_watch::release(mode, p)));
     }
     let front = c6_wifi::verify_controls(phy, enabled, 0)?;
     let mut path = [[0; 12]; 4];
@@ -173,6 +173,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                         | "aux6"
                         | "cfg6"
                         | "track6"
+                        | "sdm6"
                 ) || (mode == "ckgen6" && i == 1)
                 {
                     14
@@ -184,10 +185,13 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || s.control
                     != if matches!(
                         mode,
-                        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
+                        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
                     ) || (mode == "hold6" && i == 1)
                     {
-                        crate::c6_agc_watch::control(mode == "track6" && i == 1)
+                        crate::c6_agc_watch::control(crate::c6_agc_watch::release(
+                            mode,
+                            23 + i as u32,
+                        ))
                     } else if p < 3 {
                         75
                     } else {
@@ -196,7 +200,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || (mode == "hold6" && i == 1 && s.selectors != 201472)
                 || (matches!(
                     mode,
-                    "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
+                    "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
                 ) && Some(s.selectors) != crate::c6_gain_plan::for_window(mode, i + 1))
                 || s.nrx != c6_synth::NRX6
                 || s.limits

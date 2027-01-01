@@ -55,7 +55,7 @@ fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result
     let host = host
         .lines()
         .map(|v| match v {
-            "WITNESS MISS" if matches!(version, 70 | 72) => Ok(json!({"observed":false})),
+            "WITNESS MISS" if matches!(version, 70 | 72 | 73) => Ok(json!({"observed":false})),
             _ => hold::witness(v),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -119,6 +119,46 @@ fn refuse_reordered_windows_and_mismatched_control_reads() {
     }
     verify71().unwrap();
 }
+const SDM: &str = include_str!("../../../../verification/v73/c6-sdm6.txt");
+pub(in crate::c6) fn verify73() -> Result<Value> {
+    let mut out = check(
+        "sdm6",
+        73,
+        SDM,
+        include_str!("../../../../verification/v73/host-sdm6.txt"),
+        include_str!("../../../../verification/v73/sdm6-normal.txt"),
+    )?;
+    let r = &out["pure_rust"]["routes"];
+    let same = (5..10).all(|i| r[i]["pbus"] == r[i + 5]["pbus"]);
+    let traces = &out["pure_rust"]["sdm"];
+    let early = traces[1][1][1] == traces[1][0][1] && traces[1][1][3] != traces[1][0][3];
+    let endpoints = [0, 3, 4, 7]
+        .into_iter()
+        .all(|i| traces[0][i] == traces[1][i]);
+    out["same_active_routes"] = json!(same);
+    out["same_endpoints"] = json!(endpoints);
+    out["status_changed_before_fraction"] = json!(early);
+    Ok(out)
+}
+
+#[test]
+fn reject_broken_sdm_evidence() {
+    for (before, after) in [
+        ("SDM 1 ", "SDM 2 "),
+        ("1406993156", "1541210880"),
+        ("1402798852", "1537016580"),
+        (
+            "AGCW 1 7500 127 127 127 127 0 0 0",
+            "AGCW 1 7500 127 127 127 127 0 0 7500",
+        ),
+        ("PHY 1 177 177", "PHY 1 241 241"),
+    ] {
+        assert!(SDM.contains(before));
+        assert!(replay("sdm6", "sdm6", &SDM.replacen(before, after, 1), 73).is_err());
+    }
+    verify73().unwrap();
+}
+
 const TRACK: &str = include_str!("../../../../verification/v72/c6-track6.txt");
 pub(in crate::c6) fn verify72() -> Result<Value> {
     let mut out = check(

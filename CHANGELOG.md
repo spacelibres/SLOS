@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.73 · 2027-01-02
+
+- 中文 · [C6 分频控制](verification/v73/README.md)实现停收时的单频分频切换、回读与异常恢复。在写目标值前已观察到状态 04，两组均未交付无线帧。
+- English · Added a bounded C6 divider transaction with rollback. Status 04 appeared before the target write. Neither trial delivered a wireless frame.
+- 日本語 · C6 の停止中の分周設定と復元を実装しました。目標値の書き込み前に状態 04 を確認しました。両区間とも受信は 0 件でした。
+
 ## 0.0.72 · 2027-01-02
 
 - 中文 · [C6 增益控制对照](verification/v72/README.md)固定接收选择，单独切换增益禁止位，增加逐窗统计与 MCP 回放。四窗状态码均为 127，MAC 未归还帧。

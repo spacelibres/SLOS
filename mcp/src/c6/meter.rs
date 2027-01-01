@@ -105,17 +105,25 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut watch = Vec::new();
-    if mode == "track6" && version == 72 {
+    let mut transitions = Vec::new();
+    if mode == "sdm6" && version == 73 {
+        for i in 1..=2 {
+            let data = slos_rt::c6_synth::sdm::parse(lines.next().ok_or("missing SDM trace")?, i)
+                .ok_or("invalid SDM gate, fraction or restore")?;
+            transitions.push(data.map(u32::to_be_bytes));
+        }
+    }
+    if matches!((mode, version), ("track6", 72) | ("sdm6", 73)) {
         for i in 0..4 {
             watch.push(
-                slos_rt::c6_agc_watch::parse(lines.next().ok_or("missing AGC watch")?, i)
+                slos_rt::c6_agc_watch::parse_for(mode, lines.next().ok_or("missing AGC watch")?, i)
                     .ok_or("invalid AGC watch")?,
             );
         }
     }
     let bus = matches!(
         (mode, version),
-        ("pbus6", 69) | ("rfsel6", 70) | ("aux6" | "cfg6", 71) | ("track6", 72)
+        ("pbus6", 69) | ("rfsel6", 70) | ("aux6" | "cfg6", 71) | ("track6", 72) | ("sdm6", 73)
     );
     let gaincode = bus || (mode == "gaincode6" && version == 68);
     let digital = gaincode || iq || (mode == "bbread6" && version == 66);
@@ -446,6 +454,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         result["live_inputs"] = json!(inputs);
         if !watch.is_empty() {
             result["agc_watch"] = json!(watch);
+            if !transitions.is_empty() {
+                result["sdm"] = json!(transitions);
+            }
         }
         if gaincode {
             result["routes"] = json!(routes);

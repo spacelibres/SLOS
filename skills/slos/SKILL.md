@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 divider transition** — Read `slos_c6_verify({}).sdm_v73` and the [board observations](https://github.com/spacelibres/SLOS/blob/main/verification/v73/README.md). Check both transitions, restoration, trigger order and manual receiver selectors. Status 04 preceded the fractional change in the gated trial. Keep lock unknown and measured frequency null without independent evidence. Never treat a status or host witness as a received C6 frame.
+
 - **C6 AGC observation** — Check `slos_c6_verify({}).agc_watch_v72` and the [four windows](https://github.com/spacelibres/SLOS/blob/main/verification/v72/README.md). Compare the two active PBUS sets, gate counts and raw seven-bit range. A host miss is inconclusive. A gate transition or a constant code cannot establish RF reception. Keep the route manual and restore the inhibit bit before releasing it.
 
 - **C6 receiver switches** — Inspect `slos_c6_verify({}).rx_switch_v71` and the [two board runs](https://github.com/spacelibres/SLOS/blob/main/verification/v71/README.md). In 0.0.71, aux6 and cfg6 implement the stopped auxiliary and parameter transitions. Compare the shared intermediate state and verify shutdown. Static parameter agreement across images does not prove a calibrated setting. Reject incomplete trials and RFSTOP. Keep the gain and sequencer memories untouched.
