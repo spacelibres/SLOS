@@ -6,7 +6,7 @@ const FILTER: usize = 0xe4;
 const RX_BUF: usize = 0x7c;
 
 pub(super) fn ready_first(r: &Row) -> bool {
-    r[88] == 22 || (cfg!(feature = "buf6-lab") && r[88] == 21)
+    matches!(r[88], 22..=24) || (cfg!(feature = "buf6-lab") && r[88] == 21)
 }
 
 fn stopped(head: u32, ready: u32) -> u32 {
@@ -56,7 +56,7 @@ impl Pending {
         Self {
             head,
             original,
-            selected: if matches!(r[88], 20..=22) {
+            selected: if matches!(r[88], 20..=24) {
                 passive(original)
             } else {
                 original

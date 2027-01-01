@@ -19,6 +19,7 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(feature = "sync6-lab", feature = "buf6-lab"),
     all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
@@ -128,6 +129,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "sync6-lab") {
+    "sync6"
 } else if cfg!(feature = "buf6-lab") {
     "buf6"
 } else if cfg!(feature = "ready6-lab") {
@@ -365,7 +368,9 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "buf6-lab") {
+                if cfg!(feature = "sync6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " sync6\n").as_bytes()
+                } else if cfg!(feature = "buf6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " buf6\n").as_bytes()
                 } else if cfg!(feature = "ready6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " ready6\n").as_bytes()
@@ -774,6 +779,20 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "sync6-lab")]
+            [b'S', b'5', b'2', b'G' | b'P' | b'T', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                let (tag, range) = match cmd[3] {
+                    b'G' => ("BBGATE", 202..211),
+                    b'P' => ("BBPRE", 211..221),
+                    _ => ("BBPOST", 221..231),
+                };
+                write!(tx, "{tag} {i}").unwrap();
+                for v in &wifi[i][range] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "ready6-lab")]
             [b'S', b'5', b'1', b'R', b'0'..=b'3'] => {

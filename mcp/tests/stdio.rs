@@ -523,7 +523,7 @@ fn real_stdio_all_tools() {
     assert_eq!(result(&r[8])["rf_verified"], false);
     assert_eq!(result(&r[8])["normal"]["samples"], 65536);
     assert_eq!(r[0]["result"]["protocolVersion"], "2025-11-25");
-    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(r[1]["result"]["tools"].as_array().unwrap().len(), 7);
     assert_eq!(result(&r[2])["device_access"], false);
     assert!((result(&r[3])["gain"].as_f64().unwrap() - 0.97480469).abs() < 1e-5);
     assert!(result(&r[4])["gain"].as_f64().unwrap() < 0.001);
@@ -557,4 +557,33 @@ fn reject_invalid_inputs_and_recover() {
         assert_eq!(entry["result"]["isError"], true);
     }
     assert_eq!(result(&r[6])["dropped_frames"], 0);
+}
+
+#[test]
+fn boundary_cannot_report_rf() {
+    let mut rows = Vec::new();
+    for i in 0..4 {
+        let active = usize::from(matches!(i, 1 | 2));
+        rows.push(format!(
+            "BBGATE {i} 0 {} 0 {} {} {} {} 0 0",
+            usize::from(i == 2) * 256,
+            10 * active,
+            10 * active,
+            2 * active,
+            2 * active
+        ));
+        rows.push(format!("BBPRE {i} 0 0 0 0 0 0 0 0 0 0"));
+        rows.push(format!("BBPOST {i} 1 0 0 0 0 65537 0 0 0 0"));
+    }
+    let mut inputs = start();
+    inputs.push(call("slos_c6_boundary", json!({"rows":rows})));
+    rows.swap(0, 3);
+    inputs.push(call("slos_c6_boundary", json!({"rows":rows})));
+    let r = exchange(&inputs);
+    let a = result(&r[1]);
+    assert_eq!(a["rf_verified"], false);
+    assert_eq!(a["windows"][2]["bb_reset"], true);
+    assert_eq!(a["windows"][2]["fields"][0]["ambiguous"], true);
+    assert_eq!(a["windows"][2]["fields"][5]["changed"], true);
+    assert_eq!(r[2]["result"]["isError"], true);
 }

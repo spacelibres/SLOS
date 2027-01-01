@@ -44,7 +44,7 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
 
 /// No index rows are accepted on either 0.0.47 image.
 pub fn passive47(records: [&str; 16], cold: &c6_cold::Audit) -> Option<Audit> {
-    if !matches!(cold.path[1][0], 9 | 11 | 13 | 15 | 17 | 19 | 21) {
+    if !matches!(cold.path[1][0], 9 | 11 | 13 | 15 | 17 | 19 | 21 | 23) {
         return None;
     }
     timers(&records, cold, 1_000, false)
@@ -276,7 +276,7 @@ pub fn transfer47(line: &str, i: usize, cold: &c6_cold::Audit) -> Option<[u32; 1
 /// selector values are assumed to follow a changing antenna signal.
 pub fn gates48(line: &str, i: usize, cold: &c6_cold::Audit) -> Option<[u32; 14]> {
     let g: [u32; 14] = fields(line, "GATES", i)?;
-    if !matches!(cold.path[1][0], 13 | 15 | 17 | 19 | 21) || i >= 2 {
+    if !matches!(cold.path[1][0], 13 | 15 | 17 | 19 | 21 | 23) || i >= 2 {
         return None;
     }
     let manual = cold.trial.steps[i][0] != 0;
@@ -297,7 +297,7 @@ pub fn transfer48(
     gates: [u32; 14],
 ) -> Option<[u32; 14]> {
     let r: [u32; 14] = fields(line, "AUTO", i)?;
-    if !matches!(cold.path[1][0], 13 | 15 | 17 | 19 | 21)
+    if !matches!(cold.path[1][0], 13 | 15 | 17 | 19 | 21 | 23)
         || i >= 2
         || r[0] != 0
         || r[1] != cold.trial.steps[i][3]

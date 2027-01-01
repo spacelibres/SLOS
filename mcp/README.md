@@ -1,6 +1,6 @@
 # SLOS MCP · 本地工具与 Skill
 
-`slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。六个工具只执行内置计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
+`slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
 ## Setup
 
@@ -32,6 +32,7 @@ Open a new session and ask `$slos` to verify the recorded trials. To remove this
 | `slos_filter_response` | `{"ratio":0.0625}` | Synthetic complex tone at a multiple of output frequency in [0, 2048]. Reports quantized gain from the portable Rust filter |
 | `slos_queue_trial` | `{"pause_frames":32}` | Stop servicing the actual eight-slot Rust queue for 0–512 candidate arrivals after frame 256. Drain immediately after the pause |
 | `slos_sweep` | `{}` | Compute 64 deterministic tones at ticks 1–64 in units of output rate / 16. The folding metric covers only the tested bins within 2 ticks of harmonics 1–4. Separate fields `eighth_gain` and `eighth_peak` cover ticks 126–130. `sixteenth_gain` and `sixteenth_peak` cover ticks 254–258. `thirty_second_gain` and `thirty_second_peak` cover ticks 510–514. `sixty_fourth_gain` and `sixty_fourth_peak` cover ticks 1022–1026 |
+| `slos_c6_boundary` | `{"rows":[...]}` | Check 12 public counter rows from sync6 in window order. No frame or synchronization claims. |
 | `slos_c6_verify` | `{}` | Recheck [C6 v20](../verification/v20/README.md) timer, ADC delivery, LP counts, watchdog and five all-zero digital windows. The nested `path_v21` also verifies [22 path controls](../verification/v21/README.md), including 15 expected timeouts, and the subsequent HP/LP run. The `clock_v22` field checks [clock controls](../verification/v22/README.md), timer differences and the subsequent ADC audit. [C6 v23](../verification/v23/README.md) adds `sense_v23` for eight estimator timeouts and `usb_v23` for the endpoint stall and HP/LP progress. [C6 v24](../verification/v24/README.md) adds `gate_v24` for RX clock state, constant words, FE reset and route timeouts. No raw samples or live device access |
 | `slos_verify` | `{}` | Recompute [recorded v19](../verification/v19/README.md) counters, timing, loss and all three independent recoveries. See `s3_v26` for the six-pause test and tagged console aggregates. No access to live hardware |
 
@@ -150,3 +151,7 @@ Read `slos_c6_verify({}).rx_v50` for [the queue and filter trial](../verificatio
 ### 0.0.51
 
 Use `slos_c6_verify({}).rx_v51` to replay [READY and RX buffer trials](../verification/v51/README.md). Read `initial_build` separately from `trials` (ready6 and buf6). Within each trial inspect `queues[1..=2].checkpoints` in the order given by the top-level `checkpoints` list. Compare `ready`, `rx_enabled`, `buffer_low` and `disable_mask` with `layers` and `matched_beacons`. Only validated target frames in final builds count for `rf_verified`. The tool has no live board access.
+
+### 0.0.52
+
+Give `slos_c6_boundary` only the 12 lines starting with BBGATE, BBPRE or BBPOST from one sync6 run, three lines per window in that order. The output separates the two reads at each endpoint. Inspect ambiguous fields before changed fields. Neither result establishes counter enablement, source identity, synchronization or reception. Input is limited to aggregate rows, with no paths, credentials or packet bytes. See the [field table](../verification/v52/README.md).

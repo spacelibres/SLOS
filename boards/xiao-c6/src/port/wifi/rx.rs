@@ -4,7 +4,7 @@ use core::sync::atomic::{Ordering::SeqCst, fence};
 unsafe extern "C" {
     static mut _reserve_start: [u32; 65536];
 }
-const SIZE: usize = 1700;
+const SIZE: usize = slos_rt::c6_wifi::RX_CAPACITY;
 const SLOT: usize = 0x20000;
 const MARK: u32 = 0x3cac_69e1;
 const OWN: u32 = (1 << 31) | ((SIZE as u32) << 14) | SIZE as u32;
@@ -61,50 +61,48 @@ impl Chain {
             let d = FIRST + i * 32;
             let buf = BUFFER + i * PITCH;
             let ctrl = self.load(d);
-            let n = ((ctrl >> 14) & 0x3fff) as usize;
-            let returned =
-                ctrl >> 30 == 1 && ctrl & 0x3fff == SIZE as u32 && (1..=SIZE).contains(&n);
-            if returned {
-                status[0] |= 1 << i;
-            } else if ctrl != OWN {
-                // Unknown ownership/length must never count as completion.
-                status[0] |= 1 << (6 + i);
-            }
-            if self.load(d + 4) != (self.base + buf) as u32
-                || self.load(d + 8) != if i == 0 { self.address() + 32 } else { 0 }
-            {
+            let intact = self.load(d + 4) == (self.base + buf) as u32
+                && self.load(d + 8) == if i == 0 { self.address() + 32 } else { 0 };
+            if !intact {
                 status[0] |= 1 << (i + 2);
             }
             if (0..SIZE).step_by(4).any(|j| self.load(buf + j) != 0) {
                 status[0] |= 1 << (i + 4);
             }
-            if returned {
-                // SAFETY: RX is quiescent, use only the known local buffer.
-                let bytes =
-                    unsafe { core::slice::from_raw_parts((self.base + buf) as *const u8, n) };
-                #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
-                {
-                    status[5 + i] = n as u32;
-                    if let Some((len, valid)) = slos_rt::c6_wifi::length_and_fcs(bytes) {
-                        status[7 + i] = len;
-                        status[9] |= u32::from(valid) << i;
-                    }
-                }
-                match slos_rt::c6_wifi::classify(bytes) {
-                    Some(slos_rt::c6_wifi::Kind::Data) => status[1] |= 1 << i,
-                    Some(slos_rt::c6_wifi::Kind::Beacon) if cfg!(feature = "phy-lab") => {
-                        status[3] |= 1 << i;
-                        #[cfg(any(feature = "gain-lab", feature = "ref6-lab"))]
-                        if slos_rt::c6_wifi::beacon_channel(bytes) == Some(6) {
-                            status[4] |= 1 << i;
-                            #[cfg(feature = "beacon6-lab")]
-                            if slos_rt::c6_wifi::target_beacon(bytes, _target) {
-                                status[10] |= 1 << i;
-                            }
+            if !intact || ctrl == OWN {
+                continue;
+            }
+            // SAFETY: reset is complete. Only borrow the initialized, fixed local
+            // array. Neither address nor slice length is supplied by hardware.
+            let receipt = unsafe {
+                let slot = &*core::ptr::without_provenance::<[u8; SIZE]>(self.base + buf);
+                slos_rt::c6_wifi::retired(ctrl, slot, _target)
+            };
+            let Some(report) = receipt else {
+                status[0] |= 1 << (6 + i);
+                continue;
+            };
+            status[0] |= 1 << i;
+            #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
+            {
+                status[5 + i] = report.written;
+                status[7 + i] = report.frame_len;
+                status[9] |= u32::from(report.valid_fcs) << i;
+            }
+            match report.kind {
+                Some(slos_rt::c6_wifi::Kind::Data) => status[1] |= 1 << i,
+                Some(slos_rt::c6_wifi::Kind::Beacon) if cfg!(feature = "phy-lab") => {
+                    status[3] |= 1 << i;
+                    #[cfg(any(feature = "gain-lab", feature = "ref6-lab"))]
+                    if report.channel == Some(6) {
+                        status[4] |= 1 << i;
+                        #[cfg(feature = "beacon6-lab")]
+                        if report.target {
+                            status[10] |= 1 << i;
                         }
                     }
-                    _ => {}
                 }
+                _ => {}
             }
         }
         for off in (0..SLOT).step_by(4) {

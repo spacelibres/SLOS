@@ -95,3 +95,45 @@ fn same_descriptor() {
         assert!(matched49(s, 0, setup, l, phy).is_none());
     }
 }
+
+#[test]
+fn retired_slot() {
+    use slos_rt::c6_wifi::{Kind, RX_CAPACITY, retired};
+    let mut slot = [0; RX_CAPACITY];
+    let bytes = dma(&build(b"unit", &[3, 1, 6]));
+    let n = bytes.len();
+    slot[..n].copy_from_slice(&bytes);
+    let descriptor = |len: usize| (1u32 << 30) | ((len as u32) << 14) | RX_CAPACITY as u32;
+    let ctrl = descriptor(n);
+    let r = retired(ctrl, &slot, b"unit").unwrap();
+    assert!(r.target && r.valid_fcs);
+    assert_eq!(r.kind, Some(Kind::Beacon));
+    assert_eq!(r.channel, Some(6));
+    assert_eq!(r.frame_len, n as u32 - 92);
+    assert_eq!(r.written, n as u32);
+    assert!(!retired(ctrl, &slot, b"uni").unwrap().target);
+    for bad in [
+        ctrl ^ (1 << 31),
+        ctrl ^ (1 << 30),
+        ctrl ^ 1,
+        descriptor(0),
+        descriptor(RX_CAPACITY + 1),
+    ] {
+        assert!(retired(bad, &slot, b"unit").is_none());
+    }
+    for len in 1..n {
+        let short = retired(descriptor(len), &slot, b"unit").unwrap();
+        assert!(!short.valid_fcs && !short.target && short.kind.is_none());
+    }
+    slot[n - 1] ^= 1;
+    let bad = retired(ctrl, &slot, b"unit").unwrap();
+    assert_eq!(bad.frame_len, r.frame_len);
+    assert!(!bad.valid_fcs && !bad.target && bad.kind.is_none());
+    let mut data = [0; 32];
+    data[0] = 8;
+    let bytes = dma(&data);
+    slot[..bytes.len()].copy_from_slice(&bytes);
+    let good = retired(descriptor(bytes.len()), &slot, b"unit").unwrap();
+    assert!(good.valid_fcs && !good.target);
+    assert_eq!(good.kind, Some(Kind::Data));
+}

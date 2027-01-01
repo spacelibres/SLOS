@@ -9,6 +9,49 @@ pub enum Kind {
     Data,
     Beacon,
 }
+/// Fixed C6 lab slot. This is a candidate DMA format, not the SDK callback.
+pub const RX_CAPACITY: usize = 1700;
+
+/// Receipt from one retired slot. No frame bytes or identifiers are retained.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Receipt {
+    pub written: u32,
+    pub frame_len: u32,
+    pub valid_fcs: bool,
+    pub kind: Option<Kind>,
+    pub channel: Option<u8>,
+    pub target: bool,
+}
+
+/// The board caller must establish quiescence, pointer integrity and slot
+/// ownership of the backing memory before obtaining a shared reference.
+/// A returned descriptor can still have a malformed envelope or bad FCS.
+pub fn retired(ctrl: u32, slot: &[u8; RX_CAPACITY], target: &[u8]) -> Option<Receipt> {
+    let written = (ctrl >> 14) & 0x3fff;
+    if ctrl >> 30 != 1
+        || (ctrl & 0x3fff) != RX_CAPACITY as u32
+        || !(1..=RX_CAPACITY as u32).contains(&written)
+    {
+        return None;
+    }
+    let mut out = Receipt {
+        written,
+        ..Receipt::default()
+    };
+    if let Some(mpdu) = envelope(&slot[..written as usize]) {
+        out.frame_len = mpdu.len() as u32;
+        if let Some(body) = checked_mpdu(mpdu) {
+            out.valid_fcs = true;
+            out.kind = classify_body(body);
+            if out.kind == Some(Kind::Beacon) {
+                out.channel = body_channel(body);
+                out.target = out.channel == Some(6) && crate::beacon::matches(body, target);
+            }
+        }
+    }
+    Some(out)
+}
+
 pub fn rx_fcs(bytes: &[u8]) -> bool {
     classify(bytes) == Some(Kind::Data)
 }

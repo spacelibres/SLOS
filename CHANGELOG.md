@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.52 · 2027-01-01
+
+- 中文 · [C6 离线验证](verification/v52/README.md)新增独立数字基带复位实验、十项接收统计双读和同一描述符的长度与 FCS 校验。MCP 新增 slos_c6_boundary。实机待验证。
+- English · Added a C6 digital baseband reset comparison, ten paired RX projections, a checked retired-slot parser and offline MCP analysis. No live trial.
+- 日本語 · デジタルベースバンドのリセット比較、10 項目の受信統計の再読、記述子単位の検査と MCP ツールを追加しました。実機検証は未実施です。
+
 ## 0.0.51 · 2027-01-01
 
 - 中文 · [C6 只收实测](verification/v51/README.md)分别验证 READY 顺序和接收缓冲区低字节清零及恢复。新增四阶段读回、主机拒绝错误顺序、MCP 离线核验和八项 Lean 引理。没有收到原始帧。

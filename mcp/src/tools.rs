@@ -31,6 +31,12 @@ pub fn list() -> Vec<Value> {
             json!([]),
         ),
         (
+            "slos_c6_boundary",
+            "Audit the 12 public BBGATE/BBPRE/BBPOST rows of one C6 sync6 run. No credentials, raw packets, files or device access. Counters alone cannot verify RF.",
+            json!({"rows":{"type":"array","minItems":12,"maxItems":12,"items":{"type":"string","maxLength":207}}}),
+            json!(["rows"]),
+        ),
+        (
             "slos_c6_verify",
             "Replay C6 READY order and RX buffer restoration at four checkpoints. Replay early queue publication, passive filter restoration and per-frame interface mask counts. Replay targeted C6 beacons, vendor callback counts and pure Rust DMA/FCS separately. Replay the independent vendor WPA2/DHCP receipt separately from pure Rust receiver controls and shared ranking. Replay opposite C6 preset orders, RX queue observations and DSSS stage times. Replay C6 gain release order, deferred sweeps, historical differences, SRAM outliers and fixed DSSS costs. Replay C6 SRAM selection, cycle decimation, independent descriptor, length and FCS checks and cached DSSS timings. Replay C6 route rotations, lane statistics, three burst searches and normal restore. Replay C6 untuned selector, Wi-Fi gate, clock and MAC-ready comparisons plus ranked burst timings. Replay digital cursor rates, exact word periods and isolated burst timing. Replay separate synthetic DSSS tests and two cold-start RX end surveys. Replay C6 CCA timer edges, 79 gain projections and RX status across three RAM loads. Replay six C6 receiver clock and AGC profiles after operator-reported power removal. Replay separate C6 vendor passive scans and SLOS pre/post receiver observations. Verify staging ports and receiver limit recovery. Replay C6 gain index response, reference recovery, channel 6 beacon counts and comparator samples. Verify C6 synthesizer divider and NRX readback (lock unknown), receiver off/on controls and beacon counts, digital MAC readiness and RX queue readbacks, USB 802.11 data frame summaries (no air link), HP and LP telemetry, digital windows, clock, path, RX selectors, circular cursor, two-bank handoff, LP queue loss, four-batch recovery checkpoints, FE clock controls and accumulator comparisons, RX latch trials, prefilter, block sums and synthetic controls, ABBA, estimator, USB backpressure and watchdog evidence. No live device access.",
             json!({}),
@@ -71,6 +77,24 @@ pub fn call(name: &str, args: &Value) -> Result<Value> {
                 .ok_or("pause_frames must be an integer from 0 to 512")?;
             queue(pause as u32)
         }
+        "slos_c6_boundary" if len == 1 => {
+            let rows = args["rows"]
+                .as_array()
+                .filter(|x| x.len() == 12)
+                .ok_or("expected four groups of three rows")?;
+            let mut lines = [""; 12];
+            for (dest, src) in lines.iter_mut().zip(rows) {
+                *dest = src
+                    .as_str()
+                    .filter(|s| {
+                        s.len() <= 207
+                            && s.bytes()
+                                .all(|b| b == b' ' || b.is_ascii_uppercase() || b.is_ascii_digit())
+                    })
+                    .ok_or("expected one aggregate row")?;
+            }
+            boundary(lines)
+        }
         "slos_c6_verify" if len == 0 => crate::c6::verify(),
         "slos_sweep" if len == 0 => Ok(sweep()),
         "slos_verify" if len == 0 => crate::evidence::verify(),
@@ -78,6 +102,7 @@ pub fn call(name: &str, args: &Value) -> Result<Value> {
         | "slos_filter_response"
         | "slos_queue_trial"
         | "slos_verify"
+        | "slos_c6_boundary"
         | "slos_c6_verify"
         | "slos_sweep" => Err("unexpected parameters"),
         _ => Err("unknown tool"),
@@ -181,4 +206,28 @@ fn sweep() -> Value {
     let peak = eighth.iter().copied().fold(0.0_f64, f64::max);
     json!({"interpolated_gain":fine,"interpolated_peak":fine_peak,"sixty_fourth_gain":band64,"sixty_fourth_first_tick":1022,"sixty_fourth_peak":peak64,"thirty_second_gain":band32,"thirty_second_first_tick":510,"thirty_second_peak":peak32,"sixteenth_first_tick":254,"sixteenth_gain":sixteenth,"sixteenth_peak":peak16,"eighth_first_tick":126,"eighth_gain":eighth,"eighth_peak":peak,"source":"synthetic integer vectors","first_tick":1,"ticks_per_output_rate":16,
         "gain":points,"peak_folded_gain_over_sampled_bins":worst,"rf_verified":false})
+}
+
+pub(crate) fn boundary(lines: [&str; 12]) -> Result<Value> {
+    use slos_rt::c6_sync::{NAMES, verify};
+    let mut windows = Vec::new();
+    for (i, group) in lines.as_chunks::<3>().0.iter().enumerate() {
+        let audit = verify(*group, i).ok_or("invalid C6 counter row or order")?;
+        let fields: Vec<_> = NAMES
+            .into_iter()
+            .enumerate()
+            .map(|(j, name)| {
+                let pair = |x: u32| [x & 65535, x >> 16];
+                json!({"name":name,"pre":pair(audit.before[j]),"post":pair(audit.after[j]),
+                "changed":audit.changed&(1<<j)!=0,"ambiguous":audit.ambiguous&(1<<j)!=0})
+            })
+            .collect();
+        windows.push(json!({"window":i,"bb_reset":audit.controls[1]==256,
+            "power":[audit.controls[3],audit.controls[4]],"bb_config":&audit.controls[5..7],
+            "counter_control":&audit.controls[7..],"fields":fields}));
+    }
+    Ok(
+        json!({"windows":windows,"live_access":false,"counter_enable_verified":false,
+        "phy_sync_verified":false,"rf_verified":false,"source":"supplied aggregate rows"}),
+    )
 }

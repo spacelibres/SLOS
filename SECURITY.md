@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.51 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.52 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -210,3 +210,7 @@ The queue6 RAM image requires approval for channel 6 RX, clocks, gain, queue and
 ### 0.0.51
 
 The ready6 and buf6 RAM labs require explicit receiver and buffer approval. Both sample global control and interrupt fields without writing them. Only buf6 in window 2 clears the observed RX buffer byte after checking the stopped, empty queue and the reset byte 12. Restore that byte with RX stopped and verify it again after reset. Do not enable automatic replies, association, transmission, radio calibration or binary wireless libraries. The private USB input contains only the network name. The aggregate logs do not certify silence or authenticate an AP.
+
+### 0.0.52
+
+The sync6 experiment pulses only the digital Wi-Fi baseband reset, with RF power off and no queue published. Require explicit authorization for live tests. Never write statistics controls or infer reception from them. A corrupt descriptor pointer prevents parsing that slot. The new offline MCP tool accepts only typed aggregate rows and cannot touch the board or certify a physical signal.

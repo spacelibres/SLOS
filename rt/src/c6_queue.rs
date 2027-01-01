@@ -132,11 +132,24 @@ pub fn reference(log: &str) -> Option<Reference> {
 /// low byte and timing field. Check restoration against the initial byte.
 /// A zero disable mask cannot by itself establish that frames reached DMA.
 pub fn ready51(line: &str, i: usize, buffer_trial: bool) -> Option<[[u32; 5]; 4]> {
+    checkpoints(
+        line,
+        i,
+        i == 2 || (buffer_trial && i == 1),
+        buffer_trial && i == 2,
+    )
+}
+
+pub(crate) fn checkpoints(
+    line: &str,
+    i: usize,
+    ready_first: bool,
+    change: bool,
+) -> Option<[[u32; 5]; 4]> {
     let row: [u32; 20] = crate::c6_reference::fields(line, "READYRX", i)?;
     let stages = core::array::from_fn(|j| core::array::from_fn(|k| row[5 * j + k]));
-    let flags = [u32::from(i == 2 || (buffer_trial && i == 1)), 5, 5, 1];
+    let flags = [u32::from(ready_first), 5, 5, 1];
     let saved = row[3];
-    let change = buffer_trial && i == 2;
     let armed = if change { 0 } else { saved };
     (i < 4
         && (!change || saved == 12)

@@ -2655,4 +2655,51 @@ theorem buf51_restore (saved current : ℕ) :
 #print axioms buf51_clear
 #print axioms buf51_restore
 
+-- Each pair is read while RX is stopped. These are arithmetic invariants
+-- on the report, with no assumption of statistical enablement or RF sync.
+theorem boundary52_pair (a b : ℕ) (ha : a < 65536) (hb : b < 65536) :
+    let word := a + 65536*b
+    word < 4294967296 ∧ word % 65536 = a ∧ word / 65536 = b := by
+  dsimp
+  omega
+
+theorem boundary52_slots (stage field : ℕ) (hs : stage < 2) (hf : field < 10) :
+    210 < 211 + 10*stage + field ∧ 211 + 10*stage + field < 231 := by omega
+
+theorem boundary52_unique (s t i j : ℕ) (hi : i < 10) (hj : j < 10)
+    (h : 211+10*s+i = 211+10*t+j) : s = t ∧ i = j := by omega
+
+theorem boundary52_repeat (a b c d : ℕ)
+    (h1 : a = b) (h2 : c = d) (h3 : a + 65536*b ≠ c + 65536*d) :
+    a ≠ c ∧ b ≠ d := by omega
+
+theorem boundary52_off (p : ℕ) (h : p = 0 ∨ p = 10) :
+    p % 2 = 0 ∧ p / 4 % 2 = 0 := by omega
+
+theorem boundary52_inconclusive (x : ℕ) :
+    ∃ y : ℕ, y ≠ x ∧ y % 1024 = x % 1024 ∧ y % 65536 = x % 65536 := by
+  exact ⟨x + 65536, by omega⟩
+
+#print axioms boundary52_pair
+#print axioms boundary52_slots
+#print axioms boundary52_unique
+#print axioms boundary52_repeat
+#print axioms boundary52_off
+#print axioms boundary52_inconclusive
+
+-- Candidate C6 descriptor with EOF, CPU ownership and fixed slot capacity.
+theorem boundary52_descriptor (n : ℕ) (hn : 1 ≤ n ∧ n ≤ 1700) :
+    let word := 1073741824 + 16384*n + 1700
+    word / 1073741824 = 1 ∧ word % 16384 = 1700 ∧
+      word / 16384 % 16384 = n := by
+  dsimp
+  omega
+
+theorem boundary52_envelope (written extra frame : ℕ)
+    (hw : written ≤ 1700) (hf : 28 ≤ frame) (h : 92 + extra + frame ≤ written) :
+    extra ≤ 1580 ∧ frame ≤ 1608 ∧ 92 + extra + (frame - 4) + 4 ≤ written := by omega
+
+#print axioms boundary52_descriptor
+#print axioms boundary52_envelope
+
 end SLOS

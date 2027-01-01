@@ -6,6 +6,8 @@ mod queue;
 mod rx;
 #[cfg(feature = "ref6-lab")]
 mod snapshot;
+#[cfg(feature = "sync6-lab")]
+mod sync;
 #[cfg(feature = "synth-lab")]
 mod synth;
 #[cfg(feature = "tap6-lab")]
@@ -118,6 +120,8 @@ fn run(
         return;
     }
     r[3] = 1;
+    #[cfg(feature = "sync6-lab")]
+    sync::prepare(sys, r);
     #[cfg(feature = "split6-lab")]
     {
         front::split::untuned(sys, r);
@@ -194,7 +198,7 @@ fn run(
         match r[88] {
             6..=12 => 5,
             13..=17 => 3,
-            18..=22 => 5,
+            18..=24 => 5,
             p => p,
         },
     );
@@ -242,6 +246,8 @@ fn run(
         delay(5);
         r[7] = read(RX_NEXT);
         if r[6] == 0x800000 | ptr && (r[7] == 0 || r[7] == ptr) {
+            #[cfg(feature = "sync6-lab")]
+            sync::sample(sys, r, false);
             write(RX_CTL, 1);
             delay(10);
             if read(RX_CTL) == 0 {
@@ -374,6 +380,8 @@ fn run(
     }
     #[cfg(feature = "queue6-lab")]
     pending.withdraw(r);
+    #[cfg(feature = "sync6-lab")]
+    sync::sample(sys, r, true);
     #[cfg(feature = "ready6-lab")]
     queue::checkpoint(r, 3);
     #[cfg(feature = "cold6-lab")]
@@ -512,7 +520,9 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "ready6-lab") {
+            let first = if cfg!(feature = "sync6-lab") {
+                23
+            } else if cfg!(feature = "ready6-lab") {
                 21
             } else if cfg!(feature = "queue6-lab") {
                 19
