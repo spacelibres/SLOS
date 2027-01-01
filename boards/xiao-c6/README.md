@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.38
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.39
 
-[实测与边界](../../verification/v35/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v39/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -11,6 +11,8 @@ cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先
 For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+0.0.39 的 cold6-lab、clock6-lab、agc6-lab 面向完全断电后两组时钟均未开启的专用 C6。仅在获得本次信道 6 单频只收、时钟与增益授权后按 RAM 流程实验。保留 GPIO3 和 GPIO14，等 2.1 秒再读报告。每个镜像独立加载，最后恢复普通镜像。[六组对照](../../verification/v39/README.md)
 
 0.0.38 的 ref6-lab 固定信道 6，仅在已获单频与增益授权的专用 XIAO C6 上使用。保留 GPIO3 和 GPIO14。按下方 RAM 流程加载，等待 2.1 秒，再运行 `slos-c6 $port --ref6`，结束后恢复普通 RAM 固件。官方对照为单独授权的独立程序。见[同板报告](../../verification/v38/README.md)。
 
@@ -64,6 +66,9 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features cold6-lab` | `--cold6` | Profiles 0–1. Zero initial clocks. Receive-only permission required for all three builds. |
+| `--features clock6-lab` | `--clock6` | Profiles 2–3. Compare force-on and front-end controls. |
+| `--features agc6-lab` | `--agc6` | Profiles 4–5. Compare limits and saturation settings. No table write. |
 | `--features ref6-lab` | `--ref6` | Authorized channel 6 and gain observations. Reserve GPIO3 and GPIO14. Wait 2.1 s. No table write, vendor library or TX |
 | `--features table6-lab` | `--table6` | Same consent and pins as gain6-lab. Wait 2.1 s. Stage and restore, check four limit fields. No entry commit or TX |
 | `--features gain-lab` | `--gain` | Authorized XIAO C6 only. Reserve GPIO3 and GPIO14. Wait 2.1 s. Index and recovery checks without tuning |
@@ -111,6 +116,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+0.0.39 では電源再投入後の専用基板で受信設定を比較します。チャネル 6 の受信、クロックと利得の操作には事前の許可が必要です。RAM のみを使い、終了後に通常版へ戻します。
 
 0.0.38 の ref6-lab はチャネル 6 の受信状態を記録します。専用機で許可を得てから RAM にロードし、通常版に戻してください。
 

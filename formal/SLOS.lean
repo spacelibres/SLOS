@@ -2071,4 +2071,41 @@ theorem ref38_restore {α : Type} (a b : Fin 4194304 → α) (h : ∀ i, a i = b
 #print axioms ref38_sector
 #print axioms ref38_restore
 
+-- Six fixed profiles, two powered windows per boot, 12 words per report.
+theorem cold39_profiles (b i : ℕ) (hb : b < 3) (hi : i < 2) :
+    2*b+i < 6 ∧ (2*b+i)/2 = b ∧ (2*b+i)%2 = i := by omega
+
+theorem cold39_unique (b c i j : ℕ) (hi : i < 2) (hj : j < 2)
+    (h : 2*b+i = 2*c+j) : b=c ∧ i=j := by omega
+
+theorem cold39_commands (k : ℕ) (lo : 119 ≤ k) (hi : k ≤ 122) :
+    k - 119 < 4 ∧ 119 + (k - 119) = k ∧ 118 < k := by omega
+
+theorem cold39_row (i : ℕ) (h : i < 12) :
+    87 < 88+i ∧ 88+i < 100 := by omega
+
+-- Projection of the force word. The two named bits are the only differences.
+theorem cold39_force :
+    (131071 : ℕ) - 2^15 = 98303 ∧ 98303 - 2^9 = 97791 ∧
+    97791 + 2^9 + 2^15 = 131071 := by decide
+
+theorem cold39_bias (v : ℤ) (lo : -128 ≤ v) (hi : v ≤ 127) :
+    0 ≤ v+128 ∧ v+128 < 256 ∧ v+128-128=v := by omega
+
+theorem cold39_polls (ok bad : ℕ) (h : ok+bad = 250) (a : ok = 250) :
+    bad = 0 := by omega
+
+theorem cold39_no_fcs (returned data beacon channel : ℕ)
+    (h : data+beacon ≤ returned) (c : channel ≤ beacon) (z : returned = 0) :
+    data=0 ∧ beacon=0 ∧ channel=0 := by omega
+
+#print axioms cold39_profiles
+#print axioms cold39_unique
+#print axioms cold39_commands
+#print axioms cold39_row
+#print axioms cold39_force
+#print axioms cold39_bias
+#print axioms cold39_polls
+#print axioms cold39_no_fcs
+
 end SLOS

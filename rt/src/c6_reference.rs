@@ -12,7 +12,7 @@ pub struct Sample {
     pub selectors: u32,
     pub agc: u32,
 }
-fn fields<const N: usize>(line: &str, tag: &str, i: usize) -> Option<[u32; N]> {
+pub(crate) fn fields<const N: usize>(line: &str, tag: &str, i: usize) -> Option<[u32; N]> {
     let mut w = line.split_ascii_whitespace();
     if w.next()? != tag || w.next()?.parse::<usize>().ok()? != i {
         return None;
@@ -23,7 +23,7 @@ fn fields<const N: usize>(line: &str, tag: &str, i: usize) -> Option<[u32; N]> {
     }
     w.next().is_none().then_some(out)
 }
-fn parse(line: &str, i: usize, j: usize) -> Option<Sample> {
+pub(crate) fn parse(line: &str, i: usize, j: usize) -> Option<Sample> {
     let [
         pos,
         us,

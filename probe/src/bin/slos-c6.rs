@@ -522,6 +522,9 @@ fn main() -> Result<()> {
         Some("--gain6") => "gain6",
         Some("--table6") => "table6",
         Some("--ref6") => "ref6",
+        Some("--cold6") => "cold6",
+        Some("--clock6") => "clock6",
+        Some("--agc6") => "agc6",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -560,12 +563,29 @@ fn main() -> Result<()> {
     }
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
+    let cold = slos_rt::c6_cold::first(mode).is_some();
+    let mut path_rows = Vec::new();
+    if mode != "stall" {
+        for k in b'w'..=b'z' {
+            let cmd = [b'S', b'L', b'O', b'S', k];
+            let line = request(p, &cmd)?;
+            if cold {
+                if request(p, &cmd)? != line {
+                    return Err("unstable path".into());
+                }
+                println!("{line}");
+                path_rows.push(line);
+            } else if line != "DENY" {
+                return Err("unexpected path".into());
+            }
+        }
+    }
     let mut observations = Vec::new();
     if mode != "stall" {
         for k in b'o'..=b'v' {
             let cmd = [b'S', b'L', b'O', b'S', k];
             let line = request(p, &cmd)?;
-            if mode == "ref6" {
+            if cold || mode == "ref6" {
                 if request(p, &cmd)? != line {
                     return Err("unstable reference".into());
                 }
@@ -623,7 +643,7 @@ fn main() -> Result<()> {
         }
     }
     let mut retained = false;
-    if matches!(mode, "synth" | "gain6" | "table6" | "ref6") {
+    if cold || matches!(mode, "synth" | "gain6" | "table6" | "ref6") {
         let mut records = Vec::new();
         for cmd in synth {
             let row = request(p, cmd)?;
@@ -635,13 +655,16 @@ fn main() -> Result<()> {
         if request(p, b"SLOS9")? != nrx {
             return Err("unstable NRX".into());
         }
-        let verify = if mode == "ref6" {
+        let verify = if cold || mode == "ref6" {
             slos_rt::c6_synth::verify_reference
         } else {
             slos_rt::c6_synth::verify
         };
         let div = verify(core::array::from_fn(|i| records[i].as_str()), &nrx)
             .ok_or("invalid divider evidence")?;
+        if cold && !records[0].starts_with("SYN 0 99 ") {
+            return Err("unexpected reference clock".into());
+        }
         retained = mode == "ref6" && records[0].starts_with("SYN 0 107 ");
         println!("{div}");
         for (cmd, row) in synth.iter().zip(&records) {
@@ -656,7 +679,7 @@ fn main() -> Result<()> {
             }
         }
     }
-    if gain || matches!(mode, "phy" | "synth" | "ref6") {
+    if cold || gain || matches!(mode, "phy" | "synth" | "ref6") {
         let mut records = Vec::new();
         for cmd in commands {
             let row = request(p, cmd)?;
@@ -680,15 +703,26 @@ fn main() -> Result<()> {
             )
             .ok_or("invalid reference observations")?;
         }
-        let verify = if retained {
-            slos_rt::c6_wifi::verify_retained
-        } else if gain || mode == "ref6" {
-            slos_rt::c6_wifi::verify_auto
+        let audit = if cold {
+            slos_rt::c6_cold::verify(
+                mode,
+                core::array::from_fn(|i| path_rows[i].as_str()),
+                core::array::from_fn(|i| observations[i].as_str()),
+                core::array::from_fn(|i| records[i].as_str()),
+            )
+            .ok_or("invalid cold path")?
+            .front
         } else {
-            slos_rt::c6_wifi::verify_front
+            let verify = if retained {
+                slos_rt::c6_wifi::verify_retained
+            } else if gain || mode == "ref6" {
+                slos_rt::c6_wifi::verify_auto
+            } else {
+                slos_rt::c6_wifi::verify_front
+            };
+            verify(core::array::from_fn(|i| records[i].as_str()))
+                .ok_or("invalid RX front end report")?
         };
-        let audit = verify(core::array::from_fn(|i| records[i].as_str()))
-            .ok_or("invalid RX front end report")?;
         println!("{audit}");
         for (cmd, row) in commands.iter().zip(&records) {
             if &request(p, cmd)? != row {
@@ -716,7 +750,7 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if gain || matches!(mode, "mac" | "wifi" | "phy" | "synth" | "ref6") {
+    if cold || gain || matches!(mode, "mac" | "wifi" | "phy" | "synth" | "ref6") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

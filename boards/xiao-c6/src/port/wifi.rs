@@ -46,7 +46,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "ref6-lab") {
+const WIDTH: usize = if cfg!(feature = "cold6-lab") {
+    100
+} else if cfg!(feature = "ref6-lab") {
     88
 } else if cfg!(feature = "table6-lab") {
     178
@@ -105,6 +107,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     if r[20] == 1 {
         front::reference(&mut r[50..54]);
     }
+    #[cfg(feature = "cold6-lab")]
+    let path = front::path::Path::apply(sys, r[88]);
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -160,6 +164,16 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
                             let sample = snapshot::sample((now() - start) as u32);
                             r[offset..offset + snapshot::WIDTH].copy_from_slice(&sample);
                         }
+                        #[cfg(feature = "cold6-lab")]
+                        {
+                            let end = read(0xa8) >> 16;
+                            let stats = (read(0x30c) & 0xffff0000) | (read(0x358) & 0xffff);
+                            r[96] |= end;
+                            r[97] |= stats;
+                            r[98] += u32::from(read(RX_NEXT) != ptr);
+                            r[99] += u32::from(read(RX_LAST) != 0);
+                            path.observe(sys, &mut r[92..96]);
+                        }
                         r[25] += 1;
                         next_check += 1000;
                     }
@@ -186,6 +200,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     delay(10);
     if read(RX_CTL) == 0 {
         r[3] |= 2;
+    }
+    #[cfg(feature = "cold6-lab")]
+    {
+        r[91] = u32::from(path.restore(sys));
     }
     #[cfg(feature = "table6-lab")]
     if let Some(l) = limits {
@@ -255,8 +273,13 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         && radio == 0x0c000000
         && map == 0x44666600
         && state == 0x44660000;
-    if (!after && initial != 0xf9fdff)
-        || fo != 0xf97dff
+    let cold = cfg!(feature = "cold6-lab");
+    let clocks_ok = if cold {
+        initial == 0 && fo == 0 && radio == 0x0c000000 && map == 0x44666600 && state == 0x44660000
+    } else {
+        (after || initial == 0xf9fdff) && fo == 0xf97dff
+    };
+    if !clocks_ok
         || reset != 0
         || radio & 0x3000_0000 != 0
         || owner != 0
@@ -272,6 +295,23 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         #[cfg(feature = "phy-lab")]
         {
             r[20] = u32::from(matches!(i, 1 | 2));
+        }
+        #[cfg(feature = "cold6-lab")]
+        {
+            let first = if cfg!(feature = "agc6-lab") {
+                4
+            } else if cfg!(feature = "clock6-lab") {
+                2
+            } else {
+                0
+            };
+            r[88] = if r[20] == 1 {
+                first + i as u32 - 1
+            } else {
+                255
+            };
+            r[89] = initial;
+            r[90] = fo;
         }
         // SAFETY: retain the existing FE and baseband gates. Add MAC
         // enable and force the corresponding digital gates for this run.
@@ -298,6 +338,10 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
                 && pmu.rf_pwc().read().bits() == radio
                 && hp.sram_usage_conf().read().bits() == owner,
         );
+        #[cfg(feature = "cold6-lab")]
+        if r[91] != 1 || r[92] != 250 {
+            break;
+        }
         if r[15] != 1 || r[18] != 0 || r[19] != 1 || (cfg!(feature = "phy-lab") && r[23] != 1) {
             break;
         }

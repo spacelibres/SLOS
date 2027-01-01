@@ -1,0 +1,127 @@
+//! C6 after power removal. Offline checks cannot attest that power was removed.
+use crate::{
+    c6_bank,
+    c6_reference::{Trial, fields, parse},
+    c6_synth, c6_wifi,
+};
+#[derive(Debug, PartialEq, Eq)]
+pub struct Audit {
+    pub path: [[u32; 12]; 4],
+    pub trial: Trial,
+    pub front: c6_wifi::FrontAudit,
+}
+pub fn first(mode: &str) -> Option<u32> {
+    match mode {
+        "cold6" => Some(0),
+        "clock6" => Some(2),
+        "agc6" => Some(4),
+        _ => None,
+    }
+}
+pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> Option<Audit> {
+    let start = first(mode)?;
+    let enabled = [start, start + 1].map(|p| if p < 3 { 0x8d } else { 0x81 });
+    let front = c6_wifi::verify_controls(phy, enabled, 0)?;
+    let mut path = [[0; 12]; 4];
+    for (i, line) in paths.into_iter().enumerate() {
+        let a: [u32; 12] = fields(line, "PATH", i)?;
+        let p = match i {
+            1 => start,
+            2 => start + 1,
+            _ => 255,
+        };
+        if a[..5] != [p, 0, 0, 1, 250]
+            || a[5] > a[6]
+            || a[6] > 255
+            || a[7] > 250
+            || a[8] > 65535
+            || a[10] > 250
+            || a[11] > 250
+        {
+            return None;
+        }
+        let status = phy[i]
+            .split_ascii_whitespace()
+            .nth(24)?
+            .parse::<u32>()
+            .ok()?;
+        if status == 0 && (a[10] != 0 || a[11] != 0) {
+            return None;
+        }
+        path[i] = a;
+    }
+    let mut steps = [[0; 4]; 2];
+    let mut channel6 = 0;
+    let mut window = |i: usize| {
+        let p = start + i as u32;
+        let offset = 4 * i;
+        let samples = [
+            parse(rows[offset], i + 1, 0)?,
+            parse(rows[offset + 1], i + 1, 1)?,
+            parse(rows[offset + 2], i + 1, 2)?,
+        ];
+        let [a, b, c, d, mask] = fields(rows[offset + 3], "STEP", i + 1)?;
+        let beacons = phy[i + 1]
+            .split_ascii_whitespace()
+            .nth(5)?
+            .parse::<u32>()
+            .ok()?;
+        let returned = phy[i + 1]
+            .split_ascii_whitespace()
+            .nth(24)?
+            .parse::<u32>()
+            .ok()?;
+        // Gain RAM can vary with power removal. Check the round trip and
+        // reproducibility within a boot without imposing a previous SRAM image.
+        if a != d
+            || a == b
+            || a == c
+            || b == c
+            || [a, b, c].iter().any(|v| *v > 0x3ffff)
+            || (i == 1 && steps[0] != [a, b, c, d])
+            || mask & !beacons != 0
+        {
+            return None;
+        }
+        channel6 += mask.count_ones();
+        steps[i] = [a, b, c, d];
+        let mut last = false;
+        for s in samples {
+            let forced = match p {
+                0 => 131071,
+                1 => 98303,
+                _ => 97791,
+            };
+            if s.power != 10
+                || s.clocks != 131071
+                || s.forced != forced
+                || s.control != if p < 3 { 75 } else { 72 }
+                || s.nrx != c6_synth::NRX6
+                || s.limits
+                    != if p < 4 {
+                        c6_bank::BASE
+                    } else {
+                        c6_bank::LIMITS
+                    }
+                || s.agc != if p == 5 { 1028 } else { 0 }
+                || s.queue & 7 != 5
+                || (returned == 0 && s.queue != 13)
+                || (last && s.queue & 16 == 0)
+            {
+                return None;
+            }
+            last = s.queue & 16 != 0;
+        }
+        Some(samples)
+    };
+    let samples = [window(0)?, window(1)?];
+    Some(Audit {
+        path,
+        trial: Trial {
+            steps,
+            samples,
+            channel6,
+        },
+        front,
+    })
+}

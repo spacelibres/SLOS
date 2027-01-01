@@ -64,6 +64,31 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let cold = &rx["cold_v39"];
+    assert_eq!(cold["synchronization"], "unverified");
+    assert_eq!(cold["rf_verified"], false);
+    assert_eq!(cold["trials"].as_array().unwrap().len(), 3);
+    for (i, trial) in cold["trials"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(trial["initial_clocks"], serde_json::json!([0, 0]));
+        assert_eq!(trial["returned"], serde_json::json!([0, 0]));
+        assert_eq!(trial["channel6"], 0);
+        for j in 0..2 {
+            let w = &trial["windows"][j];
+            assert_eq!(w["profile"], 2 * i + j);
+            assert_eq!(w["checks"], 250);
+            assert_eq!(w["cca_codes"], serde_json::json!([-65, -65]));
+            assert_eq!(w["last_nonzero_polls"], 0);
+        }
+    }
+    let direct = &cold["direct"];
+    assert_eq!(direct["mode"], "agc6");
+    assert_eq!(direct["returned"], serde_json::json!([0, 0]));
+    assert_eq!(
+        direct["windows"][1]["steps"],
+        serde_json::json!([201367, 201293, 201559, 201367])
+    );
+    assert_eq!(direct["windows"][1]["forced"], 97791);
+    assert_eq!(direct["windows"][1]["agc"], 1028);
     let paired = &rx["reference_v38"];
     assert_eq!(paired["vendor"]["ap_records"], serde_json::json!([2, 2]));
     assert_eq!(paired["controlled_ap"], false);

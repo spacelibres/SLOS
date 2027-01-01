@@ -98,3 +98,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.38
 
 `slos_c6_verify({}).reference_v38` verifies [the same-board comparison](../verification/v38/README.md). The vendor array counts channel 6 AP records per scan. The Rust array contains one pre-reference run and two retained-state runs. The older `bank_v37.vendor_reference` describes that earlier release only. Neither tool connects to hardware.
+
+### 0.0.39
+
+`slos_c6_verify({}).cold_v39` checks the [C6 clock and gain trials](../verification/v39/README.md). Each trial has two active windows. Array pairs for listen time, descriptor returns and FCS counts are grouped by receiver off/on. CCA codes are signed raw values. The `direct` member repeats profiles 4 and 5 after the second operator-reported power cycle with the same agc6 image. The tool cannot detect present power, synchronization or RF reception.

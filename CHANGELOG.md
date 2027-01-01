@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.39 · 2027-01-01
+
+- 中文 · C6 新增零时钟初态启动、六组接收时钟及 AGC 对照、队列轮询和恢复核验。第二次断电后同一固件的两个增益索引响应改变。全部八个开启窗口均未收到有效 FCS 帧。[实测报告](verification/v39/README.md)
+- English · Add three pure Rust RAM images with paired receiver settings, sampled CCA and MAC diagnostics, native and WASM checks, MCP replay and eight Lean proofs.
+- 日本語 · C6 の電源再投入後に受信クロックと AGC 設定を比較。状態復元と受信キューを検証し、MCP と Skill を更新しました。
+
 ## 0.0.38 · 2027-01-01
 
 - 中文 · 建立 C6 官方驱动实机接收基准，加入同板纯 Rust 前后对照、寄存器采样、回放与 8 项 Lean 证明。官方两次扫描各返回两条 AP 记录，SLOS 未收到帧。[实测与限制](verification/v38/README.md)

@@ -119,6 +119,12 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "agc6-lab") {
+    "agc6"
+} else if cfg!(feature = "clock6-lab") {
+    "clock6"
+} else if cfg!(feature = "cold6-lab") {
+    "cold6"
 } else if cfg!(feature = "ref6-lab") {
     "ref6"
 } else if cfg!(feature = "table6-lab") {
@@ -497,6 +503,15 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "cold6-lab")]
+            [b'S', b'L', b'O', b'S', b'w'..=b'z'] => {
+                let i = usize::from(cmd[4] - b'w');
+                write!(tx, "PATH {i}").unwrap();
+                for v in &wifi[i][88..] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
             #[cfg(feature = "ref6-lab")]
             [b'S', b'L', b'O', b'S', b'o'..=b'v'] => {
                 let id = usize::from(cmd[4] - b'o');

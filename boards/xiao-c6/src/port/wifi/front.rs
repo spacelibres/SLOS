@@ -6,6 +6,9 @@ use core::sync::atomic::{Ordering::SeqCst, fence};
 #[cfg(feature = "gain-lab")]
 pub(super) mod gain;
 
+#[cfg(feature = "cold6-lab")]
+pub(super) mod path;
+
 const SELECT: usize = 0x600a_0904;
 const AUTO: usize = 0x600a_090c;
 const CLOCK: usize = 0x600a_0910;
