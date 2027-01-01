@@ -48,3 +48,39 @@ fn split_order() {
     assert!(split(&row.replace("SPLIT 19", "SPLIT 33"), 33).is_none());
     assert!(split(&row.replace("SPLIT 19", "SPLIT 72"), 72).is_none());
 }
+
+#[test]
+fn sweeps() {
+    use slos_rt::c6_tap::{lane_stats, rotation, route_record, route44};
+    for j in 0..17 {
+        assert_eq!(route44(j), route44(50 - j));
+        assert_eq!(route44(j + 17), route44(67 - j));
+    }
+    let base = core::array::from_fn(|i| i as u32);
+    for k in 0..64 {
+        let mut other = core::array::from_fn(|i| base[(k + i) % 64]);
+        assert_eq!(rotation(&base, &other), k as u32);
+        other[63] = 99;
+        assert_eq!(rotation(&base, &other), 64);
+    }
+    let samples = core::array::from_fn(|i| {
+        if i % 2 == 0 {
+            1 | (1023 << 10)
+        } else {
+            1023 | (1 << 10)
+        }
+    });
+    assert_eq!(lane_stats(&samples), [4096, 4096, (-4096i32) as u32]);
+    let r = "ROUTE 17 0 8 1638 131104 98 2 16384 16384 0 0 0 0 16384 0 0 0 2304 3 0 0 15 64 0 0 0 0 189 189";
+    assert!(route_record(r, 17).is_some());
+    for (a, b) in [
+        ("189 189", "189 573"),
+        ("15 64", "14 64"),
+        ("0 189", "1 189"),
+        ("64 0", "64 1"),
+        ("0 0 189", "2 0 189"),
+    ] {
+        assert!(route_record(&r.replace(a, b), 17).is_none());
+    }
+    assert!(route_record(&r.replace("17 ", "68 "), 68).is_none());
+}

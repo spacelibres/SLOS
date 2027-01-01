@@ -64,6 +64,28 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let routes = &rx["rx_v44"];
+    assert_eq!(routes["rf_verified"], false);
+    assert_eq!(routes["normal"]["samples"], 1024);
+    assert_eq!(routes["digital"]["source"], "synthetic");
+    assert_eq!(routes["trials"].as_array().unwrap().len(), 2);
+    for trial in routes["trials"].as_array().unwrap() {
+        let sweeps = trial["survey"]["routes"].as_array().unwrap();
+        assert_eq!(sweeps.len(), 4);
+        for s in sweeps {
+            let rows = s["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 17);
+            for row in rows {
+                if s["test"] == true {
+                    assert!(row["shift"].is_null());
+                    assert_eq!(row["period"], 0);
+                } else {
+                    assert_eq!(row["period"], 64);
+                    assert!(row["shift"].as_u64().is_some_and(|k| k < 64 && k % 2 == 0));
+                }
+            }
+        }
+    }
     let split = &rx["rx_v43"];
     assert_eq!(split["rf_verified"], false);
     assert_eq!(split["digital"]["positive"], 12);

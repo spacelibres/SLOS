@@ -118,3 +118,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.43
 
 `slos_c6_verify({}).rx_v43` verifies the [paired RAM trials](../verification/v43/README.md). Read `survey.periods` and `survey.high_words` as four rows of 18 stages. `varying` lists changes and spans of the low two lanes. Those rows precede tuning. Use `digital.baseline` and `digital.ranked` for synthetic times in microseconds, including separate totals for positive and negative cases. No live board access.
+
+### 0.0.44
+
+Read `slos_c6_verify({}).rx_v44` for the [paired trials](../verification/v44/README.md). Each `trials[].survey.routes` has four sweeps of 17 rows. `shift` is an exact cyclic offset within a sweep, or null when unavailable. Divide `variance4096` and signed `covariance4096` by 4096. Compare `digital.baseline`, `digital.ranked` and `digital.compact` on synthetic cases only. `normal` validates the final 32-frame ADC check. Replay checks the recorded image identifiers for consistency and has no live board access.

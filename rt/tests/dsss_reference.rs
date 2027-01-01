@@ -92,8 +92,9 @@ fn reference_phases() {
 /// fixture, a floating point oscillator, fractional onset and independent noise.
 fn independent_samples(v: &[u8]) {
     use slos_rt::dsss::burst::{Clock, acquire};
-    let mut hits = 0;
-    let mut false_accepts = 0;
+    use slos_rt::dsss::burst::{acquire_compact, acquire_fast};
+    let mut counts = [[0usize; 3]; 3];
+    let mut worst = [[0u128; 3]; 3];
     let mut total = 0;
     for clock in [Clock::M16, Clock::M22, Clock::M40, Clock::M80] {
         for ppm in [-175, -88, 0, 72, 185] {
@@ -129,24 +130,47 @@ fn independent_samples(v: &[u8]) {
                         xy[0] += (i * amp).round() as i8;
                         xy[1] += (q * amp).round() as i8;
                     }
-                    let got = acquire(&record, clock);
-                    let fast = slos_rt::dsss::burst::acquire_fast(&record, clock);
-                    assert_eq!(
-                        fast.map(|a| (a.frame, a.start_sample)),
-                        got.map(|a| (a.frame, a.start_sample)),
-                        "{clock:?} {ppm} {hz} {frac}"
-                    );
-                    total += 1;
-                    if got.is_ok_and(|x| x.frame.channel == Some(11) && x.start_sample == start) {
-                        hits += 1
+                    let mut damaged = record.clone();
+                    for (n, xy) in damaged[start..].iter_mut().enumerate() {
+                        if (((n as f64 + frac) / fs) * 1e6) as usize == 400 {
+                            *xy = xy.map(|v| -v);
+                        }
                     }
-                    record.truncate(record.len() - 400);
-                    assert!(slos_rt::dsss::burst::acquire_fast(&record, clock).is_err());
-                    false_accepts += usize::from(acquire(&record, clock).is_ok());
+                    for (case, input) in [&record[..], &damaged[..], &record[..record.len() - 400]]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let mut results = [None; 3];
+                        for offset in 0..3 {
+                            let j = (total + offset) % 3;
+                            let start_time = std::time::Instant::now();
+                            let result = [acquire, acquire_fast, acquire_compact][j](input, clock);
+                            let ns = start_time.elapsed().as_nanos();
+                            worst[j][case] = worst[j][case].max(ns);
+                            if let Ok(ref hit) = result {
+                                counts[j][case] += 1;
+                                assert_eq!(
+                                    (hit.frame.channel, hit.start_sample, hit.frame.octets),
+                                    (Some(11), start, 48)
+                                );
+                            }
+                            results[j] = Some(result);
+                        }
+                        assert_eq!(
+                            results[1], results[2],
+                            "{clock:?} {ppm} {hz} {frac} case={case}"
+                        );
+                        assert_eq!(
+                            results[0].unwrap().ok().map(|a| a.frame),
+                            results[1].unwrap().ok().map(|a| a.frame)
+                        );
+                    }
+                    total += 1;
                 }
             }
         }
     }
-    println!("independent received={hits}/{total} truncated accepted={false_accepts}");
-    assert_eq!((hits, total, false_accepts), (180, 180, 0));
+    println!("independent cases={total} accepted={counts:?} peak_ns={worst:?}");
+    assert_eq!(total, 180);
+    assert_eq!(counts, [[180, 0, 0]; 3]);
 }

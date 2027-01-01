@@ -1,0 +1,6 @@
+SLOS C6 0.0.44 drift 1000 rf=0
+COST 0 65535 104461 166257 82811 82811 81430 65535 43305 18403 8422 8353 8422 65535 41619 13100 7892 7892 3568
+MAC link=usb rx=64 tx=64 raw_bytes_each=18976 min=24 max=1500 refused=11 expired=1 wrap=1 rf=0
+FRAGMENT expired_us=50178
+HOST frames=2048 max_gap_us=32231 max_request_us=32228 gaps_gt48ms=0 requests_gt48ms=0 block_delta=2048 span_error_us=0 clock_difference_us=1406 failed=0
+PASS C6 adc_frames=2048 samples=65536 lp_recomputed=65504 first=1889 span_us=65504000 host_us=65502594 audited=67424 peak_us=85 jitter_us=0 pause_progress=158 denied=3 gaps=0 rf=0

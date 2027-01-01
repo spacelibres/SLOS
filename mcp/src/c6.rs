@@ -6,6 +6,9 @@ const LAB: &str = include_str!("../../verification/v20/c6-lab.txt");
 const STALL: &str = include_str!("../../verification/v20/c6-stall.txt");
 
 fn telemetry(row: &str) -> Result<Value> {
+    telemetry_count(row, 2048)
+}
+fn telemetry_count(row: &str, count: u64) -> Result<Value> {
     let mut tokens = row
         .strip_prefix("PASS C6 ")
         .ok_or("missing C6 pass")?
@@ -32,7 +35,7 @@ fn telemetry(row: &str) -> Result<Value> {
     let peak = field("peak_us")?;
     let jitter = field("jitter_us")?;
     let pause = field("pause_progress")?;
-    if n != 2048
+    if n != count
         || n * 32 != samples
         || replay + 32 != samples
         || first % 32 != 1
@@ -159,7 +162,10 @@ fn clock(log: &str) -> Result<Value> {
     )
 }
 
-fn timing(mut lines: std::str::Lines<'_>) -> Result<(u64, u64, Value)> {
+fn timing(lines: std::str::Lines<'_>) -> Result<(u64, u64, Value)> {
+    timing_count(lines, 2048)
+}
+fn timing_count(mut lines: std::str::Lines<'_>, count: u64) -> Result<(u64, u64, Value)> {
     let expiry = lines
         .next()
         .and_then(|s| s.strip_prefix("FRAGMENT expired_us="))
@@ -172,7 +178,7 @@ fn timing(mut lines: std::str::Lines<'_>) -> Result<(u64, u64, Value)> {
         .ok_or("host marker")?
         .split_ascii_whitespace();
     let mut num = |key: &str| f.next()?.strip_prefix(key)?.parse::<u64>().ok();
-    if num("frames=") != Some(2048) {
+    if num("frames=") != Some(count) {
         return Err("bad frame count");
     }
     let gap = num("max_gap_us=").ok_or("host gap")?;
@@ -181,9 +187,9 @@ fn timing(mut lines: std::str::Lines<'_>) -> Result<(u64, u64, Value)> {
     let slow = num("requests_gt48ms=").ok_or("request count")?;
     if (gap > 48000) != (late > 0)
         || (req > 48000) != (slow > 0)
-        || late > 2047
-        || slow > 2048
-        || num("block_delta=") != Some(2048)
+        || late >= count
+        || slow > count
+        || num("block_delta=") != Some(count)
     {
         return Err("host counts");
     }
@@ -192,10 +198,10 @@ fn timing(mut lines: std::str::Lines<'_>) -> Result<(u64, u64, Value)> {
     if num("failed=") != Some(0) || f.next().is_some() {
         return Err("host failure");
     }
-    let adc = telemetry(lines.next().ok_or("missing ADC")?)?;
+    let adc = telemetry_count(lines.next().ok_or("missing ADC")?, count)?;
     let span = adc["span_us"].as_u64().ok_or("span")?;
     if lines.next().is_some()
-        || span.abs_diff(65504000) != se
+        || span.abs_diff((count - 1) * 32000) != se
         || span.abs_diff(adc["host_us"].as_u64().ok_or("host timing")?) != diff
     {
         return Err("inconsistent time");
@@ -779,6 +785,7 @@ pub fn verify() -> Result<Value> {
     report["rx_v41"] = meter::verify41()?;
     report["rx_v42"] = meter::verify42()?;
     report["rx_v43"] = meter::verify43()?;
+    report["rx_v44"] = meter::verify44()?;
     report["bank_v37"] = json!({"trials":[bank_lab(BANK,"embedded verification/v37/c6-table6.txt")?,bank_lab(REPEAT_BANK,"embedded verification/v37/c6-repeat.txt")?],
         "vendor_reference":"build_only","vendor_ap_count":null,"table_committed":false,"table_readback_verified":false,
         "agc_tracking_verified":false,"lock":"unknown","controlled_ap":false,"rf_verified":false,"over_air":false});

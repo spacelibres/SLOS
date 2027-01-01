@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.44 · 2027-01-01
+
+- 中文 · 新增 16 路正反对照、64 字循环匹配、双路方差与协方差。优化 DSSS 采样推进与截断判定，分开测量损坏帧和截断帧。MCP 复核接收实验与恢复记录。未收到有效无线帧。[实测报告](verification/v44/README.md)
+- English · Compared all 16 digital routes in both directions, tracked exact cycle offsets and measured three searches on identical synthetic bursts. Added normal-mode replay to the MCP audit.
+- 日本語 · 16 経路を順方向と逆方向で測定し、循環シフトと二系列の統計を追加しました。破損と途中切断を別々に計測し、通常版の復元も検証しました。
+
 ## 0.0.43 · 2027-01-01
 
 - 中文 · 加入前端选择、基带开关、接收时钟与 MAC 就绪对照。新增限次解码搜索，保留原搜索用于复验。未确认天线 I/Q 或有效无线帧。[实测报告](verification/v43/README.md)

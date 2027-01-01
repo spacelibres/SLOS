@@ -550,7 +550,15 @@ fn main() -> Result<()> {
         .timeout(Duration::from_millis(1200))
         .open()?;
     let p = &mut dev;
+    // Startup-only sweeps precede the command loop. Bound the extra
+    // wait to this one handshake, never to the stream or MAC tests.
+    if mode == "split6" {
+        p.set_timeout(Duration::from_secs(10))?;
+    }
     let hello = request(p, b"SLOS?")?;
+    if mode == "split6" {
+        p.set_timeout(Duration::from_millis(1200))?;
+    }
     if hello != format!("SLOS C6 {} {mode} 1000 rf=0", env!("CARGO_PKG_VERSION")) {
         if hello.starts_with("SLOS C6 ") || hello == "EXPIRED" || hello == "DENY" {
             return Err("wrong image or stale record".into());
@@ -571,16 +579,16 @@ fn main() -> Result<()> {
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
     if mode != "stall" {
-        let burst = request(p, b"SL43D")?;
+        let burst = request(p, b"SL44D")?;
         if mode == "drift" {
-            use slos_rt::dsss::burst::lab::{COUNT, SIZE, check_with, fill, timing};
+            use slos_rt::dsss::burst::lab::{COUNT, SIZE, check_method, fill, timing44};
             println!("{burst}");
             let mut buf = [[0; 2]; SIZE];
-            if request(p, b"SL43D")? != burst
-                || timing(&burst).is_none()
+            if request(p, b"SL44D")? != burst
+                || timing44(&burst).is_none()
                 || !(0..COUNT).all(|i| {
                     let input = fill(&mut buf, i).unwrap();
-                    check_with(input, i, false) && check_with(input, i, true)
+                    (0..3).all(|j| check_method(input, i, j))
                 })
             {
                 return Err("invalid burst test".into());
@@ -601,6 +609,20 @@ fn main() -> Result<()> {
             }
         } else if digital != "DENY" {
             return Err("unexpected baseband test".into());
+        }
+        for i in 0..if mode == "split6" { 68u8 } else { 1 } {
+            let cmd = [b'S', b'4', b'4', b'0' + i / 17, b'A' + i % 17];
+            let row = request(p, &cmd)?;
+            if mode == "split6" {
+                println!("{row}");
+                if request(p, &cmd)? != row
+                    || slos_rt::c6_tap::route_record(&row, i.into()).is_none()
+                {
+                    return Err("invalid route".into());
+                }
+            } else if row != "DENY" {
+                return Err("unexpected route".into());
+            }
         }
         for i in 0..if mode == "split6" { 72u8 } else { 1 } {
             let cmd = [b'S', b'4', b'3', b'0' + i / 18, b'A' + i % 18];

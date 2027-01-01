@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.43
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.44
 
-[实测与边界](../../verification/v43/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v44/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -12,7 +12,7 @@ For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds aft
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
 
-split6-lab 仅限明确授权的前端测试选择、信道 6 单频只收、时钟、增益及数字缓冲区实验。保留 GPIO3 和 GPIO14。只加载 RAM，等待 3.5 秒后运行匹配探针，结束后恢复普通 SLOS。drift-lab 现在在相同输入上分别测试两种搜索。[实测](../../verification/v43/README.md)
+split6-lab 仅限明确授权的前端测试选择、信道 6 单频只收、时钟、增益及数字缓冲区实验。保留 GPIO3 和 GPIO14。只加载 RAM，等待 4.5 秒后运行匹配探针，首次握手允许等待 10 秒。结束后恢复普通 SLOS。drift-lab 在相同输入上分别测试三种搜索。[实测](../../verification/v44/README.md)
 
 tap6-lab 仅在获准进行信道 6 单频只收、增益、时钟和数字采样实验后加载到 RAM。保留 GPIO3 和 GPIO14，等待约 3.4 秒后运行匹配探针。drift-lab 只使用合成波形，等待约 3 秒。结束后恢复普通 SLOS。详见[测量记录](../../verification/v42/README.md)。
 

@@ -75,7 +75,14 @@ pub fn decode(chips: &[Chip]) -> Result<Report, Error> {
     demod(offset, || symbols.next().map(|s| correlate(s)))
 }
 
-fn demod(offset: usize, mut symbol: impl FnMut() -> Option<[i32; 2]>) -> Result<Report, Error> {
+fn demod(offset: usize, symbol: impl FnMut() -> Option<[i32; 2]>) -> Result<Report, Error> {
+    demod_checked(offset, symbol, |_| true)
+}
+fn demod_checked(
+    offset: usize,
+    mut symbol: impl FnMut() -> Option<[i32; 2]>,
+    fits: impl FnOnce(usize) -> bool,
+) -> Result<Report, Error> {
     let mut prev = symbol().ok_or(Error::Truncated)?;
     let mut history = 0u8;
     let mut bit = || {
@@ -117,6 +124,9 @@ fn demod(offset: usize, mut symbol: impl FnMut() -> Option<[i32; 2]>) -> Result<
     let octets = duration / 8;
     if duration % 8 != 0 || !(HEADER + FCS..=MAX_RAW + FCS).contains(&octets) {
         return Err(Error::Length);
+    }
+    if !fits(octets) {
+        return Err(Error::Truncated);
     }
     let mut buf = [0; MAX_RAW + FCS];
     for dst in &mut buf[..octets] {

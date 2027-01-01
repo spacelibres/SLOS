@@ -30,14 +30,19 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if lines.next() != Some(format!("SLOS C6 0.0.{version} {mode} 1000 rf=0").as_str()) {
         return Err("meter header");
     }
-    let survey = if version == 43 {
+    let survey = if version == 44 {
+        let routes = routes44(&mut lines)?;
+        let mut s = split_survey(&mut lines)?;
+        s["routes"] = routes;
+        Some(s)
+    } else if version == 43 {
         Some(split_survey(&mut lines)?)
     } else if version == 42 {
         Some(taps(&mut lines)?)
     } else {
         None
     };
-    let ends = if matches!(version, 41..=43) {
+    let ends = if matches!(version, 41..=44) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -339,4 +344,106 @@ fn rejects_mixed_split_stages() {
     }
     assert!(search(&SEARCH.replacen("65535", "65534", 1)).is_err());
     assert!(search(BURST).is_err());
+}
+
+const A44: &str = include_str!("../../../verification/v44/c6-initial.txt");
+const B44: &str = include_str!("../../../verification/v44/c6-split6.txt");
+const COST44: &str = include_str!("../../../verification/v44/c6-drift.txt");
+
+fn routes44(lines: &mut std::str::Lines<'_>) -> Result<Value> {
+    let mut groups = Vec::new();
+    for g in 0..4 {
+        let mut sweep = Vec::new();
+        let mut reference = false;
+        for j in 0..17 {
+            let r = slos_rt::c6_tap::route_record(lines.next().ok_or("route missing")?, g * 17 + j)
+                .ok_or("route")?;
+            if j == 0 {
+                reference = r[21] == 64;
+            }
+            if !reference && r[25] != 64 {
+                return Err("missing rotation reference");
+            }
+            sweep.push(
+                json!({"route":r[20],"period":r[21],"shift":(r[25]<64).then_some(r[25]),
+                "variance4096":[r[22],r[23]],"covariance4096":r[24] as i32}),
+            );
+        }
+        groups.push(json!({"reverse":g>=2,"test":g%2==0,"rows":sweep}));
+    }
+    Ok(Value::Array(groups))
+}
+
+fn costs44(log: &str) -> Result<Value> {
+    use slos_rt::dsss::burst::lab::{COUNT, SIZE, VALID, check_method, fill, timing44};
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.44 drift 1000 rf=0") {
+        return Err("cost header");
+    }
+    let [baseline, ranked, compact] =
+        timing44(lines.next().ok_or("missing costs")?).ok_or("bad costs")?;
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i).ok_or("cost case")?;
+        if !(0..3).all(|j| check_method(input, i, j)) {
+            return Err("cost replay");
+        }
+    }
+    let usb = super::mac_summary(lines, "embedded verification/v44/c6-drift.txt")?;
+    let summary = |r: [u32; 6]| {
+        json!({"positive_us":r[1],"negative_us":r[2],"peak_us":r[3],
+        "damaged_us":r[4],"truncated_us":r[5],"total_us":r[1]+r[2]})
+    };
+    Ok(
+        json!({"source":"synthetic","positive":VALID,"negative":COUNT-VALID,"baseline":summary(baseline),
+        "ranked":summary(ranked),"compact":summary(compact),"usb":usb,"over_air":false}),
+    )
+}
+
+pub(super) fn verify44() -> Result<Value> {
+    let (a, x) = replay("split6", "initial", A44, 44)?;
+    let (b, y) = replay("split6", "split6", B44, 44)?;
+    let (changed, mask) = a.changes(&b);
+    let mut hashes = include_str!("../../../verification/v44/images.txt").lines();
+    let mut ids = Vec::new();
+    for name in ["initial", "split6", "drift", "normal"] {
+        let id = hashes
+            .next()
+            .and_then(|l| l.strip_suffix(&format!("  c6-{name}")))
+            .ok_or("image name")?;
+        if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("image id");
+        }
+        ids.push(id);
+    }
+    if hashes.next().is_some() || ids[0] != ids[1] || ids[2] == ids[3] || ids[2..].contains(&ids[0])
+    {
+        return Err("image mismatch");
+    }
+    let mut normal = include_str!("../../../verification/v44/c6-normal.txt").lines();
+    if normal.next() != Some("SLOS C6 0.0.44 normal 1000 rf=0") {
+        return Err("restore header");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    Ok(
+        json!({"trials":[x,y],"digital":costs44(COST44)?,"normal":restored,
+        "reload_changed_indices":changed,"reload_changed_bits":mask,"controlled_ap":false,
+        "rf_verified":false,"gain_table_readback":false,"live_access":false}),
+    )
+}
+
+#[test]
+fn reject_corrupted_sweeps_and_costs() {
+    for token in [
+        "ROUTE 0 ",
+        "ROUTE 67 ",
+        "189 189",
+        "573 573",
+        "SPLIT 0 ",
+        "failed=0",
+    ] {
+        assert!(replay("split6", "split6", &B44.replacen(token, "?", 1), 44).is_err());
+    }
+    assert!(costs44(&COST44.replacen("65535", "0", 1)).is_err());
+    assert!(costs44(SEARCH).is_err());
 }

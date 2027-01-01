@@ -239,20 +239,23 @@ fn main() -> ! {
     wdt.feed();
     #[cfg(feature = "drift-lab")]
     let burst = {
-        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_with, fill};
+        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_method, fill};
         static SCRATCH: StaticCell<Buffer> = StaticCell::new();
         let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
-        let mut times = [[0u32; 4]; 2];
+        let mut times = [[0u32; 6]; 3];
         for i in 0..COUNT {
             let input = fill(buf, i).unwrap();
-            for j in [i % 2, 1 - i % 2] {
+            for j in [i % 3, (i + 1) % 3, (i + 2) % 3] {
                 let t = now();
-                let passed = check_with(input, i, j == 1);
+                let passed = check_method(input, i, j);
                 let us = (now() - t) as u32;
                 let slot = &mut times[j];
                 slot[0] |= u32::from(passed) << i;
                 slot[1 + usize::from(i >= VALID)] += us;
                 slot[3] = slot[3].max(us);
+                if i >= 14 {
+                    slot[i - 10] = us;
+                }
                 wdt.feed();
             }
         }
@@ -555,8 +558,8 @@ fn main() -> ! {
         pos = 0;
         match &cmd {
             #[cfg(feature = "drift-lab")]
-            b"SL43D" => {
-                tx.write_str("SEARCH 0").unwrap();
+            b"SL44D" => {
+                tx.write_str("COST 0").unwrap();
                 for v in burst.iter().flatten() {
                     write!(tx, " {v}").unwrap();
                 }
@@ -565,6 +568,16 @@ fn main() -> ! {
             #[cfg(feature = "dsss-lab")]
             b"SL41B" => {
                 writeln!(tx, "DSSS synthetic {} {}", digital.0, digital.1).unwrap();
+            }
+            #[cfg(feature = "split6-lab")]
+            [b'S', b'4', b'4', b'0'..=b'3', b'A'..=b'Q'] => {
+                let i = usize::from(cmd[3] - b'0') * 17 + usize::from(cmd[4] - b'A');
+                let p = 668 + i % 34 * 28;
+                write!(tx, "ROUTE {i}").unwrap();
+                for v in &wifi[1 + i / 34][p..p + 28] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
             }
             #[cfg(feature = "split6-lab")]
             [b'S', b'4', b'3', b'0'..=b'3', b'A'..=b'R'] => {

@@ -176,3 +176,7 @@ Only the dedicated tap6 image can combine the receiver setup and digital survey.
 ### 0.0.43
 
 The dedicated split6 RAM image uses the untuned test selector only while the TX power bus is off and the MAC queue is absent. It clears the selector and checks restoration before tuning. READY alone does not authorize shared SRAM use. The capture phase must finish before descriptors are initialized. Only summary statistics leave the board. Ranked acquisition may miss a burst outside the three selected timing candidates.
+
+### 0.0.44
+
+The untuned selector and baseband sweeps run separately before the RX queue is published. Fixed USB commands expose frozen statistics only. The 64-word reference stays on the board. Readback and a matching offset cannot establish an antenna path. The compact search checks the last chip only after header validation and retains all frame checks. The normal RAM image was restored. No Flash, vendor PHY, RF calibration, gain table writes or transmissions were authorized for this run.

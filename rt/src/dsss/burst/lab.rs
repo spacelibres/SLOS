@@ -69,11 +69,15 @@ pub fn check(input: &[Chip], i: usize) -> bool {
     check_with(input, i, false)
 }
 pub fn check_with(input: &[Chip], i: usize, fast: bool) -> bool {
+    check_method(input, i, usize::from(fast))
+}
+pub fn check_method(input: &[Chip], i: usize, method: usize) -> bool {
     let input = core::hint::black_box(input);
-    let got = if fast {
-        super::acquire_fast(input, Clock::M16)
-    } else {
-        acquire(input, Clock::M16)
+    let got = match method {
+        0 => acquire(input, Clock::M16),
+        1 => super::acquire_fast(input, Clock::M16),
+        2 => super::acquire_compact(input, Clock::M16),
+        _ => return false,
     };
     if i >= VALID {
         return i < COUNT && got.is_err();
@@ -106,6 +110,26 @@ pub fn timing(line: &str) -> Option<[[u32; 4]; 2]> {
             || !(VALID as u32..=peak * VALID as u32).contains(&yes)
             || !((COUNT - VALID) as u32..=peak * (COUNT - VALID) as u32).contains(&no)
             || peak > yes.max(no)
+        {
+            return None;
+        }
+    }
+    Some(times)
+}
+
+/// Reference, ranked and compact. Per row: mask, positives, negatives,
+/// maximum, damaged and truncated record times in microseconds.
+pub fn timing44(line: &str) -> Option<[[u32; 6]; 3]> {
+    let row: [u32; 18] = crate::c6_reference::fields(line, "COST", 0)?;
+    let times = *row.as_chunks::<6>().0.first_chunk::<3>()?;
+    for [mask, yes, no, peak, damaged, short] in times {
+        if mask != (1 << COUNT) - 1
+            || !(1..1_000_000).contains(&peak)
+            || !(12..=12 * peak).contains(&yes)
+            || !(1..=peak).contains(&damaged)
+            || !(1..=peak).contains(&short)
+            || !(2..=2 * peak).contains(&no.checked_sub(damaged + short)?)
+            || (peak > damaged.max(short) && yes < peak + 11 && no - damaged - short < peak + 1)
         {
             return None;
         }

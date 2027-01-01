@@ -105,6 +105,41 @@ fn matched(body: &[Chip], index: &mut usize, phase: &mut u32, step: u32) -> Opti
 /// then run the unchanged preamble, PLCP and MPDU checks at most three times.
 /// Can miss frames under interference. Use acquire for exhaustive replay.
 pub fn acquire_fast(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+    ranked::<false>(input, clock)
+}
+
+/// Identical ranking, but carry the whole sample advance once per symbol.
+/// After a valid PLCP, discard a trial if even its last chip cannot fit.
+pub fn acquire_compact(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
+    ranked::<true>(input, clock)
+}
+
+#[inline(always)]
+fn symbol<const COMPACT: bool>(
+    body: &[Chip],
+    index: &mut usize,
+    phase: &mut u32,
+    step: u32,
+) -> Option<[i32; 2]> {
+    if !COMPACT {
+        return matched(body, index, phase, step);
+    }
+    // Fraction < 2^20. Even 11 advances at 80 MHz +200 ppm fit u32.
+    let mut t = *phase;
+    let mut z = [0; 2];
+    let samples = body.get(*index..)?;
+    for sign in super::BARKER {
+        let &[i, q] = samples.get((t >> 20) as usize)?;
+        z[0] += sign * i32::from(i);
+        z[1] += sign * i32::from(q);
+        t += step;
+    }
+    *index += (t >> 20) as usize;
+    *phase = t & 0xfffff;
+    Some(z)
+}
+
+fn ranked<const COMPACT: bool>(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
     let start = onset(input)?;
     let body = &input[start..];
     let symbols = (body.len() / clock.mhz() as usize).min(192 + 8 * 1504);
@@ -123,7 +158,8 @@ pub fn acquire_fast(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> 
                 let t = u64::from(phase) + k as u64 * u64::from(step);
                 let mut index = (t >> 20) as usize;
                 let mut fraction = t as u32 & 0xfffff;
-                let z = matched(body, &mut index, &mut fraction, step).ok_or(Error::Truncated)?;
+                let z = symbol::<COMPACT>(body, &mut index, &mut fraction, step)
+                    .ok_or(Error::Truncated)?;
                 score += super::dot(z, z);
             }
             let mut candidate = Timing {
@@ -145,7 +181,17 @@ pub fn acquire_fast(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> 
         }
         let mut index = (trial.phase >> 20) as usize;
         let mut fraction = trial.phase & 0xfffff;
-        if let Ok(frame) = demod(0, || matched(body, &mut index, &mut fraction, trial.step)) {
+        let fits = |octets: usize| {
+            let last = (192 + 8 * octets) * 11 - 1;
+            !COMPACT
+                || ((u64::from(trial.phase) + last as u64 * u64::from(trial.step)) >> 20)
+                    < body.len() as u64
+        };
+        if let Ok(frame) = super::demod_checked(
+            0,
+            || symbol::<COMPACT>(body, &mut index, &mut fraction, trial.step),
+            fits,
+        ) {
             return Ok(Acquisition {
                 start_sample: start,
                 trial_ppm: trial.ppm,

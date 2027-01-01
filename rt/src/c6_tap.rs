@@ -128,3 +128,65 @@ pub fn period(words: &[u32; 16384]) -> u32 {
         0
     }
 }
+
+/// Route 15 brackets a complete sweep of 0..14. The second group reverses it.
+pub fn route44(i: usize) -> u32 {
+    match i % 17 {
+        0 | 16 => 15,
+        k if i < 34 => (k - 1) as u32,
+        k => (15 - k) as u32,
+    }
+}
+
+/// Compare exact 64-word cycles in SRAM order. 64 denotes no match.
+/// This offset has no carrier phase or timestamp interpretation.
+pub fn rotation(reference: &[u32; 64], current: &[u32; 64]) -> u32 {
+    (0..64)
+        .find(|&k| {
+            current
+                .iter()
+                .enumerate()
+                .all(|(j, v)| reference[(j + k) % 64] == *v)
+        })
+        .unwrap_or(64) as u32
+}
+
+/// Both ten-bit lane variances and signed covariance, scaled by 4096.
+pub fn lane_stats(words: &[u32; 16384]) -> [u32; 3] {
+    use crate::window::signed10;
+    let (mut a, mut b, mut aa, mut bb, mut ab) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    for &w in words {
+        let x = i64::from(signed10(w));
+        let y = i64::from(signed10(w >> 10));
+        a += x;
+        b += y;
+        aa += x * x;
+        bb += y * y;
+        ab += x * y;
+    }
+    let centered = |s: i64, x: i64, y: i64| ((16384 * s - x * y) / 65536) as i32 as u32;
+    [centered(aa, a, a), centered(bb, b, b), centered(ab, a, b)]
+}
+
+pub fn route_record(line: &str, i: usize) -> Option<[u32; 28]> {
+    let row: [u32; 28] = crate::c6_reference::fields(line, "ROUTE", i)?;
+    validate(row[..22].try_into().ok()?, i, (route44(i), 0))?;
+    let [x, y, cov, shift, before, after]: [u32; 6] = row[22..].try_into().ok()?;
+    let expected = if i % 34 < 17 { 0x23d } else { 0xbd };
+    let bound = 1023 * 1023 * 1024;
+    if i >= 68
+        || before != expected
+        || after != expected
+        || shift > 64
+        || (row[21] != 64 && shift != 64)
+        || (i.is_multiple_of(17) && row[21] == 64 && shift != 0)
+        || x > bound
+        || y > bound
+        || i64::from(cov as i32).pow(2) > i64::from(x + 1) * i64::from(y + 1)
+        || (row[8] == 0 && x != 0)
+        || (row[9] == 0 && y != 0)
+    {
+        return None;
+    }
+    Some(row)
+}

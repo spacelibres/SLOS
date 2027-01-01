@@ -2286,4 +2286,47 @@ theorem search43_times (peak a b : ℕ) (h : peak < 1000000)
 #print axioms search43_order
 #print axioms search43_times
 
+theorem route44_fields (i : ℕ) (h : i < 68) :
+    1+i/34 < 4 ∧ 668+i%34*28+28 ≤ 1620 ∧ 236+18*24 ≤ 668+i%34*28 := by omega
+
+theorem route44_index (i : ℕ) (h : i < 68) :
+    i/17 < 4 ∧ i%17 ≤ 16 ∧ i/17*17+i%17 = i := by omega
+
+theorem route44_reverse (j : ℕ) (h : 1 ≤ j ∧ j ≤ 15) :
+    j-1 = 15-(16-j) ∧ 15-j < 15 ∧ j-1 < 15 := by omega
+
+theorem route44_rotation (k j : ℕ) (hk : k < 64) (hj : j < 64) :
+    (j+k)%64 < 64 ∧ ((j+k)%64+64-k)%64 = j := by omega
+
+theorem route44_center (s prod : ℤ) (hs : -4294967296 ≤ s ∧ s ≤ 4294967296)
+    (hp : -70368744177664 ≤ prod ∧ prod ≤ 70368744177664) :
+    -(2^63) < 16384*s-prod ∧ 16384*s-prod < 2^63 := by omega
+
+theorem compact44_advance (p step : ℕ) (hp : p < 1048576) (hs : step ≤ 7700000) :
+    p+11*step < 2^32 ∧ (p+11*step)/1048576 ≤ 81 := by omega
+
+theorem compact44_carry (a b : ℕ) :
+    a/1048576 + (a%1048576+b)/1048576 = (a+b)/1048576 ∧
+    (a%1048576+b)%1048576 = (a+b)%1048576 := by omega
+
+theorem compact44_last (n : ℕ) (h : n ≤ 1504) :
+    (192+8*n)*11-1 < 134464 ∧ (192+8*n)*11-1+1 = (192+8*n)*11 := by omega
+
+theorem compact44_fits (phase step len k : ℕ) :
+    (phase+k*step)/1048576 < len ↔ phase+k*step < len*1048576 := by omega
+
+theorem compact44_order (i : ℕ) :
+    i%3 ≠ (i+1)%3 ∧ i%3 ≠ (i+2)%3 ∧ (i+1)%3 ≠ (i+2)%3 := by omega
+
+#print axioms route44_fields
+#print axioms route44_index
+#print axioms route44_reverse
+#print axioms route44_rotation
+#print axioms route44_center
+#print axioms compact44_advance
+#print axioms compact44_carry
+#print axioms compact44_last
+#print axioms compact44_fits
+#print axioms compact44_order
+
 end SLOS

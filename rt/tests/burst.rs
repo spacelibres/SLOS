@@ -2,8 +2,15 @@ use slos_rt::dsss::burst::{lab::*, *};
 #[test]
 fn records() {
     let mut buf = [[0; 2]; SIZE];
+    let mut positions = 0;
     for i in 0..COUNT {
         let samples = fill(&mut buf, i).unwrap();
+        positions += samples.len();
+        assert_eq!(
+            acquire_compact(samples, Clock::M16),
+            acquire_fast(samples, Clock::M16)
+        );
+        assert!(check_method(samples, i, 2));
         assert!(check_with(samples, i, true), "ranked {i}");
         assert!(
             check(samples, i),
@@ -11,6 +18,8 @@ fn records() {
             acquire(samples, Clock::M16)
         );
     }
+    assert_eq!(positions, 155_648);
+    assert_eq!(positions / Clock::M16.mhz() as usize, 9728);
 }
 #[test]
 fn reject() {
@@ -59,5 +68,39 @@ fn boundary() {
     let record = fill(&mut buf, 0).unwrap();
     for n in [576, 3072, 6400, 9000] {
         assert!(acquire_fast(&record[..n], Clock::M16).is_err());
+    }
+}
+
+#[test]
+fn costs() {
+    let good = "COST 0 65535 120 40 10 10 10 65535 48 16 4 4 4 65535 24 8 2 2 2";
+    assert_eq!(timing44(good).unwrap()[2], [65535, 24, 8, 2, 2, 2]);
+    for (a, b) in [
+        ("65535", "65534"),
+        ("10 10 10", "10 11 9"),
+        (" 40 ", " 19 "),
+        (" 120 ", " 121 "),
+        (" 8 2 2 2", " 8 2 2 0"),
+        (" 4 4 4", " 99 4 4"),
+    ] {
+        assert!(timing44(&good.replace(a, b)).is_none());
+    }
+}
+
+#[test]
+fn last_chip_boundary() {
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..VALID {
+        let input = fill(&mut buf, i).unwrap();
+        let start = acquire_fast(input, Clock::M16).unwrap().start_sample;
+        let end = start + 576 * 16;
+        assert!(acquire_compact(&input[..end - 8], Clock::M16).is_err());
+        assert!(acquire_compact(&input[..end + 8], Clock::M16).is_ok());
+        for n in end - 8..=end + 8 {
+            assert_eq!(
+                acquire_fast(&input[..n], Clock::M16),
+                acquire_compact(&input[..n], Clock::M16)
+            );
+        }
     }
 }

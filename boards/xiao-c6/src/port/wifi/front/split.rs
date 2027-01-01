@@ -46,6 +46,9 @@ pub(in crate::port::wifi) fn untuned(sys: &Sys, r: &mut Row) {
             delay(50);
             assert_eq!(read(FIELDS) & 0x3ffff, 0x189 << 9 | 0x100);
         }
+        if active && test {
+            routes(sys, r, true);
+        }
         for j in first..end {
             record(sys, r, j);
         }
@@ -67,6 +70,9 @@ pub(in crate::port::wifi) fn untuned(sys: &Sys, r: &mut Row) {
 pub(in crate::port::wifi) fn gate(sys: &Sys, r: &mut Row) {
     assert_eq!(read(FIELDS) & TEST, 0);
     let old = read(WIFI);
+    if r[20] == 1 {
+        routes(sys, r, false);
+    }
     record(sys, r, 5);
     if r[20] == 1 {
         change(WIFI, 2, 0);
@@ -95,5 +101,42 @@ pub(in crate::port::wifi) fn clock(sys: &Sys, r: &mut Row) {
     assert_eq!(read(CLOCK), saved);
     for j in 12..15 {
         record(sys, r, j);
+    }
+}
+
+// No tuning, descriptors or simultaneous test and baseband bits. Retain a
+// single periodic reference locally only until this sweep ends.
+fn routes(sys: &Sys, r: &mut Row, test: bool) {
+    use slos_rt::c6_tap::{lane_stats, rotation, route44};
+    let mut reference = None;
+    let bank = usize::from(!test) * 17;
+    let direction = usize::from(r[88] == 5) * 34;
+    let expected = if test { 0x23d } else { 0xbd };
+    for j in 0..17 {
+        let i = direction + bank + j;
+        let p = 668 + (bank + j) * 28;
+        let (capture, extra) = r[p..p + 28].split_at_mut(22);
+        extra[4] = control();
+        assert_eq!(extra[4], expected);
+        let route = route44(i);
+        wifi::tap::observe(sys, capture, Some(route), |words, period| {
+            extra[..3].copy_from_slice(&lane_stats(words));
+            extra[3] = 64;
+            if period == 64 {
+                let cycle: &[u32; 64] = words[..64].try_into().unwrap();
+                if j == 0 {
+                    reference = Some(*cycle);
+                }
+                if let Some(base) = &reference {
+                    extra[3] = rotation(base, cycle);
+                }
+            }
+        });
+        extra[5] = control();
+        assert_eq!(extra[5], expected);
+    }
+    if let Some(base) = &mut reference {
+        base.fill(0);
+        core::hint::black_box(base);
     }
 }

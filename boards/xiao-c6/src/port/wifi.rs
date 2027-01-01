@@ -49,7 +49,7 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
-    236 + 18 * 24
+    236 + 18 * 24 + 34 * 28
 } else if cfg!(feature = "tap6-lab") {
     236 + 18 * 22
 } else if cfg!(feature = "meter6-lab") {
@@ -86,7 +86,7 @@ fn idle() -> bool {
         && read(LAST_FULL) == 0x40800000
         && read(EVENTS) == 0
 }
-fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
+fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl FnMut()) {
     if !pulse(sys) || !idle() {
         return;
     }
@@ -97,13 +97,19 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     }
     r[3] = 1;
     #[cfg(feature = "split6-lab")]
-    front::split::untuned(sys, r);
+    {
+        front::split::untuned(sys, r);
+        _feed();
+    }
     #[cfg(not(feature = "tap6-lab"))]
     let chain = rx::Chain::prepare(bank);
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1);
     #[cfg(feature = "split6-lab")]
-    front::split::gate(sys, r);
+    {
+        front::split::gate(sys, r);
+        _feed();
+    }
     #[cfg(feature = "synth-lab")]
     let radio = synth::Radio::enter(r[20] == 1, &mut r[26..], _reference);
     #[cfg(feature = "split6-lab")]
@@ -370,7 +376,7 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         r[1] = clk.read().bits();
         r[2] = force.read().bits();
         if r[1] == GATES && r[2] == GATES {
-            run(sys, i % 2, r, if after { 107 } else { 99 });
+            run(sys, i % 2, r, if after { 107 } else { 99 }, &mut feed);
         }
         // SAFETY: exact restoration of the two exclusively owned clock words.
         unsafe {
