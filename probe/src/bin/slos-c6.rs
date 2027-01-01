@@ -527,6 +527,7 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--beacon6") => "beacon6",
         Some("--auto6") => "auto6",
         Some("--swap6") => "swap6",
         Some("--direct6") => "direct6",
@@ -560,6 +561,23 @@ fn main() -> Result<()> {
     if mode == "split6" {
         p.set_timeout(Duration::from_secs(10))?;
     }
+    if mode == "beacon6" {
+        let mut input = String::new();
+        io::stdin().read_line(&mut input)?;
+        let name = input.trim_end_matches(['\r', '\n']).as_bytes();
+        if !(1..=32).contains(&name.len()) || name.iter().all(|v| *v == 0) {
+            return Err("invalid network name".into());
+        }
+        let mut packet = [0u8; 33];
+        packet[0] = name.len() as u8;
+        packet[1..=name.len()].copy_from_slice(name);
+        if request(p, b"S49B?")? != format!("READY SLOS {} beacon6", env!("CARGO_PKG_VERSION")) {
+            return Err("target rejected".into());
+        }
+        p.write_all(&packet)?;
+        packet.fill(0);
+        sleep(Duration::from_secs(3));
+    }
     let hello = request(p, b"SLOS?")?;
     if mode == "split6" {
         p.set_timeout(Duration::from_millis(1200))?;
@@ -583,10 +601,13 @@ fn main() -> Result<()> {
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
-    let crossover = matches!(mode, "auto6" | "swap6");
-    let passive = matches!(mode, "direct6" | "preset6" | "auto6" | "swap6");
+    let crossover = matches!(mode, "auto6" | "swap6" | "beacon6");
+    let passive = matches!(mode, "direct6" | "preset6" | "auto6" | "swap6" | "beacon6");
     let mut end_rows = [[0; 5]; 4];
     if mode != "stall" {
+        if mode != "beacon6" && request(p, b"S49M0")? != "DENY" {
+            return Err("unexpected target access".into());
+        }
         if !crossover && request(p, b"S48G0")? != "DENY" {
             return Err("unexpected gates".into());
         }
@@ -595,7 +616,7 @@ fn main() -> Result<()> {
         }
         if !matches!(
             mode,
-            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6"
         ) && request(p, b"S46R0")? != "DENY"
         {
             return Err("unexpected release".into());
@@ -679,7 +700,7 @@ fn main() -> Result<()> {
         }
         if !matches!(
             mode,
-            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6"
         ) && request(p, b"S45L0")? != "DENY"
         {
             return Err("unexpected layer".into());
@@ -746,6 +767,7 @@ fn main() -> Result<()> {
                 | "preset6"
                 | "auto6"
                 | "swap6"
+                | "beacon6"
         ) {
             if request(p, b"SL41E")? != row {
                 return Err("unstable RX end fields".into());
@@ -778,6 +800,7 @@ fn main() -> Result<()> {
                     | "preset6"
                     | "auto6"
                     | "swap6"
+                    | "beacon6"
             ) {
                 if request(p, &cmd)? != line {
                     return Err("unstable meter".into());
@@ -913,16 +936,33 @@ fn main() -> Result<()> {
         }
         if matches!(
             mode,
-            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6"
         ) {
             for i in 0..4 {
                 let cmd = [b'S', b'4', b'5', b'L', b'0' + i as u8];
                 let row = request(p, &cmd)?;
                 println!("{row}");
-                if request(p, &cmd)? != row
-                    || slos_rt::c6_wifi::layer45(&row, i, &records[i], end_rows[i]).is_none()
-                {
-                    return Err("layer mismatch".into());
+                let layer = slos_rt::c6_wifi::layer45(&row, i, &records[i], end_rows[i])
+                    .ok_or("layer mismatch")?;
+                if request(p, &cmd)? != row {
+                    return Err("unstable layer".into());
+                }
+                if mode == "beacon6" && matches!(i, 1 | 2) {
+                    let cmd = [b'S', b'4', b'9', b'M', b'0' + (i - 1) as u8];
+                    let row = request(p, &cmd)?;
+                    if request(p, &cmd)? != row
+                        || slos_rt::c6_wifi::matched49(
+                            &row,
+                            i - 1,
+                            &observations[4 * i - 1],
+                            layer,
+                            &records[i],
+                        )
+                        .is_none()
+                    {
+                        return Err("invalid target report".into());
+                    }
+                    println!("{row}");
                 }
             }
         }
@@ -962,6 +1002,7 @@ fn main() -> Result<()> {
                     | "preset6"
                     | "auto6"
                     | "swap6"
+                    | "beacon6"
             ) {
                 let measurement = if passive {
                     for (i, phy) in records.iter().enumerate() {
@@ -989,7 +1030,7 @@ fn main() -> Result<()> {
                 .ok_or("invalid clock or gain sweep")?;
                 if matches!(
                     mode,
-                    "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+                    "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6"
                 ) {
                     for i in 0..2u8 {
                         let gates = if crossover {

@@ -1,0 +1,205 @@
+//! Passive, single-channel reference. No association or application TX.
+#![no_std]
+#![no_main]
+#[path = "../../../rt/src/beacon.rs"]
+mod beacon;
+#[path = "../../../boards/xiao-c6/src/port/wifi/snapshot.rs"]
+mod snapshot;
+use core::fmt::Write;
+use core::sync::atomic::{AtomicU8, AtomicU32, Ordering::SeqCst};
+use esp_hal::{
+    clock::CpuClock,
+    gpio::{Level, Output, OutputConfig},
+    time::{Duration, Instant},
+    timer::timg::TimerGroup,
+    usb::usb_serial_jtag::{Config, UsbSerialJtag},
+};
+use esp_radio::wifi::{SecondaryChannel, WifiController, sniffer::PromiscuousPkt};
+esp_bootloader_esp_idf::esp_app_desc!();
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    loop {
+        core::hint::spin_loop()
+    }
+}
+
+struct Console(UsbSerialJtag<'static, esp_hal::Blocking>);
+impl Write for Console {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        let mut bytes = s.as_bytes();
+        while !bytes.is_empty() {
+            match self.0.write(bytes) {
+                Ok(0) | Err(_) => return Err(core::fmt::Error),
+                Ok(n) => bytes = &bytes[n..],
+            }
+        }
+        Ok(())
+    }
+}
+impl Console {
+    fn end(&mut self) {
+        self.0.flush().unwrap();
+    }
+}
+
+static NAME: [AtomicU8; 32] = [const { AtomicU8::new(0) }; 32];
+static N: AtomicU8 = AtomicU8::new(0);
+static MATCHES: AtomicU32 = AtomicU32::new(0);
+static MIN: AtomicU32 = AtomicU32::new(u32::MAX);
+static MAX: AtomicU32 = AtomicU32::new(0);
+static ESTIMATE: AtomicU32 = AtomicU32::new(0);
+static INTERFACES: AtomicU32 = AtomicU32::new(0);
+
+fn receive(packet: PromiscuousPkt<'_>) {
+    let meta = packet.rx_cntl;
+    if meta.rx_state != 0
+        || meta.channel != 6
+        || packet.data.first() != Some(&0x80)
+        || packet.len != packet.data.len()
+        || meta.sig_len as usize != packet.len + 4
+    {
+        return;
+    }
+    let n = N.load(SeqCst) as usize;
+    let target = NAME.each_ref().map(|x| x.load(SeqCst));
+    if n == 0 || !beacon::matches(packet.data, &target[..n]) {
+        return;
+    }
+    MIN.fetch_min(meta.sig_len, SeqCst);
+    MAX.fetch_max(meta.sig_len, SeqCst);
+    ESTIMATE.fetch_add(u32::from(meta.rx_channel_estimate_info_vld != 0), SeqCst);
+    INTERFACES.fetch_or(
+        meta.rxmatch0 | (meta.rxmatch1 << 1) | (meta.rxmatch2 << 2) | (meta.rxmatch3 << 3),
+        SeqCst,
+    );
+    MATCHES.fetch_add(1, SeqCst);
+}
+
+// Read only the same three policy projections as the RAM image.
+fn checkpoint(stage: usize, usb: &mut Console) {
+    let row = snapshot::sample(0);
+    let policy = if row[10] == 1 {
+        [0xd8, 0xdc, 0xe0].map(|off| {
+            // SAFETY: aligned MAC controls with the C6 Wi-Fi clock group active.
+            unsafe {
+                core::ptr::without_provenance::<u32>(0x600a4000 + off).read_volatile() & 0x452
+            }
+        })
+    } else {
+        [0; 3]
+    };
+    write!(usb, "CHECK {stage}").unwrap();
+    for value in row[1..].iter().chain(policy.iter()) {
+        write!(usb, " {value}").unwrap();
+    }
+    writeln!(usb).unwrap();
+    usb.end();
+}
+
+fn measure(wifi: &mut WifiController<'_>, usb: &mut Console) -> Result<(), u8> {
+    checkpoint(0, usb);
+    let mut listener = wifi.sniffer();
+    listener.set_receive_cb(receive);
+    wifi.set_channel(6, SecondaryChannel::None).map_err(|_| 1)?;
+    if wifi.channel().map_err(|_| 2)?.0 != 6 || wifi.is_connected() {
+        return Err(3);
+    }
+    checkpoint(1, usb);
+    listener.set_promiscuous_mode(true).map_err(|_| 4)?;
+    let delay = esp_hal::delay::Delay::new();
+    delay.delay_millis(50);
+    checkpoint(2, usb);
+    delay.delay_millis(200);
+    checkpoint(3, usb);
+    delay.delay_millis(1250);
+    listener.set_promiscuous_mode(false).map_err(|_| 5)?;
+    delay.delay_millis(50);
+    if wifi.channel().map_err(|_| 6)?.0 != 6 || wifi.is_connected() {
+        return Err(7);
+    }
+    checkpoint(4, usb);
+    let count = MATCHES.load(SeqCst);
+    let lo = if count > 0 { MIN.load(SeqCst) } else { 0 };
+    writeln!(
+        usb,
+        "TARGET 6 {count} {lo} {} {} {}",
+        MAX.load(SeqCst),
+        ESTIMATE.load(SeqCst),
+        INTERFACES.load(SeqCst)
+    )
+    .unwrap();
+    usb.end();
+    Ok(())
+}
+fn read(usb: &mut Console, buf: &mut [u8]) -> bool {
+    let start = Instant::now();
+    let mut n = 0;
+    while n < buf.len() && start.elapsed() < Duration::from_secs(5) {
+        if usb.0.read_ready() {
+            n += usb.0.read_buffered(&mut buf[n..]).unwrap_or(0)
+        }
+    }
+    n == buf.len()
+}
+
+#[esp_hal::main]
+fn main() -> ! {
+    let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
+    let mut usb = UsbSerialJtag::new(p.USB_DEVICE, p.GPIO13, p.GPIO12, Config::default()).unwrap();
+    let mut token = [0; 5];
+    let mut pos = 0;
+    let mut beat = Instant::now();
+    while pos < token.len() {
+        if beat.elapsed() > Duration::from_millis(250) {
+            let _ = usb.write(b"WAIT REF49\n");
+            let _ = usb.flush();
+            beat = Instant::now();
+        }
+        if usb.read_ready() {
+            pos += usb.read_buffered(&mut token[pos..]).unwrap_or(0);
+        }
+    }
+
+    if &token == b"REFB?" {
+        let mut usb = Console(usb);
+        writeln!(usb, "READY REF49").unwrap();
+        usb.end();
+
+        let mut packet = [0; 33];
+        if read(&mut usb, &mut packet)
+            && (1..=32).contains(&packet[0])
+            && packet[1..=packet[0] as usize].iter().any(|&x| x != 0)
+            && packet[packet[0] as usize + 1..].iter().all(|&x| x == 0)
+        {
+            for (v, &byte) in NAME.iter().zip(&packet[1..]) {
+                v.store(byte, SeqCst)
+            }
+            N.store(packet[0], SeqCst);
+            packet.fill(0);
+            let _enable = Output::new(p.GPIO3, Level::Low, OutputConfig::default());
+            esp_hal::delay::Delay::new().delay_millis(100);
+            let _onboard = Output::new(p.GPIO14, Level::Low, OutputConfig::default());
+            esp_hal::delay::Delay::new().delay_millis(1);
+            esp_alloc::heap_allocator!(size:96*1024);
+            esp_rtos::start(TimerGroup::new(p.TIMG0).timer0);
+
+            let result = match WifiController::new(p.WIFI, Default::default()) {
+                Ok(mut wifi) => measure(&mut wifi, &mut usb),
+                Err(_) => Err(8),
+            };
+            N.store(0, SeqCst);
+            for v in &NAME {
+                v.store(0, SeqCst)
+            }
+            match result {
+                Ok(()) => writeln!(usb, "END REF49").unwrap(),
+                Err(code) => writeln!(usb, "FAIL {code}").unwrap(),
+            }
+            usb.end();
+        }
+    }
+    loop {
+        core::hint::spin_loop()
+    }
+}

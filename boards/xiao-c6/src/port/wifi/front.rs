@@ -83,7 +83,8 @@ impl Front {
             #[cfg(feature = "auto6-lab")]
             {
                 // The first active window uses bank 1. Never issue a selector pair.
-                let manual = pulse ^ cfg!(feature = "swap6-lab");
+                let manual =
+                    !cfg!(feature = "beacon6-lab") && (pulse ^ cfg!(feature = "swap6-lab"));
                 assert_eq!(gates[0], 0);
                 gates[1] = sample() & 0x1ff;
                 setup[0] = u32::from(manual);

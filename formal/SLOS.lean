@@ -2510,4 +2510,39 @@ theorem rank48_cost (a b c : ℕ) (ha : a < 14000000) (hb : b < 14000000)
 #print axioms rank48_anchor
 #print axioms rank48_cost
 
+-- Beacon eligibility is per descriptor, never the union of two slots.
+def eligible49 (owned valid classified correctChannel named : Bool) : Bool :=
+  owned && valid && classified && correctChannel && named
+
+theorem target49_requires_fcs (a b c d : Bool) :
+    eligible49 a false b c d = false := by simp [eligible49]
+
+theorem target49_no_splice (a b c d : Bool) :
+    (eligible49 true a b c false || eligible49 false a b c d) = false := by
+  simp [eligible49]
+
+theorem target49_packet (n : ℕ) (lo : 1 ≤ n) (hi : n ≤ 32) :
+    1 + n ≤ 33 ∧ n < 33 ∧ 38 < 38 + n ∧ 38 + n ≤ 70 := by omega
+
+theorem target49_dma (offset len n : ℕ) (a : 92 + offset + len ≤ n)
+    (b : n ≤ 1700) (c : 4 ≤ len) :
+    92 + offset + (len - 4) + 4 ≤ 1700 ∧ len ≤ 1608 := by omega
+
+theorem target49_callback (sig n : ℕ) (h : sig = n + 4) :
+    sig - 4 = n ∧ n < sig := by omega
+
+theorem target49_row (i : ℕ) (h : i < 2) :
+    4*i + 3 < 8 ∧ i+1 < 3 ∧ 171 < (231 : ℕ) := by omega
+
+theorem target49_progress (remaining n : ℕ) (h : n+2 ≤ remaining) :
+    remaining - (n+2) < remaining := by omega
+
+#print axioms target49_requires_fcs
+#print axioms target49_no_splice
+#print axioms target49_packet
+#print axioms target49_dma
+#print axioms target49_callback
+#print axioms target49_row
+#print axioms target49_progress
+
 end SLOS

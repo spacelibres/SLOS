@@ -19,6 +19,7 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
     all(
@@ -127,6 +128,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "beacon6-lab") {
+    "beacon6"
 } else if cfg!(feature = "swap6-lab") {
     "swap6"
 } else if cfg!(feature = "auto6-lab") {
@@ -195,7 +198,7 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "normal"
 };
 type Usb = UsbSerialJtag<'static, Blocking>;
-#[cfg(feature = "stall-lab")]
+#[cfg(any(feature = "stall-lab", feature = "beacon6-lab"))]
 fn send(usb: &mut Usb, mut data: &[u8]) -> bool {
     while !data.is_empty() {
         let Ok(n) = usb.write(data) else { return false };
@@ -336,7 +339,44 @@ fn main() -> ! {
         (enable, onboard)
     };
     #[cfg(feature = "wifi-lab")]
-    let wifi = port::wifi::start(|| wdt.feed());
+    let wifi = {
+        #[cfg(feature = "beacon6-lab")]
+        let mut packet = [0u8; 33];
+        #[cfg(feature = "beacon6-lab")]
+        let target = {
+            let mut hello = [0; 5];
+            let mut read = |usb: &mut Usb, dst: &mut [u8], limit: u64| {
+                let start = now();
+                let mut n = 0;
+                while n < dst.len() && now() - start < limit {
+                    if usb.read_ready() {
+                        n += usb.read_buffered(&mut dst[n..]).unwrap_or(0)
+                    }
+                    wdt.feed();
+                }
+                n == dst.len()
+            };
+            assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
+            assert!(send(
+                &mut usb,
+                concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " beacon6\n").as_bytes()
+            ));
+            assert!(read(&mut usb, &mut packet, 5_000_000));
+            let n = packet[0] as usize;
+            assert!(
+                (1..=32).contains(&n)
+                    && packet[1..=n].iter().any(|x| *x != 0)
+                    && packet[n + 1..].iter().all(|x| *x == 0)
+            );
+            &packet[1..=n]
+        };
+        #[cfg(not(feature = "beacon6-lab"))]
+        let target = &[];
+        let rows = port::wifi::start(|| wdt.feed(), target);
+        #[cfg(feature = "beacon6-lab")]
+        packet.fill(0);
+        rows
+    };
     #[cfg(feature = "wifi-lab")]
     assert!(wifi.iter().all(|r| r[15] == 1
         && r[18] == 0
@@ -720,6 +760,11 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "beacon6-lab")]
+            [b'S', b'4', b'9', b'M', b'0'..=b'1'] => {
+                let i = usize::from(cmd[4] - b'0');
+                writeln!(tx, "MATCH {i} {}", wifi[i + 1][171]).unwrap();
             }
             #[cfg(feature = "auto6-lab")]
             [b'S', b'4', b'8', b'G', b'0'..=b'1'] => {

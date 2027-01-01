@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.49 · 2027-01-01
+
+- 中文 · [目标信标实测](verification/v49/README.md)新增网络名与信道核验。独立乐鑫库对照识别 29 帧目标信标，回调不含 FCS。纯 Rust MAC 零归还。完成全片恢复、MCP 复核及 Skill 更新。
+- English · Added a shared target beacon parser and per-descriptor FCS checks. A separate vendor callback matched 29 beacons without exposing FCS. Pure Rust returned no frames. Restored flash and ordinary SLOS.
+- 日本語 · 共通解析器と記述子ごとの照合を追加しました。独立したベンダー経路で対象ビーコン 29 件を確認しました。純 Rust は未受信です。復元を確認しました。
+
 ## 0.0.48 · 2027-01-01
 
 - 中文 · [C6 联网实测](verification/v48/README.md)在独立乐鑫库工程中跑通接收、WPA2 和 DHCPv4。恢复全片并重载普通 SLOS。纯 Rust 增加自动控制交叉对照和 DSSS 排序复用，仍未收到有效无线帧。MCP 分开复核两条路径。

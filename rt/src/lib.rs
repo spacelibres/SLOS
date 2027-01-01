@@ -2,6 +2,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod beacon;
 pub mod c6_bank;
 pub mod c6_cold;
 pub mod c6_domain;

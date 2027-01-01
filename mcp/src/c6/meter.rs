@@ -48,7 +48,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=48) {
+    let ends = if matches!(version, 41..=49) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -79,6 +79,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     .ok_or("meter sweep")?;
     let mut layers = Vec::new();
+    let mut matches = 0;
     if version >= 45 {
         for (i, row) in phy.iter().enumerate() {
             let r = slos_rt::c6_wifi::layer45(
@@ -88,6 +89,17 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 ends.ok_or("no ends")?[i],
             )
             .ok_or("layer mismatch")?;
+            if version == 49 && matches!(i, 1 | 2) {
+                let mask = slos_rt::c6_wifi::matched49(
+                    lines.next().ok_or("missing target mask")?,
+                    i - 1,
+                    obs[4 * i - 1],
+                    r,
+                    row,
+                )
+                .ok_or("unbacked target match")?;
+                matches += mask.count_ones();
+            }
             layers.push(json!({"field_transitions":r[0],"events":r[1],"returned_mask":r[2],
                 "descriptor_lengths":&r[3..5],"frame_lengths":&r[5..7],"fcs_mask":r[7],"classified_mask":r[8]}));
         }
@@ -106,7 +118,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             layer["trace"] = json!({"next_changed_us":stamp(t[0]),"last_nonzero_us":stamp(t[1]),"event_us":stamp(t[2]),"polls":t[3],"selector_end":t[4]});
         }
         for i in 0..2 {
-            let gates = if version == 48 {
+            let gates = if version >= 48 {
                 Some(
                     c6_meter::gates48(lines.next().ok_or("gates missing")?, i, &cold)
                         .ok_or("gates invalid")?,
@@ -168,6 +180,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
         "restored":div.restored,"usb":usb
     });
+    if version == 49 {
+        result["matched_beacons"] = json!(matches);
+        result["receiver"] = json!(cold.trial.samples.map(|w| w.map(|s| json!({
+            "clocks":s.clocks,"forced":s.forced,"power":s.power,"limits":s.limits,
+            "nrx":s.nrx,"agc":s.agc,"selector":s.selectors,"control":s.control,"queue":s.queue
+        }))));
+    }
     if version >= 45 {
         result["layers"] = json!(layers);
     }
@@ -785,7 +804,7 @@ const COST47: &str = include_str!("../../../verification/v47/c6-drift.txt");
 fn images47(images: &str) -> Result<()> {
     verify_images(images, ["direct6", "preset6", "drift", "normal"])
 }
-fn verify_images(images: &str, names: [&str; 4]) -> Result<()> {
+fn verify_images<const N: usize>(images: &str, names: [&str; N]) -> Result<()> {
     let mut lines = images.lines();
     let mut ids = std::collections::BTreeSet::new();
     for mode in names {
@@ -928,5 +947,146 @@ fn reject_spliced_48() {
         ("END LINK48", "END LINK48\nextra"),
     ] {
         assert!(station(&LINK48.replace(old, new)).is_err());
+    }
+}
+
+const PURE49: &str = include_str!("../../../verification/v49/c6-beacon6.txt");
+const REF49: &str = include_str!("../../../verification/v49/reference.txt");
+
+fn reference49(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    let mut checks = Vec::new();
+    for i in 0..5 {
+        let mut row = lines
+            .next()
+            .ok_or("missing passive stage")?
+            .split_ascii_whitespace();
+        if row.next() != Some("CHECK")
+            || row.next().and_then(|v| v.parse::<usize>().ok()) != Some(i)
+        {
+            return Err("passive stage");
+        }
+        let mut fields = [0u32; 13];
+        for v in &mut fields {
+            *v = row
+                .next()
+                .and_then(|x| x.parse().ok())
+                .ok_or("missing passive field")?;
+        }
+        let [
+            power,
+            clocks,
+            forced,
+            control,
+            limits,
+            nrx,
+            queue,
+            selector,
+            agc,
+            stable,
+            p0,
+            p1,
+            p2,
+        ] = fields;
+        let listening = matches!(i, 2 | 3);
+        if row.next().is_some()
+            || stable != 1
+            || clocks > 0x1ffff
+            || clocks & 0x10600 != 0x10600
+            || forced > 0x1ffff
+            || power > 15
+            || control > 127
+            || limits & 0x808080 != 0
+            || nrx > 0x1fff_ffff
+            || queue > 31
+            || selector > 0x3ffff
+            || agc > 65535
+            || (p0 | p1 | p2) & !0x452 != 0
+            || (i != 0 && nrx != c6_synth::NRX6)
+            || (listening && (queue & 7 != 5 || control & 64 == 0))
+        {
+            return Err("invalid passive checkpoint");
+        }
+        checks.push(json!({"power":power,"clocks":clocks,"forced":forced,"control":control,"limits":limits.to_le_bytes(),
+            "nrx":nrx,"queue":queue,"selector":selector,"agc":agc,"policy":[p0,p1,p2]}));
+    }
+    let mut line = lines
+        .next()
+        .ok_or("no target count")?
+        .split_ascii_whitespace();
+    if line.next() != Some("TARGET") || line.next() != Some("6") {
+        return Err("reference channel");
+    }
+    let mut report = [0u32; 5];
+    for n in &mut report {
+        *n = line
+            .next()
+            .and_then(|v| v.parse().ok())
+            .ok_or("target field")?;
+    }
+    let [count, min, max, estimate, interfaces] = report;
+    if line.next().is_some()
+        || lines.next() != Some("END REF49")
+        || lines.next().is_some()
+        || estimate > count
+        || interfaces > 15
+        || (count == 0 && (min | max | interfaces) != 0)
+        || (count != 0 && (min < 48 || min > max || max > 16383))
+    {
+        return Err("invalid beacon counts");
+    }
+    Ok(
+        json!({"source":"embedded verification/v49/reference.txt","vendor_library":true,"associated":false,"channel":6,"matched_beacons":count,
+        "signal_length_range":[min,max],"channel_estimate_valid":estimate,"interface_mask_or":interfaces,"independent_fcs":false,"checkpoints":checks}),
+    )
+}
+
+pub(super) fn verify49() -> Result<Value> {
+    verify_images(
+        include_str!("../../../verification/v49/images.txt"),
+        ["beacon6", "normal"],
+    )?;
+    let pure = replay("beacon6", "beacon6", PURE49, 49)?.1;
+    let vendor = reference49(REF49)?;
+    let mut normal = include_str!("../../../verification/v49/c6-normal.txt").lines();
+    if normal.next() != Some("SLOS C6 0.0.49 normal 1000 rf=0") {
+        return Err("ordinary image");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    let mut differences = Vec::new();
+    for field in [
+        "power", "clocks", "forced", "control", "limits", "nrx", "agc", "selector", "queue",
+    ] {
+        if (0..3).any(|i| {
+            (2..=3).any(|j| pure["receiver"][1][i][field] != vendor["checkpoints"][j][field])
+        }) {
+            differences.push(field);
+        }
+    }
+    let verified = pure["matched_beacons"].as_u64().ok_or("target count")? > 0;
+    Ok(
+        json!({"pure_rust":pure,"vendor_passive":vendor,"normal":restored,"adjusted_window_differences":differences,
+        "rf_verified":verified,"live_access":false,"source_authenticated":false}),
+    )
+}
+
+#[test]
+fn reject_spliced_49() {
+    for (old, new) in [
+        ("CHECK 2", "CHECK 1"),
+        ("TARGET 6", "TARGET 5"),
+        ("343 343", "343 342"),
+        ("0 8\nEND", "30 8\nEND"),
+        ("END REF49", "END REF48"),
+    ] {
+        assert!(reference49(&REF49.replace(old, new)).is_err());
+    }
+    for (old, new) in [
+        ("MATCH 0 0", "MATCH 0 1"),
+        ("MATCH 1 0", "MATCH 0 0"),
+        ("PATH 2 18", "PATH 2 17"),
+        ("AUTO 0", "AUTO 1"),
+    ] {
+        assert!(replay("beacon6", "beacon6", &PURE49.replacen(old, new, 1), 49).is_err());
     }
 }

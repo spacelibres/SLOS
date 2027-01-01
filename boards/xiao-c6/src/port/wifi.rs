@@ -90,7 +90,14 @@ fn idle() -> bool {
         && read(LAST_FULL) == 0x40800000
         && read(EVENTS) == 0
 }
-fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl FnMut()) {
+fn run(
+    sys: &Sys,
+    bank: usize,
+    r: &mut Row,
+    target: &[u8],
+    _reference: u32,
+    _feed: &mut impl FnMut(),
+) {
     if !pulse(sys) || !idle() {
         return;
     }
@@ -162,7 +169,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
         sys,
         match r[88] {
             6..=12 => 5,
-            13..=16 => 3,
+            13..=17 => 3,
+            18 => 5,
             p => p,
         },
     );
@@ -386,7 +394,11 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
         return;
     }
     r[15] = 1;
-    let status = chain.retire();
+    let status = chain.retire(target);
+    #[cfg(feature = "beacon6-lab")]
+    {
+        r[171] = status[10];
+    }
     #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
     {
         r[DETAIL + 15] = r[11];
@@ -405,7 +417,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
         r[161] = status[4];
     }
 }
-pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
+pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
     // SAFETY: exclusive startup before LP, ADC or timer initialization.
     let (sys, lp, pmu, hp) = unsafe {
         (
@@ -458,7 +470,9 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "swap6-lab") {
+            let first = if cfg!(feature = "beacon6-lab") {
+                17
+            } else if cfg!(feature = "swap6-lab") {
                 15
             } else if cfg!(feature = "auto6-lab") {
                 13
@@ -495,7 +509,14 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         r[1] = clk.read().bits();
         r[2] = force.read().bits();
         if r[1] == GATES && r[2] == GATES {
-            run(sys, i % 2, r, if after { 107 } else { 99 }, &mut feed);
+            run(
+                sys,
+                i % 2,
+                r,
+                target,
+                if after { 107 } else { 99 },
+                &mut feed,
+            );
         }
         // SAFETY: exact restoration of the two exclusively owned clock words.
         unsafe {

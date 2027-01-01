@@ -138,3 +138,7 @@ Read `slos_c6_verify({}).rx_v47` for [the crossover experiment](../verification/
 ### 0.0.48
 
 Read `slos_c6_verify({}).rx_v48` for the [C6 results](../verification/v48/README.md). `vendor_station` checks an anonymous record of an isolated vendor stack scan, matched WPA2 connection, DHCPv4 prefix and disconnect. It cannot perform a live connection or validate the private backup. `trials` checks pure Rust control order, switch checkpoints and frame counts. `digital.ranking` compares two alternative costs. `normal` checks ordinary SLOS after restoration. Pure Rust `rf_verified` remains false.
+
+### 0.0.49
+
+Read `slos_c6_verify({}).rx_v49` for the [beacon comparison](../verification/v49/README.md). `pure_rust` requires same-slot returns, FCS and channel matches. `vendor_passive` reports callback counts without independent FCS. `adjusted_window_differences` compares the second Rust RX window with the two vendor listening snapshots. These differences do not establish causation. No live device, target SSID or credentials are available to MCP.
