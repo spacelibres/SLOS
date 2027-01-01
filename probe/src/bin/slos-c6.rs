@@ -520,6 +520,7 @@ fn main() -> Result<()> {
         Some("--synth") => "synth",
         Some("--gain") => "gain",
         Some("--gain6") => "gain6",
+        Some("--table6") => "table6",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -549,7 +550,26 @@ fn main() -> Result<()> {
     }
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
-    let gain = matches!(mode, "gain" | "gain6");
+    let mut banks = Vec::new();
+    if mode != "stall" {
+        for cmd in [b"SLOSm", b"SLOSn"] {
+            let line = request(p, cmd)?;
+            if mode == "table6" {
+                if request(p, cmd)? != line {
+                    return Err("unstable bank".into());
+                }
+                println!("{line}");
+                banks.push(line);
+            } else if line != "DENY" {
+                return Err("unexpected bank".into());
+            }
+        }
+    }
+    if mode == "table6" {
+        slos_rt::c6_bank::verify([&banks[0], &banks[1]])
+            .ok_or("invalid receiver staging or AGC limits")?;
+    }
+    let gain = matches!(mode, "gain" | "gain6" | "table6");
     let mut evidence = None;
     if gain {
         let mut rows = Vec::new();
@@ -576,7 +596,7 @@ fn main() -> Result<()> {
             }
         }
     }
-    if matches!(mode, "synth" | "gain6") {
+    if matches!(mode, "synth" | "gain6" | "table6") {
         let mut records = Vec::new();
         for cmd in synth {
             let row = request(p, cmd)?;
@@ -615,7 +635,7 @@ fn main() -> Result<()> {
                 &map,
                 [0, 1, 10, 11].map(|i| rows[i].as_str()),
                 core::array::from_fn(|i| records[i].as_str()),
-                mode == "gain6",
+                mode != "gain",
             )
             .ok_or("invalid gain recovery")?;
         }

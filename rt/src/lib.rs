@@ -2,6 +2,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod c6_bank;
 pub mod c6_domain;
 pub mod c6_gain;
 pub mod c6_path;

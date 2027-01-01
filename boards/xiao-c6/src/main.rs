@@ -117,6 +117,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "table6-lab") {
+    "table6"
 } else if cfg!(all(feature = "gain-lab", feature = "synth-lab")) {
     "gain6"
 } else if cfg!(feature = "gain-lab") {
@@ -491,11 +493,20 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "table6-lab")]
+            b"SLOSm" | b"SLOSn" => {
+                let i = usize::from(cmd[4] - b'm') + 1;
+                write!(tx, "BANK {i}").unwrap();
+                for v in &wifi[i][162..] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
             #[cfg(feature = "gain-lab")]
             b"SLOSk" | b"SLOSl" => {
                 let i = usize::from(cmd[4] - b'k') + 1;
                 write!(tx, "TRACK {i}").unwrap();
-                for v in &wifi[i][152..] {
+                for v in &wifi[i][152..162] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str(" rf=0\n").unwrap();

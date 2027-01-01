@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 receiver limits** — Read `slos_c6_verify({}).bank_v37` and the [v37 report](https://github.com/spacelibres/SLOS/blob/main/verification/v37/README.md). Distinguish staging register readback, persistent table contents and actual AGC tracking. The table was never committed. The vendor comparison was built only. Its AP count is null. Never treat compilation as a successful scan or load the vendor image without separate explicit consent. table6-lab requires specific tuning and gain permission.
+
 - **C6 gain response** — Read `slos_c6_verify({}).gain_v36` and the [v36 report](https://github.com/spacelibres/SLOS/blob/main/verification/v36/README.md). Separate the manual response, index sweep, retained endpoint and recovered reference. The 73 codes are digital observations. Calibration, automatic gain tracking and lock remain unverified. A host seeing a channel 6 AP does not count as C6 reception. Never request Wi-Fi passwords for passive tests. Obtain permission before loading gain-lab or gain6-lab. The latter also tunes the receiver.
 
 - **C6 receive frequency** — Inspect `slos_c6_verify({}).synth_v35` and [the v35 report](https://github.com/spacelibres/SLOS/blob/main/verification/v35/README.md). The 2437 MHz target and nominal_hz are model values. Report lock as unknown and measured_hz as null. Status changes alone do not establish carrier frequency, gain calibration or over-air reception. synth-lab changes the receive setting at boot and requires specific permission.

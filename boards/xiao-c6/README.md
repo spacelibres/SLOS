@@ -1,4 +1,4 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.36
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.37
 
 [实测与边界](../../verification/v35/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
@@ -11,6 +11,8 @@ cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先
 For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+0.0.37 的 table6-lab 继承 gain6-lab，检查暂存寄存器与接收控制字段。仅限明确授权的专用板。按下方 RAM 流程运行，保留 GPIO3 与 GPIO14，结束后恢复普通镜像。不要加载独立的官方对照程序。
 
 0.0.36 的 gain-lab 仅试验接收索引。gain6-lab 还设置固定接收频点。只在明确授权的专用板上按下方 RAM 流程加载，保留 GPIO3 和 GPIO14，等待 2.1 秒，再使用表内对应参数。实验后恢复普通 RAM 镜像。详见[实测与边界](../../verification/v36/README.md)。
 
@@ -60,6 +62,7 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features table6-lab` | `--table6` | Same consent and pins as gain6-lab. Wait 2.1 s. Stage and restore, check four limit fields. No entry commit or TX |
 | `--features gain-lab` | `--gain` | Authorized XIAO C6 only. Reserve GPIO3 and GPIO14. Wait 2.1 s. Index and recovery checks without tuning |
 | `--features gain6-lab` | `--gain6` | Same setup plus authorized channel 6 receive settings and comparator sampling. No TX |
 | `--features synth-lab` | `--synth` | Authorized XIAO C6 only. Reserve GPIO3 and GPIO14. Wait 1.85 s. Fixed receive divider, NRX, restoration, MAC, USB and D0. No TX |
@@ -105,6 +108,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+0.0.37 の table6-lab は受信制御値を一時変更し、復元します。許可された専用機でのみ実行してください。
 
 0.0.36 の gain-lab は受信インデックスを検証します。gain6-lab はさらにチャネル 6 を設定します。許可された専用機で RAM 実行後、通常版に戻してください。
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.37 · 2027-01-01
+
+- 中文 · C6 增益暂存与控制字段对照、无提交地址限制、Rust/WASM 核验、8 项 Lean 证明、MCP 记录复核和独立官方库对照构建。未写增益表，未收到无线帧。[报告](verification/v37/README.md)
+- English · Verify staging and reversible receiver limits on C6. Add a separate build-only vendor reference, portable tests and MCP replay. Table contents, AGC tracking and radio reception remain unverified.
+- 日本語 · C6 の一時レジスタ、受信制御値の復元、WASM、Lean 証明 8 件と MCP 検証を追加。公式ライブラリの比較版はビルドのみです。
+
 ## 0.0.36 · 2027-01-01
 
 - 中文 · 增加 C6 接收增益索引的双向测试和基准值恢复、信道 6 信标校验、窗口内比较器采样、MCP 复核与 8 项 Lean 证明。两次 RAM 启动均未收到无线帧。[实测报告](verification/v36/README.md)

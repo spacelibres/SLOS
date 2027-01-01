@@ -90,3 +90,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.36
 
 `slos_c6_verify({}).gain_v36` checks [two RAM boots](../verification/v36/README.md) including 79 index classes, retained endpoints, the common reference, comparator counts, channel 6 beacon masks and nested synthesizer, PHY and USB summaries. The original index values were compared locally. Only their equality pattern and endpoints are available for replay. Lock, gain calibration, automatic tracking and RF reception remain unverified.
+
+### 0.0.37
+
+`slos_c6_verify({}).bank_v37` checks [two table6-lab trials](../verification/v37/README.md). Each includes the staging and limit checks plus nested gain, divider, front end and USB reports. The separate vendor reference was built only. Its AP count is null. The server cannot load either firmware.

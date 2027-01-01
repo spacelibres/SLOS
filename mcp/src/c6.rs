@@ -690,6 +690,9 @@ fn gain_lab(log: &str, source: &str) -> Result<Value> {
     if lines.next() != Some("SLOS C6 0.0.36 gain6 1000 rf=0") {
         return Err("invalid gain header");
     }
+    gain_summary(lines, source)
+}
+fn gain_summary(mut lines: std::str::Lines<'_>, source: &str) -> Result<Value> {
     let samples = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let row = lines.next().ok_or("missing gain summary")?;
     let map = slos_rt::c6_gain::replay(row).ok_or("invalid gain classes")?;
@@ -722,8 +725,54 @@ fn gain_replay() {
         assert!(gain_lab(&format!("{log}extra"), "test").is_err());
     }
 }
+const BANK: &str = include_str!("../../verification/v37/c6-table6.txt");
+const REPEAT_BANK: &str = include_str!("../../verification/v37/c6-repeat.txt");
+fn bank_lab(log: &str, source: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.37 table6 1000 rf=0") {
+        return Err("invalid bank header");
+    }
+    let audit =
+        slos_rt::c6_bank::verify(core::array::from_fn(|_| lines.next().unwrap_or_default()))
+            .ok_or("invalid staging, limits or recovery")?;
+    let gain = gain_summary(lines, source)?;
+    if audit.at_50 != 201309 || gain["reference_code"] != 201367 {
+        return Err("unexpected index response");
+    }
+    Ok(
+        json!({"source":source,"applied":audit.applied,"restored":audit.restored,"index50":audit.at_50,"staging_verified":true,"gain":gain}),
+    )
+}
+
+#[test]
+fn bank_replay() {
+    for log in [BANK, REPEAT_BANK] {
+        bank_lab(log, "test").unwrap();
+        for tag in [
+            "table6",
+            "BANK 1",
+            "BANK 2",
+            "1330531919",
+            "201309",
+            "TRACK 1",
+            "SYN 2",
+            "PHY 1",
+            "FRONT",
+            "failed=0",
+        ] {
+            assert!(bank_lab(&log.replacen(tag, "bad", 1), "test").is_err());
+        }
+        assert!(bank_lab(&format!("{log}extra"), "test").is_err());
+    }
+}
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    if BANK.lines().take(8).ne(REPEAT_BANK.lines().take(8)) {
+        return Err("bank trial mismatch");
+    }
+    report["bank_v37"] = json!({"trials":[bank_lab(BANK,"embedded verification/v37/c6-table6.txt")?,bank_lab(REPEAT_BANK,"embedded verification/v37/c6-repeat.txt")?],
+        "vendor_reference":"build_only","vendor_ap_count":null,"table_committed":false,"table_readback_verified":false,
+        "agc_tracking_verified":false,"lock":"unknown","controlled_ap":false,"rf_verified":false,"over_air":false});
     if GAIN.lines().take(6).ne(GAIN_AGAIN.lines().take(6)) {
         return Err("gain trial mismatch");
     }

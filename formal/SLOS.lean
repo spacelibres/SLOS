@@ -1986,4 +1986,47 @@ theorem gain36_bucket (raw : ℕ) : 156 + raw / 4 % 4 < 160 := by omega
 #print axioms gain36_times
 #print axioms gain36_bucket
 
+-- The 0.0.37 experiment only addresses slots with both candidate write strobes low.
+theorem bank37_address (i : ℕ) (h : i < 64) :
+    2047 + 2048 * i < 131072 ∧ (2047 + 2048 * i) / 2048 = i ∧
+    (2047 + 2048 * i) % 2048 = 2047 := by omega
+
+theorem bank37_no_command (i : ℕ) (h : i < 64) :
+    (2047 + 2048 * i) / 131072 % 2 = 0 ∧
+    (2047 + 2048 * i) / 524288 % 2 = 0 := by omega
+
+theorem bank37_boundary : (2047 + 2048 * 64 : ℕ) / 131072 % 2 = 1 := by decide
+
+theorem bank37_reverse (i : ℕ) (h : i < 64) :
+    63 - i < 64 ∧ 63 - (63 - i) = i := by omega
+
+theorem bank37_latch (hi lo : ℕ) (hh : hi < 131072) (hl : lo < 256) :
+    (32768 * hi + 256 * 79 + lo) / 32768 = hi ∧
+    (32768 * hi + 256 * 79 + lo) / 256 % 128 = 79 ∧
+    32768 * hi + 256 * 79 + lo < 4294967296 := by omega
+
+theorem bank37_upper (hi lo : ℕ) (hh : hi < 128) (hl : lo < 262144) :
+    (33554432 * hi + 262144 * 78 + lo) / 33554432 = hi ∧
+    (33554432 * hi + 262144 * 78 + lo) / 262144 % 128 = 78 ∧
+    33554432 * hi + 262144 * 78 + lo < 4294967296 := by omega
+
+theorem bank37_lower (hi lo : ℕ) (hh : hi < 8388608) (hl : lo < 4) :
+    (512 * hi + 4 * 78 + lo) / 512 = hi ∧
+    (512 * hi + 4 * 78 + lo) / 4 % 128 = 78 ∧
+    512 * hi + 4 * 78 + lo < 4294967296 := by omega
+
+theorem bank37_fe (hi lo : ℕ) (hh : hi < 1048576) (hl : lo < 16) :
+    (4096 * hi + 16 * 79 + lo) / 4096 = hi ∧
+    (4096 * hi + 16 * 79 + lo) / 16 % 256 = 79 ∧
+    4096 * hi + 16 * 79 + lo < 4294967296 := by omega
+
+#print axioms bank37_address
+#print axioms bank37_no_command
+#print axioms bank37_boundary
+#print axioms bank37_reverse
+#print axioms bank37_latch
+#print axioms bank37_upper
+#print axioms bank37_lower
+#print axioms bank37_fe
+
 end SLOS

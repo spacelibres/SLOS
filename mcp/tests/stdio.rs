@@ -64,6 +64,29 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let bank = &rx["bank_v37"];
+    assert_eq!(bank["trials"].as_array().unwrap().len(), 2);
+    assert_eq!(bank["vendor_reference"], "build_only");
+    assert!(bank.get("vendor_ap_count").unwrap().is_null());
+    for f in [
+        "table_committed",
+        "table_readback_verified",
+        "agc_tracking_verified",
+        "controlled_ap",
+        "rf_verified",
+        "over_air",
+    ] {
+        assert_eq!(bank[f], false);
+    }
+    for trial in bank["trials"].as_array().unwrap() {
+        assert_eq!(trial["restored"], 2);
+        assert_eq!(trial["index50"], 201309);
+        assert_eq!(
+            trial["applied"],
+            serde_json::json!([[81, 66, 66, 96], [79, 78, 78, 79]])
+        );
+        assert_eq!(trial["gain"]["beacon_channel6"], 0);
+    }
     let gain = &rx["gain_v36"];
     assert_eq!(gain["trials"].as_array().unwrap().len(), 2);
     assert_eq!(gain["lock"], "unknown");

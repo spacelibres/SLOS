@@ -44,7 +44,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "gain-lab") {
+const WIDTH: usize = if cfg!(feature = "table6-lab") {
+    178
+} else if cfg!(feature = "gain-lab") {
     162
 } else if cfg!(feature = "synth-lab") {
     50
@@ -89,6 +91,12 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     if r[20] == 1 {
         front::gain::begin(&mut r[50..], bank == 0);
     }
+    #[cfg(feature = "table6-lab")]
+    let limits = if r[20] == 1 {
+        front::gain::bank::start(&mut r[50..], bank == 0)
+    } else {
+        None
+    };
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -128,6 +136,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
                         #[cfg(feature = "gain-lab")]
                         if r[20] == 1 {
                             front::gain::observe(&mut r[50..]);
+                            #[cfg(feature = "table6-lab")]
+                            if let Some(l) = &limits {
+                                l.observe(&mut r[162..]);
+                            }
                             #[cfg(feature = "synth-lab")]
                             if r[25] % 25 == 12 {
                                 let bucket = synth::window();
@@ -160,6 +172,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     delay(10);
     if read(RX_CTL) == 0 {
         r[3] |= 2;
+    }
+    #[cfg(feature = "table6-lab")]
+    if let Some(l) = limits {
+        l.restore(&mut r[162..]);
     }
     #[cfg(feature = "gain-lab")]
     if r[20] == 1 {

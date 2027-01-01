@@ -2,6 +2,8 @@
 //! No gain-table writes, TX, search, calibration or signal export.
 use super::{AUTO, CLOCK, FIELDS, GAIN, LATCH, SELECT, change, delay, power, read};
 
+#[cfg(feature = "table6-lab")]
+pub(in crate::port::wifi) mod bank;
 const N: usize = 79;
 const INDEX: u32 = 0xff00_0000;
 const FORCE: u32 = 1 << 23;
