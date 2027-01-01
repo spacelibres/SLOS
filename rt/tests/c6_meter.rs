@@ -173,3 +173,52 @@ fn timestamps_and_retirement_are_distinct() {
     path[11] = 1;
     assert!(trace47(line, 2, &idle, &path).is_none());
 }
+
+#[test]
+fn crossover_gates() {
+    use slos_rt::c6_reference::{Sample, Trial};
+    let s = Sample {
+        us: 0,
+        power: 0,
+        clocks: 0,
+        forced: 0,
+        control: 0,
+        limits: [0; 4],
+        nrx: 0,
+        queue: 0,
+        selectors: 0,
+        agc: 0,
+    };
+    let mut cold = c6_cold::Audit {
+        path: [[0; 12]; 4],
+        trial: Trial {
+            steps: [[0; 4]; 2],
+            samples: [[s; 3]; 2],
+            channel6: 0,
+        },
+        front: Default::default(),
+    };
+    for start in [13, 15] {
+        cold.path[1][0] = start;
+        for i in 0..2 {
+            let manual = (start == 15) ^ (i == 1);
+            cold.trial.steps[i][0] = u32::from(manual);
+            let middle = if manual { "125 189 205" } else { "13 141 141" };
+            let g = format!("GATES {i} 0 1 {middle} 141 129 129 141 0 0 0 0 0");
+            let gates = c6_meter::gates48(&g, i, &cold).unwrap();
+            for j in 2..12 {
+                let mut words = g.split_ascii_whitespace().collect::<Vec<_>>();
+                words[j] = "512";
+                assert!(c6_meter::gates48(&words.join(" "), i, &cold).is_none());
+            }
+            let r = format!("AUTO {i} 0 0 0 {} 0 0 141 1 0 0 0 0 0 0", gates[4]);
+            assert!(c6_meter::transfer48(&r, i, &cold, gates).is_some());
+            assert!(
+                c6_meter::transfer48(&r.replace(" 0 0 141 1", " 1 0 141 1"), i, &cold, gates)
+                    .is_none()
+            );
+            cold.trial.steps[i][0] ^= 1;
+            assert!(c6_meter::gates48(&g, i, &cold).is_none());
+        }
+    }
+}

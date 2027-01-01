@@ -2,6 +2,8 @@
 //! Explicit complex sample clock required. Never infer it from DMA throughput.
 use super::{Chip, Error, Report, correlate, demod};
 pub mod lab;
+mod reuse;
+pub use reuse::acquire_shared;
 pub const PREFIX: usize = 512;
 const Q: u64 = 1 << 20;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +79,7 @@ pub fn acquire(input: &[Chip], clock: Clock) -> Result<Acquisition, Error> {
     Err(Error::Sync)
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 struct Timing {
     ppm: i32,
     phase: u32,

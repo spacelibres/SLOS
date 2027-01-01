@@ -527,6 +527,8 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--auto6") => "auto6",
+        Some("--swap6") => "swap6",
         Some("--direct6") => "direct6",
         Some("--preset6") => "preset6",
         Some("--quiet6") => "quiet6",
@@ -581,16 +583,46 @@ fn main() -> Result<()> {
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
-    let passive = matches!(mode, "direct6" | "preset6");
+    let crossover = matches!(mode, "auto6" | "swap6");
+    let passive = matches!(mode, "direct6" | "preset6" | "auto6" | "swap6");
     let mut end_rows = [[0; 5]; 4];
     if mode != "stall" {
+        if !crossover && request(p, b"S48G0")? != "DENY" {
+            return Err("unexpected gates".into());
+        }
         if !passive && request(p, b"S47T0")? != "DENY" {
             return Err("unexpected queue trace".into());
         }
-        if !matches!(mode, "split6" | "quiet6" | "direct6" | "preset6")
-            && request(p, b"S46R0")? != "DENY"
+        if !matches!(
+            mode,
+            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+        ) && request(p, b"S46R0")? != "DENY"
         {
             return Err("unexpected release".into());
+        }
+        let shared = request(p, b"SL48D")?;
+        if mode == "drift" {
+            println!("{shared}");
+            if request(p, b"SL48D")? != shared
+                || slos_rt::dsss::burst::lab::shared48(&shared).is_none()
+            {
+                return Err("invalid shared benchmark".into());
+            }
+        } else if shared != "DENY" {
+            return Err("unexpected shared benchmark".into());
+        }
+        for i in 0..16 {
+            let cmd = [b'S', b'4', b'8', b'D', b'A' + i as u8];
+            let row = request(p, &cmd)?;
+            if mode == "drift" && slos_rt::dsss::burst::lab::PROFILE_CASES.contains(&i) {
+                println!("{row}");
+                if request(p, &cmd)? != row || slos_rt::dsss::burst::lab::rank48(&row, i).is_none()
+                {
+                    return Err("invalid rank benchmark".into());
+                }
+            } else if row != "DENY" {
+                return Err("unexpected ranking".into());
+            }
         }
         for i in 0..16 {
             let cmd = [b'S', b'4', b'7', b'D', b'A' + i as u8];
@@ -645,8 +677,10 @@ fn main() -> Result<()> {
         } else if burst != "DENY" {
             return Err("unexpected burst test".into());
         }
-        if !matches!(mode, "split6" | "quiet6" | "direct6" | "preset6")
-            && request(p, b"S45L0")? != "DENY"
+        if !matches!(
+            mode,
+            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+        ) && request(p, b"S45L0")? != "DENY"
         {
             return Err("unexpected layer".into());
         }
@@ -703,7 +737,15 @@ fn main() -> Result<()> {
         let row = request(p, b"SL41E")?;
         if matches!(
             mode,
-            "meter6" | "span6" | "tap6" | "split6" | "quiet6" | "direct6" | "preset6"
+            "meter6"
+                | "span6"
+                | "tap6"
+                | "split6"
+                | "quiet6"
+                | "direct6"
+                | "preset6"
+                | "auto6"
+                | "swap6"
         ) {
             if request(p, b"SL41E")? != row {
                 return Err("unstable RX end fields".into());
@@ -727,7 +769,15 @@ fn main() -> Result<()> {
             }
             if matches!(
                 mode,
-                "meter6" | "span6" | "tap6" | "split6" | "quiet6" | "direct6" | "preset6"
+                "meter6"
+                    | "span6"
+                    | "tap6"
+                    | "split6"
+                    | "quiet6"
+                    | "direct6"
+                    | "preset6"
+                    | "auto6"
+                    | "swap6"
             ) {
                 if request(p, &cmd)? != line {
                     return Err("unstable meter".into());
@@ -861,7 +911,10 @@ fn main() -> Result<()> {
             println!("{row}");
             records.push(row);
         }
-        if matches!(mode, "split6" | "quiet6" | "direct6" | "preset6") {
+        if matches!(
+            mode,
+            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+        ) {
             for i in 0..4 {
                 let cmd = [b'S', b'4', b'5', b'L', b'0' + i as u8];
                 let row = request(p, &cmd)?;
@@ -900,7 +953,15 @@ fn main() -> Result<()> {
             .ok_or("invalid cold path")?;
             if matches!(
                 mode,
-                "meter6" | "span6" | "tap6" | "split6" | "quiet6" | "direct6" | "preset6"
+                "meter6"
+                    | "span6"
+                    | "tap6"
+                    | "split6"
+                    | "quiet6"
+                    | "direct6"
+                    | "preset6"
+                    | "auto6"
+                    | "swap6"
             ) {
                 let measurement = if passive {
                     for (i, phy) in records.iter().enumerate() {
@@ -926,13 +987,32 @@ fn main() -> Result<()> {
                     )
                 }
                 .ok_or("invalid clock or gain sweep")?;
-                if matches!(mode, "split6" | "quiet6" | "direct6" | "preset6") {
+                if matches!(
+                    mode,
+                    "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6"
+                ) {
                     for i in 0..2u8 {
+                        let gates = if crossover {
+                            let cmd = [b'S', b'4', b'8', b'G', b'0' + i];
+                            let g = request(p, &cmd)?;
+                            println!("{g}");
+                            if request(p, &cmd)? != g {
+                                return Err("unstable gates".into());
+                            }
+                            Some(
+                                slos_rt::c6_meter::gates48(&g, i.into(), &cold_audit)
+                                    .ok_or("gate sequence")?,
+                            )
+                        } else {
+                            None
+                        };
                         let cmd = [b'S', b'4', b'6', b'R', b'0' + i];
                         let row = request(p, &cmd)?;
                         println!("{row}");
                         if request(p, &cmd)? != row
-                            || (if passive {
+                            || (if let Some(g) = gates {
+                                slos_rt::c6_meter::transfer48(&row, i.into(), &cold_audit, g)
+                            } else if passive {
                                 slos_rt::c6_meter::transfer47(&row, i.into(), &cold_audit)
                             } else if mode == "quiet6" {
                                 slos_rt::c6_meter::automatic46(&row, i.into())

@@ -64,6 +64,21 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let v48 = &rx["rx_v48"];
+    assert_eq!(v48["normal"]["samples"], 1024);
+    assert_eq!(v48["vendor_station"]["dhcp_v4"], true);
+    assert_eq!(v48["vendor_station"]["rssi_dbm"], -60);
+    assert_eq!(v48["vendor_station"]["prefix"], 24);
+    assert_eq!(v48["rust_associated"], false);
+    assert_eq!(v48["rf_verified"], false);
+    assert_eq!(v48["digital"]["shared"]["total_us"], 24900);
+    for i in 0..2 {
+        let t = &v48["trials"][i]["tracking"];
+        assert_eq!(t[i]["manual_gate"], false);
+        assert_eq!(t[i]["ready"], 40960);
+        assert_eq!(t[1 - i]["ready"], 0);
+        assert_eq!(t[i]["shutdown"], 0);
+    }
     let v47 = &rx["rx_v47"];
     assert_eq!(v47["normal"]["samples"], 1024);
     assert_eq!(v47["digital"]["profile"]["symbols"], 9216);

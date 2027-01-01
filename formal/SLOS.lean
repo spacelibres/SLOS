@@ -2462,4 +2462,52 @@ theorem stage47_sum (n cost : ℕ) (hn : n ≤ 14) (hc : cost < 1000000) :
 #print axioms stage47_add
 #print axioms stage47_sum
 
+theorem gate48_layout : 152 + 5 = (157 : ℕ) ∧ 157 + 14 ≤ (231 : ℕ) ∧
+    236 + 4 < (259 : ℕ) := by decide
+
+theorem gate48_controls (manual : ℕ) (hm : manual ≤ 1) :
+    13 + 112 * manual < 512 ∧ 141 + 48 * manual < 512 ∧
+    141 + 64 * manual < 512 ∧ (141 + 64 * manual = 141 ↔ manual = 0) := by omega
+
+theorem gate48_no_alias (a b : ℕ) (ha : a < 14) (hb : b < 14) :
+    157 + a < 236 + b ∧ 236 + b < 250 := by omega
+
+theorem rank48_key (a b x y : ℕ) (hx : x < 11) (hy : y < 11) :
+    11*a+x = 11*b+y ↔ a=b ∧ x=y := by omega
+
+theorem rank48_interval (lo t hi j step k : ℕ) (hl : lo ≤ t) (hu : t < hi)
+    (ha : (lo+j*step)/1048576 = k) (hb : (hi-1+j*step)/1048576 = k) :
+    (t+j*step)/1048576 = k := by omega
+
+theorem rank48_reuse (a b x y j : ℕ) (hx : x < 11) (hy : y < 11)
+    (h : 11*a+x = 11*b+y) :
+    a+(16*j+x)/11 = b+(16*j+y)/11 := by
+  obtain ⟨rfl,rfl⟩ := (rank48_key a b x y hx hy).mp h
+  rfl
+
+theorem rank48_bounds (base k : ℕ) (hb : base ≤ 16*(192+8*1504)) (hk : k < 11) :
+    base*11+k < 2^32-1 ∧ (base*11+k)%32 < 32 := by omega
+
+theorem rank48_hits (n hits : ℕ) (hn : n = 27*8) (hh : hits + 8 ≤ n) :
+    hits ≤ 208 ∧ (n-hits)*11+hits*11=2376 := by omega
+
+theorem rank48_anchor (s n : ℕ) (hs : 191 ≤ s) (hn : n ≤ 8) :
+    (n*s/9)*11 < s*11 := by
+  have h := Nat.mul_le_mul_right s hn
+  omega
+
+theorem rank48_cost (a b c : ℕ) (ha : a < 14000000) (hb : b < 14000000)
+    (hc : c < 14000000) : a+b+c < 2^32 := by omega
+
+#print axioms gate48_layout
+#print axioms gate48_controls
+#print axioms gate48_no_alias
+#print axioms rank48_key
+#print axioms rank48_interval
+#print axioms rank48_reuse
+#print axioms rank48_bounds
+#print axioms rank48_hits
+#print axioms rank48_anchor
+#print axioms rank48_cost
+
 end SLOS

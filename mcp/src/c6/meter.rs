@@ -48,13 +48,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=47) {
+    let ends = if matches!(version, 41..=48) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
     };
     let mut rows = [""; 26];
-    let count = if version == 47 { 16 } else { 26 };
+    let count = if version >= 47 { 16 } else { 26 };
     for row in &mut rows[..count] {
         *row = lines.next().ok_or("missing meter row")?;
     }
@@ -72,7 +72,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         mode
     };
     let cold = c6_cold::verify(path, paths, obs, phy).ok_or("meter path")?;
-    let a = if version == 47 {
+    let a = if version >= 47 {
         c6_meter::passive47(*rows.first_chunk().ok_or("meter size")?, &cold)
     } else {
         c6_meter::verify(mode, rows, &cold)
@@ -93,7 +93,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut tracking = Vec::new();
-    if version == 47 {
+    if version >= 47 {
         for (i, layer) in layers.iter_mut().enumerate() {
             let t = c6_meter::trace47(
                 lines.next().ok_or("trace missing")?,
@@ -106,13 +106,36 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             layer["trace"] = json!({"next_changed_us":stamp(t[0]),"last_nonzero_us":stamp(t[1]),"event_us":stamp(t[2]),"polls":t[3],"selector_end":t[4]});
         }
         for i in 0..2 {
-            let r = c6_meter::transfer47(lines.next().ok_or("transfer missing")?, i, &cold)
-                .ok_or("transfer invalid")?;
+            let gates = if version == 48 {
+                Some(
+                    c6_meter::gates48(lines.next().ok_or("gates missing")?, i, &cold)
+                        .ok_or("gates invalid")?,
+                )
+            } else {
+                None
+            };
+            let transfer = lines.next().ok_or("transfer missing")?;
+            let r = match gates {
+                Some(g) => c6_meter::transfer48(transfer, i, &cold, g),
+                None => c6_meter::transfer47(transfer, i, &cold),
+            }
+            .ok_or("transfer invalid")?;
             let [preset, before, after, tuned] = cold.trial.steps[i];
             let observations = cold.trial.samples[i].map(|s| s.selectors);
-            tracking.push(json!({"preset":preset==1,"before":before,"after":after,"tuned":tuned,"held":r[2],"released":r[5],
+            let mut item = json!({"before":before,"after":after,"tuned":tuned,"held":r[2],"released":r[5],
                 "policy":r[8],"first":r[9],"changes":r[10],"different_from_release":r[11],"last":r[12],"policy_delta":r[13],
-                "snapshots":observations}));
+                "snapshots":observations});
+            if let Some(g) = gates {
+                item["manual_gate"] = json!(preset == 1);
+                item["gates"] = json!(&g[..10]);
+                item["after_profile"] = json!(g[10]);
+                item["ready"] = json!(g[11]);
+                item["after_restore"] = json!(g[12]);
+                item["shutdown"] = json!(g[13]);
+            } else {
+                item["preset"] = json!(preset == 1);
+            }
+            tracking.push(item);
         }
     }
     if version == 46 {
@@ -148,7 +171,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if version >= 45 {
         result["layers"] = json!(layers);
     }
-    if version == 47 {
+    if version >= 47 {
         result["distinct"] = Value::Null;
         result["steps"] = Value::Null;
         result["index_sweep"] = json!(false);
@@ -489,9 +512,25 @@ fn costs(log: &str, version: u8) -> Result<Value> {
     if lines.next() != Some(format!("SLOS C6 0.0.{version} drift 1000 rf=0").as_str()) {
         return Err("cost header");
     }
+    let mut ranks = Vec::new();
+    let mut sums = [0u32; 5];
+    let shared = if version == 48 {
+        use slos_rt::dsss::burst::lab::{PROFILE_CASES, rank48, shared48};
+        let s = shared48(lines.next().ok_or("shared missing")?).ok_or("shared invalid")?;
+        for i in PROFILE_CASES {
+            let r = rank48(lines.next().ok_or("rank missing")?, i).ok_or("rank invalid")?;
+            for (sum, n) in sums.iter_mut().zip(r) {
+                *sum += n;
+            }
+            ranks.push(json!({"case":i,"onset_us":r[0],"fixed_rank_us":r[1],"shared_rank_us":r[2],"decode_us":r[3],"hits":r[4]}));
+        }
+        Some(s)
+    } else {
+        None
+    };
     let mut stages = Vec::new();
     let mut total = [0u32; 4];
-    if version == 47 {
+    if version >= 47 {
         for i in slos_rt::dsss::burst::lab::PROFILE_CASES {
             let v = slos_rt::dsss::burst::lab::stages47(lines.next().ok_or("stage missing")?, i)
                 .ok_or("stage invalid")?;
@@ -536,7 +575,11 @@ fn costs(log: &str, version: u8) -> Result<Value> {
     };
     let mut result = json!({"source":"synthetic","positive":VALID,"negative":COUNT-VALID,"baseline":summary(baseline),
         "ranked":summary(ranked),"compact":summary(compact),"usb":usb,"over_air":false});
-    if version == 47 {
+    if version >= 47 {
+        if let Some(s) = shared {
+            result["shared"] = summary(s[..6].try_into().map_err(|_| "shared size")?);
+            result["ranking"] = json!({"cases":ranks,"onset_us":sums[0],"fixed_rank_us":sums[1],"shared_rank_us":sums[2],"decode_us":sums[3],"hits":sums[4],"batch_us":s[7],"peak_block_us":s[8]});
+        }
         result["profile"] = json!({"stages":stages,"onset_and_rank_us":total[0],"decode_us":total[1],"correlation_replay_us":total[2],"symbols":total[3],"additive_us":total[0]+total[1]});
     }
     if let Some(r) = fixed {
@@ -740,18 +783,21 @@ const DIRECT47: &str = include_str!("../../../verification/v47/c6-direct6.txt");
 const PRESET47: &str = include_str!("../../../verification/v47/c6-preset6.txt");
 const COST47: &str = include_str!("../../../verification/v47/c6-drift.txt");
 fn images47(images: &str) -> Result<()> {
+    verify_images(images, ["direct6", "preset6", "drift", "normal"])
+}
+fn verify_images(images: &str, names: [&str; 4]) -> Result<()> {
     let mut lines = images.lines();
     let mut ids = std::collections::BTreeSet::new();
-    for mode in ["direct6", "preset6", "drift", "normal"] {
+    for mode in names {
         let hash = lines
             .next()
             .and_then(|l| l.strip_suffix(&format!("  c6-{mode}")))
-            .ok_or("47 image name")?;
+            .ok_or("image name")?;
         if hash.len() != 64
             || !hash.bytes().all(|b| b.is_ascii_hexdigit())
             || !ids.insert(hash.to_ascii_lowercase())
         {
-            return Err("47 image hash");
+            return Err("image hash");
         }
     }
     if lines.next().is_some() {
@@ -802,4 +848,85 @@ fn reject_spliced_47() {
     let preset = ids.next().unwrap();
     assert_ne!(direct, preset);
     assert!(images47(&images.replace(direct, preset)).is_err());
+}
+
+const AUTO48: &str = include_str!("../../../verification/v48/c6-auto6.txt");
+const SWAP48: &str = include_str!("../../../verification/v48/c6-swap6.txt");
+const COST48: &str = include_str!("../../../verification/v48/c6-drift.txt");
+const LINK48: &str = include_str!("../../../verification/v48/station.txt");
+
+fn station(log: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    let mut f = lines.next().ok_or("scan missing")?.split_whitespace();
+    if f.next() != Some("SCAN") || f.next() != Some("6") {
+        return Err("scan target");
+    }
+    let n = f
+        .next()
+        .and_then(|s| s.parse::<u8>().ok())
+        .filter(|v| *v > 0)
+        .ok_or("scan count")?;
+    let r = f
+        .next()
+        .and_then(|s| s.parse::<i8>().ok())
+        .filter(|v| *v < 0)
+        .ok_or("scan power")?;
+    if f.next().is_some() {
+        return Err("extra field");
+    }
+    if lines.next() != Some("WPA2 6 1") {
+        return Err("association missing");
+    }
+    let prefix = lines
+        .next()
+        .and_then(|s| s.strip_prefix("DHCP 4 "))
+        .and_then(|s| s.strip_suffix(" 1"))
+        .and_then(|s| s.parse::<u8>().ok())
+        .filter(|n| (1..=30).contains(n))
+        .ok_or("lease missing")?;
+    if lines.next() != Some("END LINK48") || lines.next().is_some() {
+        return Err("station incomplete");
+    }
+    Ok(
+        json!({"source":"embedded verification/v48/station.txt","vendor_library":true,"channel":6,"matches":n,"rssi_dbm":r,"same_bssid":true,"wpa2":true,"dhcp_v4":true,"prefix":prefix,"disconnected":true,"internet_tested":false}),
+    )
+}
+
+pub(super) fn verify48() -> Result<Value> {
+    verify_images(
+        include_str!("../../../verification/v48/images.txt"),
+        ["auto6", "swap6", "drift", "normal"],
+    )?;
+    let auto = replay("auto6", "auto6", AUTO48, 48)?.1;
+    let swap = replay("swap6", "swap6", SWAP48, 48)?.1;
+    let mut normal = include_str!("../../../verification/v48/c6-normal.txt").lines();
+    if normal.next() != Some("SLOS C6 0.0.48 normal 1000 rf=0") {
+        return Err("ordinary image");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    Ok(
+        json!({"vendor_station":station(LINK48)?,"trials":[auto,swap],"normal":restored,"digital":costs(COST48,48)?,
+        "controlled_ap":false,"rf_verified":false,"live_access":false,"rust_associated":false}),
+    )
+}
+
+#[test]
+fn reject_spliced_48() {
+    for (old, new) in [
+        ("GATES 0 ", "GATES 1 "),
+        ("AUTO 0 ", "AUTO 1 "),
+        ("SETUP 1 0", "SETUP 1 1"),
+    ] {
+        assert!(replay("auto6", "auto6", &AUTO48.replacen(old, new, 1), 48).is_err());
+    }
+    assert!(costs(&COST48.replace("RANK 0 ", "RANK 1 "), 48).is_err());
+    for (old, new) in [
+        ("SCAN 6", "SCAN 1"),
+        ("WPA2 6 1", "WPA2 6 0"),
+        ("DHCP 4", "DHCP 6"),
+        ("END LINK48", ""),
+        ("END LINK48", "END LINK48\nextra"),
+    ] {
+        assert!(station(&LINK48.replace(old, new)).is_err());
+    }
 }

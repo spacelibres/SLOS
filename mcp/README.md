@@ -134,3 +134,7 @@ Use `slos_c6_verify({}).rx_v46` to replay [three RX runs and the synthetic bench
 ### 0.0.47
 
 Read `slos_c6_verify({}).rx_v47` for [the crossover experiment](../verification/v47/README.md). Each trial exposes two active windows in `tracking` and all four windows in `layers`. Compare by `preset` and window order. There is no gain sweep, so `steps` and `distinct` are null. Timestamps in `layers[].trace` are microseconds from the start of polling or null when unseen. Ownership, lengths and FCS are checked after reset. In `digital.profile`, `additive_us` counts onset, ranking and decoding once. Independent correlation replay validates the per-case symbol counts and digest. Timings are board measurements and the server only checks their bounds.
+
+### 0.0.48
+
+Read `slos_c6_verify({}).rx_v48` for the [C6 results](../verification/v48/README.md). `vendor_station` checks an anonymous record of an isolated vendor stack scan, matched WPA2 connection, DHCPv4 prefix and disconnect. It cannot perform a live connection or validate the private backup. `trials` checks pure Rust control order, switch checkpoints and frame counts. `digital.ranking` compares two alternative costs. `normal` checks ordinary SLOS after restoration. Pure Rust `rf_verified` remains false.

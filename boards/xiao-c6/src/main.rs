@@ -19,6 +19,7 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
     all(
         feature = "quiet6-lab",
@@ -126,6 +127,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "swap6-lab") {
+    "swap6"
+} else if cfg!(feature = "auto6-lab") {
+    "auto6"
 } else if cfg!(feature = "preset6-lab") {
     "preset6"
 } else if cfg!(feature = "direct6-lab") {
@@ -252,14 +257,15 @@ fn main() -> ! {
         use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, VALID, check_work, fill};
         static SCRATCH: StaticCell<Buffer> = StaticCell::new();
         let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
-        let mut times = [[0u32; 6]; 5];
-        let mut batches = [[0u32; 3]; 2];
+        let mut times = [[0u32; 6]; 6];
+        let mut ranks = [[0u32; 5]; COUNT];
+        let mut batches = [[0u32; 3]; 3];
         let mut damaged = [0u32; 5];
         let mut stages = [[0u32; 5]; COUNT];
         for i in 0..COUNT {
             let input = fill(buf, i).unwrap();
-            for offset in 0..5 {
-                let j = (i + offset) % 5;
+            for offset in 0..6 {
+                let j = (i + offset) % 6;
                 let mut work = [0; 5];
                 let t = now();
                 let passed = check_work(input, i, j, &mut work);
@@ -277,11 +283,12 @@ fn main() -> ! {
                 wdt.feed();
             }
             if slos_rt::dsss::burst::lab::PROFILE_CASES.contains(&i) {
+                ranks[i] = slos_rt::dsss::burst::lab::profile48(input, i, now).unwrap();
                 stages[i] = slos_rt::dsss::burst::lab::profile47(input, i, now).unwrap();
                 wdt.feed();
             }
-            // Run eight consecutive replays per block, alternating method order.
-            for k in [i % 2, 1 - i % 2] {
+            // Rotate the order of the three eight-replay blocks.
+            for k in [i % 3, (i + 1) % 3, (i + 2) % 3] {
                 let mut ok = true;
                 let t = now();
                 for _ in 0..8 {
@@ -295,7 +302,7 @@ fn main() -> ! {
                 wdt.feed();
             }
         }
-        (times, damaged, batches, stages)
+        (times, damaged, batches, stages, ranks)
     };
     #[cfg(feature = "dsss-lab")]
     let digital = {
@@ -603,9 +610,26 @@ fn main() -> ! {
                 tx.write_str("\n").unwrap();
             }
             #[cfg(feature = "drift-lab")]
+            [b'S', b'4', b'8', b'D', b'A'..=b'L' | b'O' | b'P'] => {
+                let i = usize::from(cmd[4] - b'A');
+                write!(tx, "RANK {i}").unwrap();
+                for v in burst.4[i] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "drift-lab")]
+            b"SL48D" => {
+                tx.write_str("SHARED 0").unwrap();
+                for v in burst.0[5].iter().chain(&burst.2[2]) {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "drift-lab")]
             b"SL46D" => {
                 tx.write_str("FIXED 0").unwrap();
-                for v in burst.0[4].iter().chain(burst.2.iter().flatten()) {
+                for v in burst.0[4].iter().chain(burst.2[..2].iter().flatten()) {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();
@@ -694,6 +718,15 @@ fn main() -> ! {
                     for value in &window[231..236] {
                         write!(tx, " {value}").unwrap();
                     }
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "auto6-lab")]
+            [b'S', b'4', b'8', b'G', b'0'..=b'1'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "GATES {i}").unwrap();
+                for v in &wifi[i + 1][157..171] {
+                    write!(tx, " {v}").unwrap();
                 }
                 tx.write_str("\n").unwrap();
             }

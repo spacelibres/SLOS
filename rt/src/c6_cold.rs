@@ -12,6 +12,8 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
+        "auto6" => Some(13),
+        "swap6" => Some(15),
         "direct6" => Some(9),
         "preset6" => Some(11),
         "focus46" => Some(5),
@@ -81,7 +83,15 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
             .ok()?;
         // Gain RAM can vary with power removal. Check the round trip and
         // reproducibility within a boot without imposing a previous SRAM image.
-        if start >= 9 {
+        if start >= 13 {
+            // In reset-limit trials a marks manual gating, not a selector write.
+            if a != (i as u32 ^ u32::from(start == 15))
+                || (b | c | d) > 0x3ffff
+                || mask & !beacons != 0
+            {
+                return None;
+            }
+        } else if start >= 9 {
             // Explicit write flag, before/after the optional pair, then after tuning.
             if a != (i as u32 ^ u32::from(start == 11))
                 || b != 0
@@ -116,12 +126,12 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || s.control != if p < 3 { 75 } else { 72 }
                 || s.nrx != c6_synth::NRX6
                 || s.limits
-                    != if p < 4 {
+                    != if !(4..13).contains(&p) {
                         c6_bank::BASE
                     } else {
                         c6_bank::LIMITS
                     }
-                || s.agc != if p >= 5 { 1028 } else { 0 }
+                || s.agc != if (5..=12).contains(&p) { 1028 } else { 0 }
                 || s.queue & 7 != 5
                 || (returned == 0 && s.queue != 13)
                 || (last && s.queue & 16 == 0)

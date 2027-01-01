@@ -50,6 +50,8 @@ pub(super) fn sample() -> u32 {
 pub(super) struct Front {
     #[cfg(feature = "direct6-lab")]
     pub(super) setup: [u32; 3],
+    #[cfg(feature = "auto6-lab")]
+    pub(super) gates: [u32; 3],
     initial: [u32; 6],
     active: bool,
 }
@@ -73,38 +75,66 @@ impl Front {
         assert_eq!(read(FIELDS) & 0x3ffff, 0);
         #[cfg(feature = "direct6-lab")]
         let mut setup = [0; 3];
+        #[cfg(feature = "auto6-lab")]
+        let mut gates = [sample() & 0x1ff, 0, 0];
         if active {
             rf.modify(|_, w| w.xpd_rfrx_pbus().set_bit());
             delay(50);
-            change(GAIN, 1 << 29, 1 << 29);
-            assert_ne!(read(GAIN) & (1 << 29), 0);
-            change(CLOCK, 0xc000, 0xc000);
-            change(AUTO, 1 << 27, 0);
-            change(SELECT, 1, 1);
-            #[cfg(feature = "direct6-lab")]
+            #[cfg(feature = "auto6-lab")]
             {
-                // bank 1 is the first active window. Only this write differs.
-                let preset = pulse ^ cfg!(feature = "preset6-lab");
-                setup[0] = u32::from(preset);
+                // The first active window uses bank 1. Never issue a selector pair.
+                let manual = pulse ^ cfg!(feature = "swap6-lab");
+                assert_eq!(gates[0], 0);
+                gates[1] = sample() & 0x1ff;
+                setup[0] = u32::from(manual);
                 setup[1] = read(FIELDS) & 0x3ffff;
-                if preset {
-                    pair([0x189, 0x100]);
-                } else {
-                    delay(14);
+                if manual {
+                    change(GAIN, 1 << 29, 1 << 29);
                 }
-                delay(50);
+                change(CLOCK, 0xc000, 0xc000);
+                if manual {
+                    change(AUTO, 1 << 27, 0);
+                    change(SELECT, 1, 1);
+                }
+                delay(64);
+                gates[2] = sample() & 0x1ff;
                 setup[2] = read(FIELDS) & 0x3ffff;
+                if manual {
+                    change(GAIN, 1 << 29, 0);
+                }
             }
-            #[cfg(not(feature = "direct6-lab"))]
+            #[cfg(not(feature = "auto6-lab"))]
             {
-                pair([0x189, 0x100]);
-                delay(50);
-            }
-            change(GAIN, 1 << 29, 0);
-            if !cfg!(feature = "direct6-lab") && (!cfg!(feature = "quiet6-lab") || pulse) {
-                change(LATCH, 1 << 23, 1 << 23);
-                assert_ne!(read(LATCH) & (1 << 23), 0);
-                change(LATCH, 1 << 23, 0);
+                change(GAIN, 1 << 29, 1 << 29);
+                assert_ne!(read(GAIN) & (1 << 29), 0);
+                change(CLOCK, 0xc000, 0xc000);
+                change(AUTO, 1 << 27, 0);
+                change(SELECT, 1, 1);
+                #[cfg(feature = "direct6-lab")]
+                {
+                    // bank 1 is the first active window. Only this write differs.
+                    let preset = pulse ^ cfg!(feature = "preset6-lab");
+                    setup[0] = u32::from(preset);
+                    setup[1] = read(FIELDS) & 0x3ffff;
+                    if preset {
+                        pair([0x189, 0x100]);
+                    } else {
+                        delay(14);
+                    }
+                    delay(50);
+                    setup[2] = read(FIELDS) & 0x3ffff;
+                }
+                #[cfg(not(feature = "direct6-lab"))]
+                {
+                    pair([0x189, 0x100]);
+                    delay(50);
+                }
+                change(GAIN, 1 << 29, 0);
+                if !cfg!(feature = "direct6-lab") && (!cfg!(feature = "quiet6-lab") || pulse) {
+                    change(LATCH, 1 << 23, 1 << 23);
+                    assert_ne!(read(LATCH) & (1 << 23), 0);
+                    change(LATCH, 1 << 23, 0);
+                }
             }
             change(WIFI, 2, 2);
             delay(100);
@@ -114,12 +144,16 @@ impl Front {
             active,
             #[cfg(feature = "direct6-lab")]
             setup,
+            #[cfg(feature = "auto6-lab")]
+            gates,
         }
     }
     pub(super) fn stop(self) -> bool {
         let [sel, auto, clk, latch, gain, wifi] = self.initial;
         if self.active {
             change(WIFI, 2, wifi);
+            // The automatic path can leave a nonzero selection. Only after
+            // RX stops, clear it with the existing shutdown protocol.
             change(GAIN, 1 << 29, gain);
             pair([0, 0]);
             change(SELECT, u32::MAX, sel);
@@ -183,18 +217,26 @@ pub(super) fn end_reference() {
 /// Switch the existing RX controls to automatic without selecting an index.
 /// On this image the full diagnostic sweep is deferred until RX has stopped.
 #[cfg(feature = "quiet6-lab")]
-pub(super) fn automatic(r: &mut [u32], pulse: bool) {
+pub(super) fn automatic(r: &mut [u32], pulse: bool, untouched: bool) {
     let gain = read(GAIN);
     let latch = read(LATCH);
     assert_eq!(latch & (1 << 23) | gain & (1 << 29), 0);
     r[0] = u32::from(pulse);
     r[1] = read(FIELDS) & 0x3ffff;
-    change(GAIN, 1 << 29, 1 << 29);
-    change(SELECT, 1, 0);
-    change(AUTO, 1 << 27, 1 << 27);
+    if !untouched {
+        change(GAIN, 1 << 29, 1 << 29);
+        change(SELECT, 1, 0);
+        change(AUTO, 1 << 27, 1 << 27);
+    }
     delay(50);
     r[2] = read(FIELDS) & 0x3ffff;
-    change(GAIN, 1 << 29, gain);
+    #[cfg(feature = "auto6-lab")]
+    {
+        r[3] = sample() & 0x1ff;
+    }
+    if !untouched {
+        change(GAIN, 1 << 29, gain);
+    }
     delay(50);
     r[5] = read(FIELDS) & 0x3ffff;
     assert_eq!(read(LATCH), latch);

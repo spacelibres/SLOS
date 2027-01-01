@@ -44,7 +44,7 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
 
 /// No index rows are accepted on either 0.0.47 image.
 pub fn passive47(records: [&str; 16], cold: &c6_cold::Audit) -> Option<Audit> {
-    if !matches!(cold.path[1][0], 9 | 11) {
+    if !matches!(cold.path[1][0], 9 | 11 | 13 | 15) {
         return None;
     }
     timers(&records, cold, 1_000, false)
@@ -266,6 +266,46 @@ pub fn transfer47(line: &str, i: usize, cold: &c6_cold::Audit) -> Option<[u32; 1
         || r[2] | r[5] > 0x3ffff
         || r[3..5] != [0, 0]
         || r[6..8] != [0x8d, 1]
+    {
+        return None;
+    }
+    check_tracking(r)
+}
+
+/// Register checkpoints for the first or second active window. No
+/// selector values are assumed to follow a changing antenna signal.
+pub fn gates48(line: &str, i: usize, cold: &c6_cold::Audit) -> Option<[u32; 14]> {
+    let g: [u32; 14] = fields(line, "GATES", i)?;
+    if !matches!(cold.path[1][0], 13 | 15) || i >= 2 {
+        return None;
+    }
+    let manual = cold.trial.steps[i][0] != 0;
+    let [staged, tuned, held] = if manual {
+        [125, 189, 205]
+    } else {
+        [13, 141, 141]
+    };
+    (g[..10] == [0, 1, staged, tuned, held, 141, 129, 129, 141, 0]
+        && g[10..13].iter().all(|v| *v <= 0x3ffff)
+        && g[13] == 0)
+        .then_some(g)
+}
+pub fn transfer48(
+    line: &str,
+    i: usize,
+    cold: &c6_cold::Audit,
+    gates: [u32; 14],
+) -> Option<[u32; 14]> {
+    let r: [u32; 14] = fields(line, "AUTO", i)?;
+    if !matches!(cold.path[1][0], 13 | 15)
+        || i >= 2
+        || r[0] != 0
+        || r[1] != cold.trial.steps[i][3]
+        || (r[2] | r[5]) > 0x3ffff
+        || r[3] != gates[4]
+        || r[4] != 0
+        || r[6] != gates[5]
+        || r[7] != 1
     {
         return None;
     }

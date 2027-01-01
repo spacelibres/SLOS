@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.48 · 2027-01-01
+
+- 中文 · [C6 联网实测](verification/v48/README.md)在独立乐鑫库工程中跑通接收、WPA2 和 DHCPv4。恢复全片并重载普通 SLOS。纯 Rust 增加自动控制交叉对照和 DSSS 排序复用，仍未收到有效无线帧。MCP 分开复核两条路径。
+- English · Verified a C6 WPA2 connection and IPv4 lease using the isolated vendor reference. Restored flash and SLOS. Added automatic control comparisons and shared DSSS ranking. Pure Rust RF remains unverified.
+- 日本語 · 独立したベンダーライブラリで C6 の WPA2 接続と DHCPv4 を確認し、全体を復元しました。純 Rust の自動制御比較と DSSS 順位計算の再利用を追加しました。無線受信は未確認です。
+
 ## 0.0.47 · 2027-01-01
 
 - 中文 · C6 接收启动增加两种相反的预写顺序，取消索引扫描并跟踪 MAC 队列首次变化。MCP 复核初值、自动交接及 DSSS 分段计时。未收到有效无线帧。[实测报告](verification/v47/README.md)

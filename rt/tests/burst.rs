@@ -152,6 +152,10 @@ fn layouts() {
             *xy = [(state >> 24) as i8, (state >> 16) as i8];
         }
         assert!(acquire_fixed(&buf, Clock::M16).is_err());
+        assert_eq!(
+            acquire_shared(&buf, Clock::M16),
+            acquire_fixed(&buf, Clock::M16)
+        );
     }
 }
 
@@ -185,4 +189,39 @@ fn stages() {
             .is_none()
         );
     }
+}
+
+#[test]
+fn ranking_reuse() {
+    let mut buf = [[0; 2]; SIZE];
+    let mut hits = 0;
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i).unwrap();
+        assert!(check_method(input, i, 5));
+        assert_eq!(
+            acquire_shared(input, Clock::M16),
+            acquire_fixed(input, Clock::M16)
+        );
+        let mut ticks = 0;
+        let measured = profile48(input, i, || {
+            ticks += 3;
+            ticks
+        });
+        if !PROFILE_CASES.contains(&i) {
+            assert_eq!(measured, None);
+            continue;
+        }
+        let r = measured.unwrap();
+        assert_eq!(r[..4], [3; 4]);
+        assert!(r[4] <= 208);
+        hits += r[4];
+        assert_eq!(rank48(&format!("RANK {i} 3 3 3 3 {}", r[4]), i), Some(r));
+        assert!(rank48(&format!("RANK {i} 3 3 3 3 {}", r[4] + 1), i).is_none());
+        assert!(rank48(&format!("RANK {i} 0 3 3 3 {}", r[4]), i).is_none());
+    }
+    assert!(hits > 0);
+    let row = "SHARED 0 65535 1200 400 100 100 100 65535 12800 800";
+    assert!(shared48(row).is_some());
+    assert!(shared48(&row.replace("12800", "12801")).is_none());
+    assert!(shared48(&row.replace("65535", "65534")).is_none());
 }

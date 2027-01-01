@@ -93,8 +93,8 @@ fn reference_phases() {
 fn independent_samples(v: &[u8]) {
     use slos_rt::dsss::burst::{Clock, acquire};
     use slos_rt::dsss::burst::{acquire_compact, acquire_fast};
-    let mut counts = [[0usize; 3]; 5];
-    let mut worst = [[0u128; 3]; 5];
+    let mut counts = [[0usize; 3]; 6];
+    let mut worst = [[0u128; 3]; 6];
     let mut total = 0;
     for clock in [Clock::M16, Clock::M22, Clock::M40, Clock::M80] {
         for ppm in [-175, -88, 0, 72, 185] {
@@ -140,11 +140,13 @@ fn independent_samples(v: &[u8]) {
                         .into_iter()
                         .enumerate()
                     {
-                        let mut results = [None; 5];
-                        for offset in 0..5 {
-                            let j = (total + offset) % 5;
+                        let mut results = [None; 6];
+                        for offset in 0..6 {
+                            let j = (total + offset) % 6;
                             let start_time = std::time::Instant::now();
-                            let result = if j == 4 {
+                            let result = if j == 5 {
+                                slos_rt::dsss::burst::acquire_shared(input, clock)
+                            } else if j == 4 {
                                 slos_rt::dsss::burst::acquire_fixed(input, clock)
                             } else if j == 3 {
                                 slos_rt::dsss::burst::acquire_cached(input, clock, &mut [0; 5])
@@ -162,6 +164,10 @@ fn independent_samples(v: &[u8]) {
                             }
                             results[j] = Some(result);
                         }
+                        assert_eq!(
+                            results[4], results[5],
+                            "{clock:?} {ppm} {hz} {frac} case={case}"
+                        );
                         assert_eq!(
                             results[3], results[4],
                             "{clock:?} {ppm} {hz} {frac} case={case}"
@@ -186,5 +192,5 @@ fn independent_samples(v: &[u8]) {
     }
     println!("independent cases={total} accepted={counts:?} peak_ns={worst:?}");
     assert_eq!(total, 180);
-    assert_eq!(counts, [[180, 0, 0]; 5]);
+    assert_eq!(counts, [[180, 0, 0]; 6]);
 }

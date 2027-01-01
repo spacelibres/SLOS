@@ -82,6 +82,7 @@ pub fn check_work(input: &[Chip], i: usize, method: usize, work: &mut [u32; 5]) 
         2 => super::acquire_compact(input, Clock::M16),
         3 => super::acquire_cached(input, Clock::M16, work),
         4 => super::acquire_fixed(input, Clock::M16),
+        5 => super::acquire_shared(input, Clock::M16),
         _ => return false,
     };
     if i >= VALID {
@@ -266,4 +267,74 @@ pub fn stages47(line: &str, i: usize) -> Option<[u32; 5]> {
     let mut buf = [[0; 2]; SIZE];
     let replay = profile47(fill(&mut buf, i)?, i, || 0)?;
     (r[..3].iter().all(|t| (1..1_000_000).contains(t)) && r[3..] == replay[3..]).then_some(r)
+}
+
+/// Timestamp onset separately. Alternate the old and new ranking order.
+/// Only the shared ranking is passed to the timed decoder. Validate afterward.
+pub fn profile48(input: &[Chip], i: usize, mut now: impl FnMut() -> u64) -> Option<[u32; 5]> {
+    use super::{Clock::M16, candidates, decode_ranked, onset, reuse::rank};
+    use core::hint::black_box;
+    if !PROFILE_CASES.contains(&i) || input.len() > SIZE {
+        return None;
+    }
+    let start = now();
+    let offset = black_box(onset(black_box(input)).ok()?);
+    let after = now();
+    let body = &input[offset..];
+    let mut costs = [0u32; 5];
+    let mut best = [super::Timing::default(); 3];
+    for k in [i % 2, 1 - i % 2] {
+        let t = now();
+        let (hypotheses, hits) = if k == 0 {
+            (black_box(candidates::<true>(black_box(body), M16).ok()?), 0)
+        } else {
+            black_box(rank(black_box(body)).ok()?)
+        };
+        costs[k + 1] = u32::try_from(now().checked_sub(t)?).ok()?;
+        if k == 1 {
+            costs[4] = hits;
+        }
+        if k == i % 2 {
+            best = hypotheses;
+        } else if best != hypotheses {
+            return None;
+        }
+    }
+    let t = now();
+    let got = black_box(decode_ranked::<true, true, true>(
+        body,
+        M16,
+        offset,
+        best,
+        &mut [0; 5],
+    ));
+    costs[3] = u32::try_from(now().checked_sub(t)?).ok()?;
+    costs[0] = u32::try_from(after.checked_sub(start)?).ok()?;
+    (got == super::acquire_fixed(input, M16) && check_method(input, i, 5)).then_some(costs)
+}
+pub fn rank48(line: &str, i: usize) -> Option<[u32; 5]> {
+    let r: [u32; 5] = crate::c6_reference::fields(line, "RANK", i)?;
+    let mut buf = [[0; 2]; SIZE];
+    let expected = profile48(fill(&mut buf, i)?, i, || 0)?;
+    (r[..4].iter().all(|t| (1..1_000_000).contains(t)) && r[4] == expected[4] && r[4] <= 208)
+        .then_some(r)
+}
+pub fn shared48(line: &str) -> Option<[u32; 9]> {
+    let r: [u32; 9] = crate::c6_reference::fields(line, "SHARED", 0)?;
+    valid_time(r[..6].try_into().ok()?)?;
+    let [mask, total, peak] = [r[6], r[7], r[8]];
+    if mask != 65535 || !(1..1_000_000).contains(&peak) || !(peak + 15..=peak * 16).contains(&total)
+    {
+        return None;
+    }
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i)?;
+        if !check_method(input, i, 5)
+            || super::acquire_shared(input, Clock::M16) != super::acquire_fixed(input, Clock::M16)
+        {
+            return None;
+        }
+    }
+    Some(r)
 }

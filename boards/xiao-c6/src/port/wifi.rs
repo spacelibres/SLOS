@@ -135,9 +135,16 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
             r[50..53].copy_from_slice(&frontend.setup);
             r[53] = front::sample() >> 9;
         }
+        #[cfg(feature = "auto6-lab")]
+        {
+            r[157..160].copy_from_slice(&frontend.gates);
+            r[160] = state();
+        }
+        let frontend_untouched = r[50] == 0;
         front::automatic(
             &mut r[DETAIL..DETAIL + 8],
             !cfg!(feature = "direct6-lab") && bank == 0,
+            cfg!(feature = "auto6-lab") && frontend_untouched,
         );
     }
     #[cfg(all(feature = "ref6-lab", not(feature = "quiet6-lab")))]
@@ -151,7 +158,21 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     #[cfg(feature = "split6-lab")]
     front::split::record(sys, r, 9);
     #[cfg(feature = "cold6-lab")]
-    let path = front::path::Path::apply(sys, if matches!(r[88], 6..=12) { 5 } else { r[88] });
+    let path = front::path::Path::apply(
+        sys,
+        match r[88] {
+            6..=12 => 5,
+            13..=16 => 3,
+            p => p,
+        },
+    );
+    #[cfg(feature = "auto6-lab")]
+    {
+        r[161] = r[DETAIL + 3];
+        r[162] = r[DETAIL + 6];
+        r[163] = state();
+        r[167] = front::sample() >> 9;
+    }
     #[cfg(feature = "meter6-lab")]
     let mut meter = front::meter::Meter::prepare(&mut r[100..116]);
     #[cfg(feature = "split6-lab")]
@@ -168,6 +189,11 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
         core::hint::spin_loop();
     }
     r[4] = read(READY);
+    #[cfg(feature = "auto6-lab")]
+    {
+        r[164] = state();
+        r[168] = front::sample() >> 9;
+    }
     r[5] = (now() - t) as u32;
     #[cfg(feature = "split6-lab")]
     let chain = {
@@ -307,6 +333,11 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
         #[cfg(feature = "meter6-lab")]
         meter.stop(&mut r[100..116]);
         r[91] = u32::from(path.restore(sys));
+        #[cfg(feature = "auto6-lab")]
+        {
+            r[165] = state();
+            r[169] = front::sample() >> 9;
+        }
     }
     #[cfg(feature = "table6-lab")]
     if let Some(l) = limits {
@@ -327,6 +358,11 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
             front::meter::sweep(&mut r[100..]);
             front::reference(&mut r[50..54]);
         }
+        #[cfg(feature = "auto6-lab")]
+        {
+            assert_eq!(read(RX_CTL), 0);
+            assert_eq!(r[91], 1);
+        }
         front::end_reference();
     }
     #[cfg(feature = "synth-lab")]
@@ -334,6 +370,11 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     #[cfg(feature = "phy-lab")]
     {
         r[23] = u32::from(frontend.stop());
+        #[cfg(feature = "auto6-lab")]
+        {
+            r[166] = state();
+            r[170] = front::sample() >> 9;
+        }
     }
     write(READY, 0);
     delay(10);
@@ -417,7 +458,11 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "preset6-lab") {
+            let first = if cfg!(feature = "swap6-lab") {
+                15
+            } else if cfg!(feature = "auto6-lab") {
+                13
+            } else if cfg!(feature = "preset6-lab") {
                 11
             } else if cfg!(feature = "direct6-lab") {
                 9

@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.29 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.48 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -192,3 +192,9 @@ Both split6 and quiet6 start automatically on RAM load. Obtain version-specific 
 ### 0.0.47
 
 The direct6 and preset6 RAM images start on boot. Confirm RX-only channel 6, clocks, gain handover and MAC observation permission for each release. No latch pulse, index sweep, gain memory write, TX, calibration or vendor PHY. Omission of the initial pair still leaves the manual gate sequence and the final clear. Only register observations occur while DMA owns memory. Verify the ordinary image after testing.
+
+### 0.0.48
+
+The [station comparison](comparisons/c6-station/README.md) transmits and may calibrate. Its temporary flash install requires specific consent, two matching off-repository backups and a complete verified restore even after failure. Check board identity and the image before sending credentials. The USB handshake is plaintext and cannot authenticate a device. Disable capture, use a private stdin pipe, never include credentials in command lines or logs, and reset the device afterwards. Only the anonymous receipt belongs in version control. Neither the MCP nor ordinary SLOS can initiate the comparison.
+
+The auto6 and swap6 SLOS RAM builds require separate channel 6 RX, clock, gain and MAC observation approval. They do not authorize association or transmission.

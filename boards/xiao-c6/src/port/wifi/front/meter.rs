@@ -217,6 +217,10 @@ impl Ends {
             r[11] += u32::from(value != r[5]);
             r[12] = value;
             r[13] |= r[8] ^ policy46();
+            #[cfg(feature = "auto6-lab")]
+            {
+                r[4] |= (super::sample() & 0x1ff) ^ 0x81;
+            }
         }
         row[0] += 1;
         row[1] = row[1].max(us - self.last);
