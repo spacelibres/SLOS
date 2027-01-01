@@ -64,6 +64,25 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let iq = &rx["rx_iq_v67"];
+    assert_eq!(iq["target_beacon_verified"], false);
+    let mut changes = [[0u32; 9]; 3];
+    changes[0][3] = 0x6000_0000;
+    changes[2][3] = 1 << 16;
+    assert_eq!(iq["adjacent_stable_xor"], json!(changes));
+    for (i, mode) in ["iqctrl6", "iqstep6"].iter().enumerate() {
+        let v = &iq[*mode];
+        assert_eq!(v["returned"], json!([0, 0]));
+        for j in 0..2 {
+            let window = &v["rx_iq"][j];
+            assert_eq!(window["polls"], 250);
+            assert_eq!(window["restored"], json!([2, 0, 0x2624_0c02]));
+            assert_eq!(iq["historical_v66_callback_xor"][2 * i + j][0], 0x1000_0800);
+            assert_eq!(iq["host"][i][j]["channel"], 6);
+        }
+    }
+    assert_eq!(iq["iqstep6"]["rx_iq"][1]["codes"], json!([1, 0]));
+
     let inputs = &rx["digital_v66"];
     assert_eq!(inputs["target_beacon_verified"], false);
     assert_eq!(inputs["pure"]["returned"], json!([0, 0]));

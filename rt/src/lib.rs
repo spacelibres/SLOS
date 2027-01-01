@@ -13,6 +13,7 @@ pub mod c6_digital;
 pub mod c6_domain;
 pub mod c6_gain;
 pub mod c6_index;
+pub mod c6_iq_trial;
 pub mod c6_live;
 pub mod c6_meter;
 pub mod c6_path;

@@ -9,6 +9,8 @@ mod counters;
 mod digital;
 #[cfg(feature = "phy-lab")]
 mod front;
+#[cfg(feature = "iqctrl6-lab")]
+mod iq;
 #[cfg(feature = "live6-lab")]
 pub(crate) mod live;
 #[cfg(feature = "free6-lab")]
@@ -79,6 +81,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
         + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
         + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
+        + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -285,6 +288,14 @@ fn run(
     let held = front::HeldRx::begin(r[88]);
     #[cfg(feature = "bbseq6-lab")]
     let can_arm = can_arm && r[4] == 1 && read(EVENTS) == 0 && bbseq::prepare(sys, r);
+    #[cfg(feature = "iqctrl6-lab")]
+    let correction = if can_arm && r[4] == 1 && read(EVENTS) == 0 {
+        iq::Receiver::enter(sys, r)
+    } else {
+        None
+    };
+    #[cfg(feature = "iqctrl6-lab")]
+    let can_arm = can_arm && (r[20] == 0 || correction.is_some());
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -347,6 +358,10 @@ fn run(
                         }
                         #[cfg(feature = "bbseq6-lab")]
                         if !bbseq::poll(sys, r) {
+                            break;
+                        }
+                        #[cfg(feature = "iqctrl6-lab")]
+                        if correction.as_ref().is_some_and(|x| !x.poll(r)) {
                             break;
                         }
                         if state() != r[21] {
@@ -475,6 +490,10 @@ fn run(
                 }
             }
         }
+    }
+    #[cfg(feature = "iqctrl6-lab")]
+    if let Some(c) = correction {
+        c.finish(sys, r);
     }
     #[cfg(feature = "bbseq6-lab")]
     bbseq::tail(sys, r);

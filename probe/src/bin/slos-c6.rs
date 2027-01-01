@@ -539,6 +539,8 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--iqctrl6") => "iqctrl6",
+        Some("--iqstep6") => "iqstep6",
         Some("--bbread6") => "bbread6",
         Some("--bbseq6") => "bbseq6",
         Some("--bbrev6") => "bbrev6",
@@ -591,7 +593,8 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let rfpath = image_mode == "rfpath6";
-    let digital = image_mode == "bbread6";
+    let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
+    let digital = iq || image_mode == "bbread6";
     let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
     let clock_trial = digital
         || sequence
@@ -724,6 +727,23 @@ fn main() -> Result<()> {
     {
         return Err("unexpected BB sequence".into());
     }
+    let mut iq_rows = Vec::new();
+    if iq {
+        for i in 1..=2u8 {
+            let cmd = [b'S', b'6', b'7', b'I', b'0' + i];
+            let line = request(p, &cmd)?;
+            println!("{line}");
+            if request(p, &cmd)? != line {
+                return Err("unstable RX IQ".into());
+            }
+            iq_rows.push(
+                slos_rt::c6_iq_trial::verify(&line, image_mode, i.into())
+                    .ok_or("RX IQ transition or restore")?,
+            );
+        }
+    } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
+        return Err("unexpected RX IQ access".into());
+    }
     if !digital && mode != "stall" && request(p, b"S6600")? != "DENY" {
         return Err("unexpected live input access".into());
     }
@@ -752,9 +772,11 @@ fn main() -> Result<()> {
             if digital {
                 let cmd = [b'S', b'6', b'6', b'0' + i / 5, b'0' + i % 5];
                 let input = request(p, &cmd)?;
+                let values =
+                    slos_rt::c6_digital::input(&input, i.into(), parsed.ok_or("missing analog")?)
+                        .ok_or("digital observations")?;
                 if request(p, &cmd)? != input
-                    || slos_rt::c6_digital::input(&input, i.into(), parsed.ok_or("missing analog")?)
-                        .is_none()
+                    || (iq && (5..15).contains(&i) && !iq_rows[usize::from(i / 5 - 1)].live(values))
                 {
                     return Err("invalid live inputs".into());
                 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.67 · 2027-01-02
+
+- 中文 · [C6 接收 IQ 实测](verification/v67/README.md)将接收控制和系数单步分开验证。加入停收写入保护、恢复失败测试、Lean 位域证明和 MCP 离线重放。四窗均已恢复，归还 0 帧。
+- English · Tested C6 RX IQ controls and a single coefficient step separately. Added stopped-state guards, rollback tests, Lean proofs and offline MCP replay. All four windows restored their starting values. No frames returned.
+- 日本語 · C6 の受信 IQ 制御と係数の 1 段階の変更を分けて検証しました。停止確認、復元テスト、Lean 証明、MCP のオフライン検証を追加しました。4 区間とも復元済みで、フレーム返却は 0 件です。
+
 ## 0.0.66 · 2027-01-02
 
 - 中文 · C6 纯 Rust 与独立对照共用 9 个只读观测点。自主驱动归还 0 帧，独立对照收到 15 次目标信标通知。新增接收校正字段编解码、MCP 逐位差异核对、Skill 和 Lean 证明。两板全片恢复核对通过。[实测与字段分析](verification/v66/README.md)

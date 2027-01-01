@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.66"
+version = "0.0.67"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -46,6 +46,8 @@ rate6-lab = ["bbadc6-lab"]
 rfpath6-lab = ["analog6-lab"]
 bbseq6-lab = ["analog6-lab"]
 bbread6-lab = ["analog6-lab"]
+iqctrl6-lab = ["bbread6-lab"]
+iqstep6-lab = ["iqctrl6-lab"]
 bbrev6-lab = ["bbseq6-lab"]
 swap6-lab = ["auto6-lab"]
 span6-lab = ["meter6-lab"]

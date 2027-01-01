@@ -3132,4 +3132,35 @@ theorem rx66_fields (lo narrow wide ctrl : ℕ)
 
 #print axioms rx66_fields
 
+-- C6 live correction trial. Two control bits and a single unit of
+-- narrow RX correction. No claim about analog quality or synchronization.
+theorem rx67_preserve (low narrow wide ctrl highest : ℕ)
+    (hl : low < 65536) (hn : narrow ≤ 1) (hw : wide < 128)
+    (hc : ctrl = 0 ∨ ctrl = 3) (hh : highest ≤ 1) :
+    let w := low + narrow*65536 + wide*4194304 + ctrl*536870912 + highest*2147483648
+    w < 4294967296 ∧ w % 65536 = low ∧ w / 65536 % 64 = narrow ∧
+    w / 4194304 % 128 = wide ∧ w / 536870912 % 4 = ctrl ∧
+    w / 2147483648 = highest := by
+  omega
+
+theorem rx67_layout (phase k : ℕ) (hp : phase < 6) (hk : k < 3) :
+    let pos := 428 + phase*3 + k
+    428 ≤ pos ∧ pos < 446 ∧ (pos-428)/3 = phase ∧ (pos-428)%3 = k := by
+  omega
+
+theorem rx67_reverse (s : ℕ) (h : s < 3) :
+    3 ≤ 5-s ∧ 5-s < 6 ∧ 5-(5-s) = s := by
+  omega
+
+theorem rx67_step (ctrl : ℕ) (h : ctrl = 1610612736) :
+    ctrl + 65536 = 1610678272 ∧
+    (ctrl + 65536) / 536870912 = 3 ∧
+    (ctrl + 65536 - 65536 - 1610612736) = 0 := by
+  omega
+
+#print axioms rx67_preserve
+#print axioms rx67_layout
+#print axioms rx67_reverse
+#print axioms rx67_step
+
 end SLOS

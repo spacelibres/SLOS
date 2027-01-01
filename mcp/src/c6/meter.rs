@@ -5,6 +5,7 @@ pub(super) mod bbseq;
 pub(super) mod digital;
 pub(super) mod hold;
 pub(super) mod index;
+pub(super) mod iq;
 pub(super) mod rfpath;
 use crate::tools::Result;
 use serde_json::{Value, json};
@@ -90,7 +91,17 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 .push(slos_rt::c6_bbseq::verify([gate, inputs], mode, i).ok_or("enable sequence")?);
         }
     }
-    let digital = mode == "bbread6" && version == 66;
+    let iq = version == 67 && matches!(mode, "iqctrl6" | "iqstep6");
+    let mut receipts67 = Vec::new();
+    if iq {
+        for i in 1..=2 {
+            receipts67.push(
+                slos_rt::c6_iq_trial::verify(lines.next().ok_or("missing RX IQ receipt")?, mode, i)
+                    .ok_or("RX IQ stages or restoration")?,
+            );
+        }
+    }
+    let digital = iq || (mode == "bbread6" && version == 66);
     let mut inputs = Vec::new();
     let analog =
         digital || sequence || rf || adc || indexed || (mode == "analog6" && version == 61);
@@ -117,6 +128,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                     )
                     .ok_or("live input projection")?,
                 );
+            }
+            if iq && (5..15).contains(&i) && !receipts67[i / 5 - 1].live(inputs[i]) {
+                return Err("inconsistent RX IQ observation");
             }
             if sequence && !gates65[i / 5].matches_analog(analog_rows[i], i % 5) {
                 return Err("gate / analog mismatch");
@@ -382,6 +396,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "stopped":bbadc::describe(r.samples[2]),"restored":bbadc::describe(r.samples[3]),
             "digital_polls":r.polls
         })).collect::<Vec<_>>());
+    }
+    if iq {
+        result["rx_iq"] = json!(receipts67.iter().map(iq::describe).collect::<Vec<_>>());
     }
     if digital {
         result["live_inputs"] = json!(inputs);

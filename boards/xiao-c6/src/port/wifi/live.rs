@@ -12,6 +12,7 @@ const _: () = assert!(
         + (cfg!(feature = "rfpath6-lab") as usize) * 2 * slos_rt::c6_rfpath::WORDS
         + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
         + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
+        + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
         == super::DETAIL
 );
 
@@ -56,7 +57,11 @@ pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
     #[cfg(feature = "bbread6-lab")]
     {
         use slos_rt::c6_digital::{BASE, WORDS as N};
-        const _: () = assert!(BASE + slos_rt::c6_digital::WINDOW == super::DETAIL);
+        const _: () = assert!(
+            BASE + slos_rt::c6_digital::WINDOW
+                + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
+                == super::DETAIL
+        );
         let k = BASE + j * N;
         r[k..k + N].copy_from_slice(&super::digital::sample());
     }

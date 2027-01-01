@@ -152,6 +152,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "iqstep6-lab") {
+    "iqstep6"
+} else if cfg!(feature = "iqctrl6-lab") {
+    "iqctrl6"
 } else if cfg!(feature = "bbread6-lab") {
     "bbread6"
 } else if cfg!(feature = "bbrev6-lab") {
@@ -452,7 +456,11 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "bbread6-lab") {
+                if cfg!(feature = "iqstep6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " iqstep6\n").as_bytes()
+                } else if cfg!(feature = "iqctrl6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " iqctrl6\n").as_bytes()
+                } else if cfg!(feature = "bbread6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbread6\n").as_bytes()
                 } else if cfg!(feature = "bbrev6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbrev6\n").as_bytes()
@@ -943,6 +951,15 @@ fn main() -> ! {
                 let i = usize::from(cmd[4] - b'0');
                 write!(tx, "INDEX {i}").unwrap();
                 for v in &wifi[i][383..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
+            }
+            #[cfg(feature = "iqctrl6-lab")]
+            [b'S', b'6', b'7', b'I', b'1'..=b'2'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "RXIQ {i}").unwrap();
+                for v in &wifi[i][slos_rt::c6_iq_trial::BASE..port::wifi::DETAIL] {
                     write!(tx, " {v}").unwrap();
                 }
                 writeln!(tx).unwrap();

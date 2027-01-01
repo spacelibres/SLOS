@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 接收 IQ 控制核验
+
+`slos_c6_verify({}).rx_iq_v67` 从[固定记录](../verification/v67/README.md)复核两次实验。每个 `rx_iq` 窗口包含六个阶段、解码系数和运行中读数匹配次数。相邻组稳定差异 `adjacent_stable_xor` 依次比较基线与控制、跨镜像的两个控制、控制与单步。`historical_v66_callback_xor` 只引用历史回调。电脑看到热点与 C6 的 `target_beacon_verified` 分开报告。MCP 不连接硬件。
+
 ## 运行中数字输入
 
 `slos_c6_verify({}).digital_v66` 复核[同板记录](../verification/v66/README.md)。`pure.live_inputs` 按每窗五组排列，索引 5 至 14 属于开收窗口。独立对照在 `separate_reference` 下保存开启监听前、监听中、目标回调内的读数，`interval_bounds` 是相邻两组读取间的回调增量上下界。只比较两侧各自恒定而方向相反的位。对照组存在不稳定的位时，`reference_init_disagreement` 在原掩码内标出这些位。校正码 `rx_iq_codes` 按 6 位、7 位排列，字段不稳定或超出模型范围时返回空值。只有自主驱动的证据影响 `target_beacon_verified`。
