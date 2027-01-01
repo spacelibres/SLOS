@@ -1,0 +1,76 @@
+use slos_rt::{
+    c6_wifi::{rx_fcs, verify},
+    wifi::append_fcs,
+};
+
+const LOGS: [&str; 2] = [
+    include_str!("../../verification/v33/c6-wifi.txt"),
+    include_str!("../../verification/v33/c6-repeat.txt"),
+];
+fn rows(log: &str) -> [&str; 2] {
+    let mut lines = log.lines().skip(1);
+    [lines.next().unwrap(), lines.next().unwrap()]
+}
+#[test]
+fn hardware() {
+    for log in LOGS {
+        let pair = rows(log);
+        let audit = verify(pair).unwrap();
+        assert_eq!(audit.to_string(), log.lines().nth(3).unwrap());
+        assert_eq!((audit.completions, audit.data_fcs), (0, 0));
+        assert_eq!(verify([pair[1], pair[0]]), None);
+        for i in 0..2 {
+            for j in 0..22 {
+                let mut fields = pair[i].split_ascii_whitespace().collect::<Vec<_>>();
+                fields[j] = "4294967295";
+                let line = fields.join(" ");
+                let mut invalid = pair;
+                invalid[i] = &line;
+                assert_eq!(verify(invalid), None);
+            }
+        }
+    }
+}
+#[test]
+fn synthetic_returns() {
+    let one = "WIFI 0 16383999 16383999 3 1 5 8519936 131328 2147483648 131328 250000 16384 131360 131328 1082261760 1 17 1 0 1 rf=0";
+    let two = "WIFI 1 16383999 16383999 3 1 6 8651008 262400 2147483648 262400 250100 16384 0 262432 1082392864 1 51 3 0 1 rf=0";
+    let a = verify([one, two]).unwrap();
+    assert_eq!((a.completions, a.data_fcs), (3, 3));
+    for bad in [
+        one.replace("16384 ", "0 "),
+        one.replace("17 1 ", "17 2 "),
+        one.replace("17 1 ", "81 1 "),
+        one.replace("17 1 ", "1 1 "),
+        one.replace("131360", "0"),
+    ] {
+        assert!(verify([&bad, two]).is_none());
+    }
+    let idle = rows(LOGS[0])[0].replace(" 0 131328 0 ", " 16384 131328 0 ");
+    assert!(verify([&idle, two]).is_none());
+}
+#[test]
+fn envelope() {
+    for extra in [0usize, 4, 300] {
+        let mut bytes = [0u8; 1700];
+        bytes[33..35].copy_from_slice(&(extra as u16).to_le_bytes());
+        let base = 84 + extra;
+        let frame = base + 8;
+        bytes[base] = 36;
+        bytes[frame] = 8;
+        append_fcs(&mut bytes[frame..], 32).unwrap();
+        let end = frame + 36;
+        assert!(rx_fcs(&bytes[..end]));
+        for n in 0..end {
+            assert!(!rx_fcs(&bytes[..n]));
+        }
+        for i in [8, 33, 34, base, base + 1, base + 4, frame + 14, end - 1] {
+            bytes[i] ^= 1;
+            assert!(!rx_fcs(&bytes));
+            bytes[i] ^= 1;
+        }
+        bytes[frame] = 0x80;
+        append_fcs(&mut bytes[frame..], 32).unwrap();
+        assert!(!rx_fcs(&bytes));
+    }
+}

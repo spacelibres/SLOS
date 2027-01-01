@@ -128,3 +128,7 @@ Reports expose aggregates, including signed sums and energies. Keep USB trusted.
 ### 0.0.32
 
 Only the dedicated mac-lab image accepts SLOSM on trusted USB. Use synthetic payloads and one outstanding request. A framing error ends the request, callers must stop writing and resynchronize before trying again. The station filters data frames and detects CRC errors. CRC provides no authentication. The single previous sequence check only suppresses an immediate retry. No protected data, association, key handling, RF configuration or over-the-air transmission is provided.
+
+### 0.0.33
+
+wifi-lab 仅用于独占的 XIAO C6。接收描述符是实验布局，保护字只能事后检测保留区内的越界写入，不提供 DMA 硬件隔离。USB 不提供任意地址、寄存器、帧内容或射频控制。接收区仅在 MAC 复位且停收后检查，再清零。若复位、保护区或恢复检查失败则禁止进入正常业务，断电后重新确认设备。只使用受控信号环境。

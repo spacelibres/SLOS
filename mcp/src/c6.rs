@@ -511,15 +511,20 @@ fn reject_bad_handoffs() {
 const MAC: &str = include_str!("../../verification/v32/c6-mac.txt");
 fn mac_lab(log: &str) -> Result<Value> {
     let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.32 mac 1000 rf=0") {
+        return Err("invalid MAC header");
+    }
+    mac_summary(lines, "embedded verification/v32/c6-mac.txt")
+}
+fn mac_summary(mut lines: std::str::Lines<'_>, source: &str) -> Result<Value> {
     let lengths = [24u32, 32, 59, 60, 61, 124, 512, 1500];
     let total = lengths.iter().sum::<u32>() * 8;
-    if lines.next()!=Some("SLOS C6 0.0.32 mac 1000 rf=0") ||
-       lines.next()!=Some(format!("MAC link=usb rx=64 tx=64 raw_bytes_each={total} min=24 max=1500 refused=11 expired=1 wrap=1 rf=0").as_str()){
+    if lines.next()!=Some(format!("MAC link=usb rx=64 tx=64 raw_bytes_each={total} min=24 max=1500 refused=11 expired=1 wrap=1 rf=0").as_str()){
         return Err("invalid MAC fixture summary");
     }
     let (expiry, gap, adc) = timing(lines)?;
     Ok(
-        json!({"source":"embedded verification/v32/c6-mac.txt","link":"usb","kind":"802.11 non-QoS data",
+        json!({"source":source,"link":"usb","kind":"802.11 non-QoS data",
         "raw_lengths":lengths,"reported_rx":64,"reported_tx":64,"raw_bytes_each":total,"refused":11,
         "expired":1,"sequence_wrap":true,"after_mac":adc,"fragment_us":expiry,"max_host_gap_us":gap,
         "over_air":false,"he_verified":false,"rf_verified":false}),
@@ -544,8 +549,51 @@ fn mac_fixture_excludes_air_claims() {
     assert!(mac_lab(&format!("{MAC}extra")).is_err());
 }
 
+const WIFI: &str = include_str!("../../verification/v33/c6-wifi.txt");
+const REPEAT_WIFI: &str = include_str!("../../verification/v33/c6-repeat.txt");
+
+fn wifi_lab(log: &str, source: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.33 wifi 1000 rf=0") {
+        return Err("invalid Wi-Fi lab header");
+    }
+    let a = slos_rt::c6_wifi::verify([
+        lines.next().ok_or("missing first bank")?,
+        lines.next().ok_or("missing second bank")?,
+    ])
+    .ok_or("invalid RX queue evidence")?;
+    if lines.next() != Some(a.to_string().as_str()) || a.completions != 0 {
+        return Err("inconsistent digital-only run");
+    }
+    let usb = mac_summary(lines, source)?;
+    Ok(
+        json!({"source":source,"queues":2,"ready_us":a.ready_us,"listen_us":a.listen_us,
+    "returned":a.completions,"data_fcs":a.data_fcs,"usb":usb}),
+    )
+}
+#[test]
+fn wifi_summary_requires_both_banks_and_usb_audit() {
+    for log in [WIFI, REPEAT_WIFI] {
+        wifi_lab(log, "test").unwrap();
+        for token in [
+            "0.0.33",
+            "WIFI 1",
+            "131328",
+            "returned=0",
+            "data_fcs=0",
+            "phy=0",
+            "link=usb",
+            "failed=0",
+        ] {
+            assert!(wifi_lab(&log.replacen(token, "bad", 1), "test").is_err());
+        }
+        assert!(wifi_lab(&format!("{log}extra"), "test").is_err());
+    }
+}
+
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["wifi_v33"] = json!({"trials":[wifi_lab(WIFI,"embedded verification/v33/c6-wifi.txt")?,wifi_lab(REPEAT_WIFI,"embedded verification/v33/c6-repeat.txt")?],"digital_mac_ready":true,"phy_verified":false,"rf_verified":false,"over_air":false});
     report["mac_v32"] = mac_lab(MAC)?;
     report["domain_v31"] = domain::verify()?;
     report["windows_v30"] = relay::windows()?;

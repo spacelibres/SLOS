@@ -1819,4 +1819,41 @@ theorem wifi32_fixture :
 #print axioms wifi32_receive_limit
 #print axioms wifi32_fixture
 
+/- v33. Two fixed C6 receive queues. These statements concern offsets,
+   capacities and observations, not silicon behaviour or RF reception. -/
+theorem mac33_reserve (bank : ℕ) (h : bank < 2) :
+    131072 * bank + 131072 ≤ 262144 := by omega
+
+theorem mac33_descriptor (i : ℕ) (h : i < 2) :
+    (256 + 32*i) % 4 = 0 ∧ 256 + 32*i + 12 ≤ 4096 := by omega
+
+theorem mac33_buffer (i : ℕ) (h : i < 2) :
+    (4096 + 20480*i) % 4 = 0 ∧ 4096 + 20480*i + 1700 ≤ 131072 := by omega
+
+theorem mac33_disjoint (i j : ℕ) (h : i < j) :
+    4096 + 20480*i + 1700 ≤ 4096 + 20480*j := by omega
+
+theorem mac33_pointer (bank : ℕ) (h : bank < 2) :
+    (0x40820000 + 131072*bank + 256) % 1048576 = 0x20100 + 131072*bank := by omega
+
+theorem mac33_control :
+    0x81a906a4 % 16384 = 1700 ∧ (0x81a906a4 / 16384) % 16384 = 1700 ∧
+    0x81a906a4 / 1073741824 = 2 := by decide
+
+theorem mac33_payload (n extra : ℕ) (lo : 28 ≤ n) (hi : extra + 92 + n ≤ 1700) :
+    24 ≤ n - 4 ∧ 84 + extra + 8 + (n - 4) + 4 ≤ 1700 := by omega
+
+theorem mac33_time (a b : ℕ) (ha : 250000 ≤ a ∧ a ≤ 250100)
+    (hb : 250000 ≤ b ∧ b ≤ 250100) :
+    500000 ≤ a + b ∧ a + b ≤ 500200 := by omega
+
+#print axioms mac33_reserve
+#print axioms mac33_descriptor
+#print axioms mac33_buffer
+#print axioms mac33_disjoint
+#print axioms mac33_pointer
+#print axioms mac33_control
+#print axioms mac33_payload
+#print axioms mac33_time
+
 end SLOS

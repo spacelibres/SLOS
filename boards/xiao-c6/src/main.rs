@@ -117,6 +117,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "wifi-lab") {
+    "wifi"
 } else if cfg!(feature = "mac-lab") {
     "mac"
 } else if cfg!(feature = "usb-lab") {
@@ -200,6 +202,10 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    #[cfg(feature = "wifi-lab")]
+    let wifi = port::wifi::start(|| wdt.feed());
+    #[cfg(feature = "wifi-lab")]
+    assert!(wifi.iter().all(|r| r[15] == 1 && r[18] == 0 && r[19] == 1));
     #[cfg(all(
         feature = "dump-lab",
         not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab"))
@@ -458,6 +464,14 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "wifi-lab")]
+            b"SLOSI" | b"SLOSJ" => {
+                tx.write_str("WIFI").unwrap();
+                for v in &wifi[usize::from(cmd[4] == b'J')] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
             #[cfg(feature = "mac-lab")]
             b"SLOSM" => bridge.start(now()),
             #[cfg(feature = "usb-lab")]

@@ -515,6 +515,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--mac") => "mac",
+        Some("--wifi") => "wifi",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -542,7 +543,21 @@ fn main() -> Result<()> {
     if mode != "stall" && request(p, b"SLOSF")? != "DENY" {
         return Err("early tail".into());
     }
-    if mode == "mac" {
+    if mode == "wifi" {
+        let a = request(p, b"SLOSI")?;
+        let b = request(p, b"SLOSJ")?;
+        println!("{a}\n{b}");
+        if request(p, b"SLOSI")? != a || request(p, b"SLOSJ")? != b {
+            return Err("unstable initialization report".into());
+        }
+        let audit = slos_rt::c6_wifi::verify([&a, &b]).ok_or("invalid MAC or RX queue state")?;
+        println!("{audit}");
+    } else if mode != "stall"
+        && (request(p, b"SLOSI")? != "DENY" || request(p, b"SLOSJ")? != "DENY")
+    {
+        return Err("initialization reports enabled in wrong mode".into());
+    }
+    if matches!(mode, "mac" | "wifi") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

@@ -145,3 +145,6 @@ pub fn prepare_adc() {
 }
 #[cfg(feature = "dump-lab")]
 pub mod dump;
+
+#[cfg(feature = "wifi-lab")]
+pub mod wifi;

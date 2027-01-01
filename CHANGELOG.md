@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.33 · 2027-01-01
+
+- 中文 · C6 新增纯 Rust 数字 MAC 初始化和双缓冲接收队列。两次 RAM 启动均确认硬件指针及复位，接收完成数为零。新增 8 项 Lean 证明和只读 MCP 回放。[实机记录](verification/v33/README.md)
+- English · Initialize the C6 digital MAC, verify RX pointers and restore clocks. No RF frames received. Add Rust and WASM checks, eight Lean proofs and MCP replay.
+- 日本語 · C6 のデジタル MAC 初期化、受信キュー、クロック復元を検証しました。無線受信は未確認です。Lean 証明を 8 件追加し、MCP とスキルを更新しました。
+
 ## 0.0.32 · 2027-01-01
 
 - 中文 · 先实现 802.11 基础数据帧的纯 Rust 接收与发送接口。C6 通过 USB 完成双向逐字节核验，拒绝损坏、越界及不支持的帧。无线物理层和 802.11ax 连接仍未实现。[验证记录](verification/v32/README.md)

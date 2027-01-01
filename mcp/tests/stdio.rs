@@ -64,6 +64,19 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let wifi = &rx["wifi_v33"];
+    assert_eq!(wifi["digital_mac_ready"], true);
+    for flag in ["phy_verified", "rf_verified", "over_air"] {
+        assert_eq!(wifi[flag], false);
+    }
+    assert_eq!(wifi["trials"].as_array().unwrap().len(), 2);
+    for i in 0..2 {
+        let trial = &wifi["trials"][i];
+        assert_eq!(trial["queues"], 2);
+        assert_eq!(trial["returned"], 0);
+        assert_eq!(trial["data_fcs"], 0);
+        assert_eq!(trial["usb"]["reported_tx"], 64);
+    }
     let mac = &rx["mac_v32"];
     assert_eq!(mac["link"], "usb");
     assert_eq!(mac["reported_rx"], 64);

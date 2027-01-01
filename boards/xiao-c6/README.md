@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.32
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.33
 
-[实测与边界](../../verification/v32/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v33/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -11,6 +11,8 @@ cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先
 For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+0.0.33 的 wifi-lab 仅验证数字 MAC。按下方 RAM 流程构建时添加 `--features wifi-lab`，保留 `--ram --no-stub`，加载后等待 1.2 秒，运行 `slos-c6 $port --wifi`。每轮重新加载，结束后恢复普通 RAM 镜像。没有无线 PHY 校准、调谐或发射。
 
 0.0.32 的 mac-lab 通过 USB 验证基础 802.11 数据帧的 RX/TX。按下方 RAM 流程构建时添加 `--features mac-lab`，加载后等待 500 ms，再运行 `slos-c6 $port --mac`。完成后重载普通镜像。全程不启动无线 PHY。
 
@@ -52,6 +54,7 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features wifi-lab` | `--wifi` | Wait 1.2 s. Check two digital MAC queues, then the independent USB and D0 tests. No RF claim |
 | `--features mac-lab` | `--mac` | Wait 500 ms. USB transport, 64 station frames each way, 11 rejections, one expiry and 2,048 D0 frames. No radio |
 | `--features domain-lab` | `--domain` | Dedicated XIAO C6 only. Reserve GPIO3 and GPIO14. Wait 5.2 s, compare 576 rows twice and audit 2,048 D0 frames. Use a separate boot from handoff-lab or cycle-lab |
 | `--features cycle-lab` | `--cycle` | XIAO antenna switch and circular cursor controls, 84 frozen records twice and 2,048 D0 frames. Wait 16.5 seconds after RAM loading before the probe |
@@ -92,6 +95,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+0.0.33 の wifi-lab はデジタル MAC と受信キューを検証します。無線フレームの受信は未確認です。
 
 0.0.32 の mac-lab は USB で 802.11 データフレームを検証します。無線 PHY は起動しません。
 

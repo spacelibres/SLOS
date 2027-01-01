@@ -74,3 +74,7 @@ Read `slos_c6_verify({}).windows_v30` for the two [four-batch trials](../verific
 ### 0.0.29
 
 Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verification/v29/README.md). Compare the six synthetic amplitudes at zero-based output 96. The LP witness, one-time local suffix check, estimator observations and later D0 readout have distinct roles. The public logs attest to a local check, but cannot reproduce the private suffix values. No device access is required.
+
+### 0.0.33
+
+`slos_c6_verify({}).wifi_v33` verifies [two RAM runs](../verification/v33/README.md) using the shared Rust decoder. Each trial exposes digital readiness latency, observation duration, returned descriptors, FCS counts and a separate USB result. No live hardware access. Both trials have zero returns. PHY and RF remain unverified.

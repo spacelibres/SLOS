@@ -184,7 +184,24 @@ handoff-lab 独立启动，仅在重叠期间置使能位，不强制。C6K 中�
 
 [官方接口](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32c6/api-reference/network/esp_wifi.html)的原始 TX 长度范围是 24–1500 字节。[方向约定](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32c6/api-guides/wifi.html)要求 STA 上行 To DS，下行 From DS。这里只实现未加密、未分片、三地址非 QoS 数据帧子集。发送序号由 Station 维护。没有调用 ESP-IDF，亦未实现其驱动生命周期和完整 API。
 
-- 仅专用 mac-lab 响应 `SLOSM`。随后为两字节小端长度和带 4 字节小端 FCS 的帧，总帧长 28–1504 字节。用本地管理的固定站点和 AP 地址，末字节分别为 1、2，首字节均为 2，其余为零。
+- 专用 mac-lab 及其派生的 wifi-lab 响应 `SLOSM`。随后为两字节小端长度和带 4 字节小端 FCS 的帧，总帧长 28–1504 字节。用本地管理的固定站点和 AP 地址，末字节分别为 1、2，首字节均为 2，其余为零。
 - RX 返回借用的正文与源、目的地址。TX 把正文原样送回源地址，写出 24 字节头，序号从 4094 开始按 4096 回绕。桥接层另加 FCS。USB 返回两字节小端长度和完整帧。每次只能有一个请求在途。
 - 错误回复为两字节零和一个错误码。0 表示字节间超时 50 ms，1 至 7 依次为长度、FCS、不支持、地址、分片、重复和容量。长度无效时只发送长度，禁止接着写正文。错误后先等待回复再重新开始。
 - 普通镜像拒绝该命令。测试不向 Wi-Fi MAC 硬件提交描述符，不能据此认定射频发送或接收。[实机报告](../../verification/v32/README.md)
+
+## 0.0.33 · 数字 MAC 与 RX 队列
+
+[实测](../../verification/v33/README.md)适用于 XIAO ESP32-C6 rev 0.2 的 RAM 启动环境。先核对时钟映射、已有门控、复位、PMU 和 SRAM 归属，再设置 MODEM_SYSCON 的 CLK_CONF1 和 FORCE_ON。对应的初值为 `0xf9fdff` 和 `0xf97dff`，试验期间均为 `0xf9ffff`。只脉冲 WIFIMAC 复位。若启动状态不符则停止。参考 [esp-hal C6 时钟映射](https://github.com/esp-rs/esp-hal/blob/main/esp-hal/src/rtc_cntl/rtc/esp32c6.rs#L71-L96)。[乐鑫 PHY 初始化](https://github.com/espressif/esp-idf/blob/v5.5.1/components/esp_phy/src/phy_init.c#L286-L317)另有校准和唤醒流程，本版本没有调用。
+
+下表为相对 `0x600a4000` 的实验偏移。候选依据为[社区记录](https://github.com/mikroverk/esp32sim/blob/main/docs/wifi-c6-plan.md#L24-L55)。另对照[乐鑫 C6 ROM 调试文件](https://github.com/espressif/esp-rom-elfs)中 hal_mac_rx_enable、disable、set_dscr_reload 和 is_dscr_reload 对控制位的访问。仅离线核对，未链接、调用或分发该文件。esp32c6_rev0_rom.elf 的 SHA-256 为 `788e1d38724aeb8fd974fa10c4a7b089c02627d35342ce84b9e0b12b239f3551`。这些偏移和描述符格式没有官方稳定接口保证。
+
+| 偏移 | 处理与观测 |
+| --- | --- |
+| 0xddc | 写 2，等待读数 1，限时 1 ms。数字就绪位需随 MAC 复位清零 |
+| 0x080 | 复位后 bit31 为 1，先清零，发布后请求 bit0 重载，确认自清后再设 bit31 |
+| 0x084、0x088 | 基址保留 bit23，写首描述符低 20 位。对照重载前后的 NEXT |
+| 0x08c、0xc70、0xc48 | 记录 LAST、完整地址及事件位并集。空队列预期为 0、0x40800000、0 |
+
+保留区两个 128 KiB 半区起点为 0x40820000 和 0x40840000。每次只用其中一个。描述符位于半区的 +0x100、+0x120，各三个 32 位字，依次存控制字 0x81a906a4、缓冲地址、下一描述符地址。尾指针为空。两个 1700 字节缓冲位于 +0x1000、+0x6000。写完链表并执行内存屏障后才发布。停收、复位并再次停收后，按既知偏移读取。不得依据设备返回的地址取数。检查保护字并清除整个半区。
+
+`SLOSI` 和 `SLOSJ` 只读冻结的 WIFI 行，各有 20 个十进制值，末尾固定 rf=0。依次为半区号、两个时钟读数、前后停收位图、就绪读数、等待微秒、基址、初次 NEXT、重载后控制字与 NEXT、窗口微秒、事件并集、最终 NEXT、LAST 及完整地址、复位后停收、变化位图、数据帧 FCS 位图、保护字错误数、恢复标志。变化位图的各两位依次表示有效交还、链接异常、缓冲变化、控制字异常。仅控制字高两位为 01、容量匹配且实际长度为 1–1700 才算候选交还。解析器还要求事件、指针和缓冲一致。候选数据头按 84 字节、可变扩展和 8 字节尾部元数据处理。只在合成用例验证过，尚无真实帧佐证。
