@@ -5,6 +5,7 @@
 pub mod c6_domain;
 pub mod c6_path;
 pub mod c6_signal;
+pub mod c6_synth;
 pub mod c6_wifi;
 pub mod dc;
 pub mod decimate;

@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.34
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.35
 
-[实测与边界](../../verification/v34/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v35/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -11,6 +11,8 @@ cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先
 For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+0.0.35 的 synth-lab 在启动时临时设置接收分频字和 NRX 比例，固定目标为信道 6。仅在已授权的独占 XIAO C6 上按下方 RAM 流程添加 `--features synth-lab`，GPIO3、GPIO14 留给天线开关。加载后等待 1.85 秒，运行 `slos-c6 $port --synth`，最后重新加载普通 RAM 镜像。无控制权时不要加载实验镜像。
 
 0.0.34 的 phy-lab 在 MAC 接收窗口内核验前端字段。只在独占 XIAO C6 上运行，GPIO3、GPIO14 留给板载天线开关。按下方 RAM 流程添加 `--features phy-lab`，加载后等待 1.85 秒，运行 `slos-c6 $port --phy`。每轮重新加载，最后恢复普通 RAM 镜像。禁止接入敏感信号。
 
@@ -26,7 +28,7 @@ For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds aft
 
 ## RAM-only procedure
 
-Use a dedicated XIAO C6 with D0 free of sensitive signals. Use native USB. Check the device identity, board label and port before every reset. Never infer the model from VID/PID. A ROM reset stops the running application. Keep both `--ram` and `--no-stub` on every firmware load. No Flash erase, write, vendor PHY initialization, tuning or transmit command is part of this procedure.
+Use a dedicated XIAO C6 with D0 free of sensitive signals. Use native USB. Check the device identity, board label and port before every reset. Never infer the model from VID/PID. A ROM reset stops the running application. Keep both `--ram` and `--no-stub` on every firmware load. No Flash erase or write, vendor PHY initialization or transmit command is part of this procedure. Only synth-lab temporarily changes the receive frequency settings at boot. It requires authorization for that experiment.
 
 Build the host binary at the repository root. Set the port to the one actually confirmed on this machine. The commands use a nightly Rust toolchain with rust-src, the RISC-V target and espflash 4.7.0. A preinstalled riscv32imac-unknown-none-elf standard library also permits building without -Zbuild-std=core. The LP section uses a physical load address in HP RAM. Use a loader that honors the ELF physical addresses.
 
@@ -56,6 +58,7 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features synth-lab` | `--synth` | Authorized XIAO C6 only. Reserve GPIO3 and GPIO14. Wait 1.85 s. Fixed receive divider, NRX, restoration, MAC, USB and D0. No TX |
 | `--features phy-lab` | `--phy` | Dedicated XIAO C6 only. Reserve GPIO3 and GPIO14. Wait 1.85 s. Four off/on/on/off windows, USB and D0. No tuning or TX |
 | `--features wifi-lab` | `--wifi` | Wait 1.2 s. Check two digital MAC queues, then the independent USB and D0 tests. No RF claim |
 | `--features mac-lab` | `--mac` | Wait 500 ms. USB transport, 64 station frames each way, 11 rejections, one expiry and 2,048 D0 frames. No radio |
@@ -98,6 +101,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+0.0.35 の synth-lab は起動時に受信用の分周値を一時変更します。許可された専用機でのみ実行してください。
 
 0.0.34 の phy-lab は受信制御を検証します。GPIO3 と GPIO14 はアンテナ切替専用です。
 

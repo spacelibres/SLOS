@@ -1,0 +1,104 @@
+//! C6 synthesizer register model for a single receive-only channel.
+/// Nominal crystal 40 MHz. Fractional step 60 MHz / 65536.
+pub const CHANNEL6: u16 = ((37u32 * 65536 + 30) / 60) as u16;
+
+/// Nearest Hz in the nominal model. This does not measure the local oscillator.
+pub const fn nominal_hz(word: u16) -> u32 {
+    2_400_000_000 + ((word as u64 * 60_000_000 + 32768) / 65536) as u32
+}
+pub const RESET: u16 = 0xdddd;
+pub const fn packed(word: u16) -> u32 {
+    0x0800_0007 | ((word as u32) << 8)
+}
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Audit {
+    pub status: [u8; 4],
+    pub restored: usize,
+}
+impl core::fmt::Display for Audit {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "DIV target_mhz=2437 word={CHANNEL6} modeled_hz={} restored={} status={},{},{},{} lock=unknown rf=0",
+            nominal_hz(CHANNEL6),
+            self.restored,
+            self.status[0],
+            self.status[1],
+            self.status[2],
+            self.status[3]
+        )
+    }
+}
+/// RX ratio for 80 MHz at 2437 MHz, truncated in Q23.
+pub const NRX6: u32 = (23 << 24) | ((80 << 23) / 2437);
+pub const MASK: u32 = 0x1fff_ffff;
+pub fn verify(rows: [&str; 4], nrx: &str) -> Option<Audit> {
+    let mut words = nrx
+        .strip_prefix("NRX ")?
+        .strip_suffix(" rf=0")?
+        .split_ascii_whitespace();
+    let mut initial = None;
+    for i in 0..4 {
+        let mut r = [0u32; 4];
+        for v in &mut r {
+            *v = words.next()?.parse().ok()?;
+        }
+        let original = *initial.get_or_insert(r[0]);
+        let expected = if matches!(i, 1 | 2) {
+            original & !MASK | NRX6
+        } else {
+            original
+        };
+        if r != [original, expected, expected, original] {
+            return None;
+        }
+    }
+    if words.next().is_some() {
+        return None;
+    }
+
+    let mut a = Audit::default();
+    for (i, row) in rows.into_iter().enumerate() {
+        let mut fields = row
+            .strip_prefix("SYN ")?
+            .strip_suffix(" rf=0")?
+            .split_ascii_whitespace();
+        if fields.next()?.parse::<usize>().ok()? != i {
+            return None;
+        }
+        for phase in 0..4 {
+            let mut r = [0u32; 5];
+            for v in &mut r {
+                *v = fields.next()?.parse().ok()?;
+            }
+            if i == 0 || i == 3 {
+                if r != [99, 0, 32, 0, 0] {
+                    return None;
+                }
+                continue;
+            }
+            let tuned = matches!(phase, 1 | 2);
+            if r[0] != 0x5b700363
+                || r[1] != packed(if tuned { CHANNEL6 } else { RESET })
+                || r[2] != 42
+                || r[4] != 0x0100ab24
+            {
+                return None;
+            }
+            let [_, _, status, _] = r[3].to_le_bytes();
+            if r[3] & 0xffff00 != if tuned { 0x040c00 } else { 0xc00 } {
+                return None;
+            }
+            if tuned {
+                a.status[(i - 1) * 2 + phase - 1] = status
+            }
+            if phase == 3 {
+                a.restored += 1;
+            }
+        }
+        if fields.next().is_some() {
+            return None;
+        }
+    }
+    Some(a)
+}

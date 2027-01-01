@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.34"
+version = "0.0.35"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -13,6 +13,7 @@ usb-lab = []
 mac-lab = []
 wifi-lab = ["mac-lab"]
 phy-lab = ["wifi-lab"]
+synth-lab = ["phy-lab"]
 dump-lab = []
 sense-lab = ["dump-lab"]
 handoff-lab = ["bus-lab"]

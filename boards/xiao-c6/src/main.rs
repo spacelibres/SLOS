@@ -117,6 +117,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "synth-lab") {
+    "synth"
 } else if cfg!(feature = "phy-lab") {
     "phy"
 } else if cfg!(feature = "wifi-lab") {
@@ -485,11 +487,30 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "synth-lab")]
+            b"SLOS9" => {
+                tx.write_str("NRX").unwrap();
+                for row in &wifi {
+                    for v in &row[46..] {
+                        write!(tx, " {v}").unwrap();
+                    }
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
+            #[cfg(feature = "synth-lab")]
+            b"SLOS5" | b"SLOS6" | b"SLOS7" | b"SLOS8" => {
+                let i = usize::from(cmd[4] - b'5');
+                write!(tx, "SYN {i}").unwrap();
+                for v in &wifi[i][26..46] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
             #[cfg(feature = "phy-lab")]
             b"SLOS1" | b"SLOS2" | b"SLOS3" | b"SLOS4" => {
                 let row = &wifi[usize::from(cmd[4] - b'1')];
                 tx.write_str("PHY").unwrap();
-                for v in &row[20..] {
+                for v in &row[20..26] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str(" WIFI").unwrap();

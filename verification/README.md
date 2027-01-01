@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.35 C6 单频接收分频字与基带读回](v35/README.md)
+
 [0.0.34 C6 接收前端与 MAC 对照](v34/README.md)
 
 [0.0.33 C6 数字 MAC 与接收队列](v33/README.md)

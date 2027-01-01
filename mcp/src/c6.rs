@@ -598,6 +598,9 @@ fn front_lab(log: &str, source: &str) -> Result<Value> {
     if lines.next() != Some("SLOS C6 0.0.34 phy 1000 rf=0") {
         return Err("invalid PHY lab header");
     }
+    front_summary(lines, source)
+}
+fn front_summary(mut lines: std::str::Lines<'_>, source: &str) -> Result<Value> {
     let audit =
         slos_rt::c6_wifi::verify_front(core::array::from_fn(|_| lines.next().unwrap_or_default()))
             .ok_or("invalid C6 front end controls")?;
@@ -630,8 +633,53 @@ fn front_replay() {
         assert!(front_lab(&format!("{log}extra"), "test").is_err());
     }
 }
+const SYNTH: &str = include_str!("../../verification/v35/c6-synth.txt");
+const SYNTH_AGAIN: &str = include_str!("../../verification/v35/c6-repeat.txt");
+
+fn synth_lab(log: &str, source: &str) -> Result<Value> {
+    use slos_rt::c6_synth::{CHANNEL6, NRX6, nominal_hz, verify};
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.35 synth 1000 rf=0") {
+        return Err("invalid synth header");
+    }
+    let records = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let nrx = lines.next().ok_or("missing NRX")?;
+    let audit = verify(records, nrx).ok_or("inconsistent frequency registers")?;
+    if lines.next() != Some(audit.to_string().as_str()) {
+        return Err("inconsistent divider summary");
+    }
+    let front = front_summary(lines, source)?;
+    Ok(
+        json!({"source":source,"divider":CHANNEL6,"nominal_hz":nominal_hz(CHANNEL6),"nrx":NRX6,"restored":audit.restored,
+        "status_62_12":audit.status,"front":front}),
+    )
+}
+#[test]
+fn synth_replay() {
+    for log in [SYNTH, SYNTH_AGAIN] {
+        synth_lab(log, "test").unwrap();
+        for token in [
+            "0.0.35",
+            "SYN 2",
+            "144563719",
+            "148757767",
+            "NRX",
+            "386151342",
+            "lock=unknown",
+            "restored=2",
+            "FRONT",
+            "link=usb",
+            "failed=0",
+        ] {
+            assert!(synth_lab(&log.replacen(token, "bad", 1), "test").is_err());
+        }
+        assert!(synth_lab(&format!("{log}extra"), "test").is_err());
+    }
+}
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["synth_v35"] = json!({"trials":[synth_lab(SYNTH,"embedded verification/v35/c6-synth.txt")?,synth_lab(SYNTH_AGAIN,"embedded verification/v35/c6-repeat.txt")?],
+        "divider_verified":true,"lock":"unknown","measured_hz":null,"rf_verified":false,"over_air":false,"gain_calibrated":false});
     report["front_v34"] = json!({"trials":[front_lab(FRONT,"embedded verification/v34/c6-phy.txt")?,front_lab(FRONT_AGAIN,"embedded verification/v34/c6-repeat.txt")?],
     "front_controls_verified":true,"phy_verified":false,"rf_verified":false,"over_air":false,"controlled_ap":false});
     report["wifi_v33"] = json!({"trials":[wifi_lab(WIFI,"embedded verification/v33/c6-wifi.txt")?,wifi_lab(REPEAT_WIFI,"embedded verification/v33/c6-repeat.txt")?],"digital_mac_ready":true,"phy_verified":false,"rf_verified":false,"over_air":false});

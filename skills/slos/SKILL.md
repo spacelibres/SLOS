@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 receive frequency** — Inspect `slos_c6_verify({}).synth_v35` and [the v35 report](https://github.com/spacelibres/SLOS/blob/main/verification/v35/README.md). The 2437 MHz target and nominal_hz are model values. Report lock as unknown and measured_hz as null. Status changes alone do not establish carrier frequency, gain calibration or over-air reception. synth-lab changes the receive setting at boot and requires specific permission.
+
 - **C6 receive controls** — Use `slos_c6_verify({}).front_v34` and the [v34 report](https://github.com/spacelibres/SLOS/blob/main/verification/v34/README.md). Arrays give off then on, for receiver controls on one board. There was no controlled AP. Separate descriptor returns, data FCS, beacon FCS and USB. Register checks alone establish neither tuning nor actual reception.
 
 - **C6 digital MAC** — Inspect `slos_c6_verify({}).wifi_v33` and [v33 evidence](https://github.com/spacelibres/SLOS/blob/main/verification/v33/README.md). Report readiness, returned descriptors and FCS counts separately from USB. Both boots had zero returns. Do not infer PHY, air RX/TX, AP or Wi-Fi 6 from queue pointers.

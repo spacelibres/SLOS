@@ -517,6 +517,7 @@ fn main() -> Result<()> {
         Some("--mac") => "mac",
         Some("--wifi") => "wifi",
         Some("--phy") => "phy",
+        Some("--synth") => "synth",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -545,7 +546,35 @@ fn main() -> Result<()> {
         return Err("early tail".into());
     }
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
-    if mode == "phy" {
+    let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
+    if mode == "synth" {
+        let mut records = Vec::new();
+        for cmd in synth {
+            let row = request(p, cmd)?;
+            println!("{row}");
+            records.push(row);
+        }
+        let nrx = request(p, b"SLOS9")?;
+        println!("{nrx}");
+        if request(p, b"SLOS9")? != nrx {
+            return Err("unstable NRX".into());
+        }
+        let div = slos_rt::c6_synth::verify(core::array::from_fn(|i| records[i].as_str()), &nrx)
+            .ok_or("invalid divider evidence")?;
+        println!("{div}");
+        for (cmd, row) in synth.iter().zip(&records) {
+            if &request(p, cmd)? != row {
+                return Err("unstable synthesizer records".into());
+            }
+        }
+    } else if mode != "stall" {
+        for cmd in synth.into_iter().chain([b"SLOS9"]) {
+            if request(p, cmd)? != "DENY" {
+                return Err("unexpected synth access".into());
+            }
+        }
+    }
+    if matches!(mode, "phy" | "synth") {
         let mut records = Vec::new();
         for cmd in commands {
             let row = request(p, cmd)?;
@@ -581,7 +610,7 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if matches!(mode, "mac" | "wifi" | "phy") {
+    if matches!(mode, "mac" | "wifi" | "phy" | "synth") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

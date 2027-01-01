@@ -1893,4 +1893,56 @@ theorem front34_beacon (n ssid rates : ℕ) (a : ssid ≤ 32) (b : 1 ≤ rates �
 #print axioms front34_tags
 #print axioms front34_beacon
 
+/- v35. Nominal synthesizer model, no assertion about physical frequency or lock. -/
+theorem synth35_target :
+    (37 * 65536 + 30) / 60 = (0x9dde : ℕ) ∧
+    2400000000 + (40414 * 60000000 + 32768) / 65536 = (2437000122 : ℕ) := by decide
+
+theorem synth35_nearest (word : ℕ) (other : word ≠ 40414) :
+    60000000 * word + 8000000 < 37000000 * 65536 ∨
+    37000000 * 65536 + 8000000 < 60000000 * word := by omega
+
+theorem synth35_error :
+    40414 * 60000000 = (37000000 * 65536 + 8000000 : ℕ) ∧
+    122 * 65536 < (8000000 : ℕ) ∧ 8000000 < (123 * 65536 : ℕ) := by decide
+
+theorem synth35_bounds (word : ℕ) (h : word < 65536) :
+    word * 60000000 + 32768 < 2^64 ∧
+    2400000000 + (word * 60000000 + 32768) / 65536 < 2^32 := by omega
+
+theorem synth35_roundtrip (word : ℕ) (h : word < 65536) :
+    (0x08000007 + 256 * word) / 256 % 65536 = word ∧
+    (0x08000007 + 256 * word) / 16777216 = 8 ∧
+    (0x08000007 + 256 * word) % 256 = 7 := by omega
+
+theorem synth35_monotone (a b : ℕ) (h : a < b) :
+    (a * 60000000 + 32768) / 65536 < (b * 60000000 + 32768) / 65536 := by omega
+
+theorem synth35_pmu (s : ℕ) (h : s = 32 ∨ s = 42) :
+    s % 2 = 0 ∧ s / 32 = 1 ∧ s / 16 % 2 = 0 := by omega
+
+theorem synth35_index (i j : ℕ) (hi : i = 1 ∨ i = 2) (hj : j = 1 ∨ j = 2) :
+    2 * (i - 1) + j - 1 < 4 := by omega
+
+#print axioms synth35_target
+#print axioms synth35_nearest
+#print axioms synth35_error
+#print axioms synth35_bounds
+#print axioms synth35_roundtrip
+#print axioms synth35_monotone
+#print axioms synth35_pmu
+#print axioms synth35_index
+
+theorem synth35_nrx :
+    (80 * 2^23 : ℕ) / 2437 = 275374 ∧
+    275374 * 2437 ≤ (80 * 2^23 : ℕ) ∧ (80 * 2^23 : ℕ) < 275375 * 2437 := by decide
+
+theorem synth35_nrx_upper (upper : ℕ) (h : upper < 8) :
+    (upper * 2^29 + 23 * 2^24 + 275374) / 2^29 = upper ∧
+    (upper * 2^29 + 23 * 2^24 + 275374) % 2^24 = 275374 ∧
+    upper * 2^29 + 23 * 2^24 + 275374 < 2^32 := by omega
+
+#print axioms synth35_nrx
+#print axioms synth35_nrx_upper
+
 end SLOS

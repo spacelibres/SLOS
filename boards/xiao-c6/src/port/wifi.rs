@@ -1,7 +1,9 @@
-//! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX, tuning or RF calibration.
+//! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX or RF calibration. Only synth-lab changes the divider.
 #[cfg(feature = "phy-lab")]
 mod front;
 mod rx;
+#[cfg(feature = "synth-lab")]
+mod synth;
 const COUNT: usize = if cfg!(feature = "phy-lab") { 4 } else { 2 };
 use crate::now;
 use core::sync::atomic::{Ordering::SeqCst, fence};
@@ -42,7 +44,8 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-type Row = [u32; 26];
+const WIDTH: usize = if cfg!(feature = "synth-lab") { 50 } else { 26 };
+type Row = [u32; WIDTH];
 fn idle() -> bool {
     read(READY) == 0
         && read(RX_CTL) == 0x8000_0000
@@ -65,6 +68,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     let chain = rx::Chain::prepare(bank);
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1);
+    #[cfg(feature = "synth-lab")]
+    let radio = synth::Radio::enter(r[20] == 1, &mut r[26..]);
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -128,6 +133,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     if read(RX_CTL) == 0 {
         r[3] |= 2;
     }
+    #[cfg(feature = "synth-lab")]
+    radio.exit(&mut r[26..]);
     #[cfg(feature = "phy-lab")]
     {
         r[23] = u32::from(frontend.stop());
@@ -156,7 +163,7 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
             &*esp32c6::HP_SYS::ptr(),
         )
     };
-    let mut rows = [[0; 26]; COUNT];
+    let mut rows = [[0; WIDTH]; COUNT];
     let clk = sys.clk_conf1();
     let force = sys.clk_conf1_force_on();
     let initial = clk.read().bits();

@@ -82,3 +82,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.34
 
 `slos_c6_verify({}).front_v34` checks [two recorded C6 boots](../verification/v34/README.md). Array positions represent receiver controls off and on. Each run includes 1,000 timed checks and a separate USB regression. Neither run had a returned descriptor. There was no controlled AP. No device access or RF claim.
+
+### 0.0.35
+
+`slos_c6_verify({}).synth_v35` replays [two C6 RAM boots](../verification/v35/README.md). It verifies divider and NRX settings and restoration, checks the front-end and USB summaries, and reports lock as unknown. The frequency estimate uses a nominal crystal. No instrument frequency is available. The server cannot tune hardware.

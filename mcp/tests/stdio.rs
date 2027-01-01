@@ -64,6 +64,19 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let synth = &rx["synth_v35"];
+    assert_eq!(synth["lock"], "unknown");
+    assert_eq!(synth["divider_verified"], true);
+    assert!(synth["measured_hz"].is_null());
+    assert_eq!(synth["rf_verified"], false);
+    assert_eq!(synth["trials"].as_array().unwrap().len(), 2);
+    for i in 0..2 {
+        let t = &synth["trials"][i];
+        assert_eq!(t["nominal_hz"], 2437000122_u32);
+        assert_eq!(t["divider"], 40414);
+        assert_eq!(t["restored"], 2);
+        assert_eq!(t["front"]["returned"], serde_json::json!([0, 0]));
+    }
     let front = &rx["front_v34"];
     assert_eq!(front["front_controls_verified"], true);
     for flag in ["phy_verified", "rf_verified", "over_air", "controlled_ap"] {

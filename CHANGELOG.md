@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.35 · 2027-01-01
+
+- 中文 · 新增 XIAO C6 单频只收实验、分频字和 NRX 比例的设置与恢复、Rust/WASM 全字域测试、10 项 Lean 证明和 MCP 回放。实测未收到无线帧。[记录与限制](verification/v35/README.md)
+- English · Add a C6 receive-only experiment with a fixed channel 6 target. Verify divider and NRX readback and restoration. Test all 65,536 divider values offline. Actual oscillator lock remains unknown.
+- 日本語 · C6 のチャネル 6 受信実験、分周値と NRX 設定の復元、MCP 記録検証、Lean 証明 10 件を追加。無線受信は未確認です。
+
 ## 0.0.34 · 2027-01-01
 
 - 中文 · XIAO C6 增加纯 Rust 接收前端开关对照、自动增益控制与信标校验。两次 RAM 启动均无描述符交还。补充 7 项 Lean 证明、MCP 和 Skill，修复 cycle-lab 编译错误。[实机记录](verification/v34/README.md)
