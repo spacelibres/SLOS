@@ -518,6 +518,8 @@ fn main() -> Result<()> {
         Some("--wifi") => "wifi",
         Some("--phy") => "phy",
         Some("--synth") => "synth",
+        Some("--gain") => "gain",
+        Some("--gain6") => "gain6",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -547,7 +549,34 @@ fn main() -> Result<()> {
     }
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
-    if mode == "synth" {
+    let gain = matches!(mode, "gain" | "gain6");
+    let mut evidence = None;
+    if gain {
+        let mut rows = Vec::new();
+        for k in b'a'..=b'l' {
+            let line = request(p, &[b'S', b'L', b'O', b'S', k])?;
+            if !(b'c'..=b'j').contains(&k) {
+                println!("{line}");
+            }
+            rows.push(line);
+        }
+        for (k, row) in (b'a'..=b'l').zip(&rows) {
+            if request(p, &[b'S', b'L', b'O', b'S', k])? != *row {
+                return Err("unstable gain evidence".into());
+            }
+        }
+        let map = slos_rt::c6_gain::compare(core::array::from_fn(|i| rows[2 + i].as_str()))
+            .ok_or("inconsistent gain table")?;
+        println!("{map}");
+        evidence = Some((map, rows));
+    } else if mode != "stall" {
+        for k in b'a'..=b'l' {
+            if request(p, &[b'S', b'L', b'O', b'S', k])? != "DENY" {
+                return Err("unexpected gain report".into());
+            }
+        }
+    }
+    if matches!(mode, "synth" | "gain6") {
         let mut records = Vec::new();
         for cmd in synth {
             let row = request(p, cmd)?;
@@ -574,14 +603,28 @@ fn main() -> Result<()> {
             }
         }
     }
-    if matches!(mode, "phy" | "synth") {
+    if gain || matches!(mode, "phy" | "synth") {
         let mut records = Vec::new();
         for cmd in commands {
             let row = request(p, cmd)?;
             println!("{row}");
             records.push(row);
         }
-        let audit = slos_rt::c6_wifi::verify_front(core::array::from_fn(|i| records[i].as_str()))
+        if let Some((map, rows)) = evidence {
+            slos_rt::c6_gain::verify(
+                &map,
+                [0, 1, 10, 11].map(|i| rows[i].as_str()),
+                core::array::from_fn(|i| records[i].as_str()),
+                mode == "gain6",
+            )
+            .ok_or("invalid gain recovery")?;
+        }
+        let verify = if gain {
+            slos_rt::c6_wifi::verify_auto
+        } else {
+            slos_rt::c6_wifi::verify_front
+        };
+        let audit = verify(core::array::from_fn(|i| records[i].as_str()))
             .ok_or("invalid RX front end report")?;
         println!("{audit}");
         for (cmd, row) in commands.iter().zip(&records) {
@@ -610,7 +653,7 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if matches!(mode, "mac" | "wifi" | "phy" | "synth") {
+    if gain || matches!(mode, "mac" | "wifi" | "phy" | "synth") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

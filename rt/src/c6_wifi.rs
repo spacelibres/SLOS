@@ -12,7 +12,7 @@ pub enum Kind {
 pub fn rx_fcs(bytes: &[u8]) -> bool {
     classify(bytes) == Some(Kind::Data)
 }
-pub fn classify(bytes: &[u8]) -> Option<Kind> {
+fn checked_data(bytes: &[u8]) -> Option<&[u8]> {
     let header = bytes.get(..84)?;
     let extra = u16::from_le_bytes([header[33], header[34]]) as usize;
     let rest = bytes.get(84 + extra..)?;
@@ -28,6 +28,10 @@ pub fn classify(bytes: &[u8]) -> Option<Kind> {
     if crc32(data).to_le_bytes() != tail {
         return None;
     }
+    Some(data)
+}
+pub fn classify(bytes: &[u8]) -> Option<Kind> {
+    let data = checked_data(bytes)?;
     if data[0] & 0x0f == 8 {
         return Some(Kind::Data);
     }
@@ -59,6 +63,30 @@ pub fn classify(bytes: &[u8]) -> Option<Kind> {
         tags = tags.get(2 + n..)?;
     }
     (ssid && rates).then_some(Kind::Beacon)
+}
+
+/// A channel advertised by a checked infrastructure beacon. This is neither
+/// source authentication nor a measurement of the receiver frequency.
+pub fn beacon_channel(bytes: &[u8]) -> Option<u8> {
+    if classify(bytes) != Some(Kind::Beacon) {
+        return None;
+    }
+    let mut tags = checked_data(bytes)?.get(36..)?;
+    let mut ds = None;
+    let mut ht = None;
+    while !tags.is_empty() {
+        let n = *tags.get(1)? as usize;
+        let value = tags.get(2..2 + n)?;
+        match tags[0] {
+            3 if n == 1 && ds.is_none() => ds = Some(value[0]),
+            61 if n == 22 && ht.is_none() => ht = Some(value[0]),
+            3 | 61 => return None,
+            _ => {}
+        }
+        tags = &tags[2 + n..];
+    }
+    let channel = ds.or(ht)?;
+    ((1..=14).contains(&channel) && ht.is_none_or(|h| h == channel)).then_some(channel)
 }
 
 /// Public counters from two distinct C6 RX queue initializations.
@@ -138,6 +166,13 @@ pub struct FrontAudit {
 }
 pub const RX_ACTIVE: u32 = 0xbd | (0x100 << 9) | (0x189 << 18);
 pub fn verify_front(rows: [&str; 4]) -> Option<FrontAudit> {
+    verify_controls(rows, RX_ACTIVE)
+}
+/// AGC owns the FE fields during these windows. Verify the controls separately.
+pub fn verify_auto(rows: [&str; 4]) -> Option<FrontAudit> {
+    verify_controls(rows, 0x8d)
+}
+fn verify_controls(rows: [&str; 4], enabled: u32) -> Option<FrontAudit> {
     let mut audit = FrontAudit::default();
     let mut mac = [""; 4];
     let mut beacon = [0u32; 4];
@@ -151,7 +186,7 @@ pub fn verify_front(rows: [&str; 4]) -> Option<FrontAudit> {
             *v = fields.next()?.parse().ok()?;
         }
         let active = matches!(i, 1 | 2);
-        let state = if active { RX_ACTIVE } else { 0 };
+        let state = if active { enabled } else { 0 };
         if fields.next().is_some()
             || values[..4] != [u32::from(active), state, state, 1]
             || values[5] != 250

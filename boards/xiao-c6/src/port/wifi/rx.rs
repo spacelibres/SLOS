@@ -54,9 +54,9 @@ impl Chain {
         unsafe { core::ptr::without_provenance::<u32>(self.base + off).read_volatile() }
     }
     /// Only after MAC reset, zero NEXT and the original base readback.
-    pub(super) fn retire(self) -> [u32; 4] {
+    pub(super) fn retire(self) -> [u32; 5] {
         fence(SeqCst);
-        let mut status = [0; 4];
+        let mut status = [0; 5];
         for i in 0..2 {
             let d = FIRST + i * 32;
             let buf = BUFFER + i * PITCH;
@@ -85,7 +85,11 @@ impl Chain {
                 match slos_rt::c6_wifi::classify(bytes) {
                     Some(slos_rt::c6_wifi::Kind::Data) => status[1] |= 1 << i,
                     Some(slos_rt::c6_wifi::Kind::Beacon) if cfg!(feature = "phy-lab") => {
-                        status[3] |= 1 << i
+                        status[3] |= 1 << i;
+                        #[cfg(feature = "gain-lab")]
+                        if slos_rt::c6_wifi::beacon_channel(bytes) == Some(6) {
+                            status[4] |= 1 << i;
+                        }
                     }
                     _ => {}
                 }

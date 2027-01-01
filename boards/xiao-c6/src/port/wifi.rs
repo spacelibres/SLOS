@@ -44,7 +44,22 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "synth-lab") { 50 } else { 26 };
+const WIDTH: usize = if cfg!(feature = "gain-lab") {
+    162
+} else if cfg!(feature = "synth-lab") {
+    50
+} else {
+    26
+};
+#[cfg(feature = "phy-lab")]
+fn state() -> u32 {
+    let value = front::sample();
+    if cfg!(feature = "gain-lab") {
+        value & 0x1ff
+    } else {
+        value
+    }
+}
 type Row = [u32; WIDTH];
 fn idle() -> bool {
     read(READY) == 0
@@ -70,6 +85,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     let frontend = front::Front::start(sys, r[20] == 1);
     #[cfg(feature = "synth-lab")]
     let radio = synth::Radio::enter(r[20] == 1, &mut r[26..]);
+    #[cfg(feature = "gain-lab")]
+    if r[20] == 1 {
+        front::gain::begin(&mut r[50..], bank == 0);
+    }
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -95,7 +114,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
             if r[8] == 0x80000000 && r[9] == ptr {
                 #[cfg(feature = "phy-lab")]
                 {
-                    r[21] = front::sample();
+                    r[21] = state();
                 }
                 #[cfg(feature = "phy-lab")]
                 let mut next_check = 500;
@@ -103,8 +122,17 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
                 while now() - start < 250_000 {
                     #[cfg(feature = "phy-lab")]
                     if now() - start >= next_check {
-                        if front::sample() != r[21] {
+                        if state() != r[21] {
                             break;
+                        }
+                        #[cfg(feature = "gain-lab")]
+                        if r[20] == 1 {
+                            front::gain::observe(&mut r[50..]);
+                            #[cfg(feature = "synth-lab")]
+                            if r[25] % 25 == 12 {
+                                let bucket = synth::window();
+                                r[156 + bucket] += 1;
+                            }
                         }
                         r[25] += 1;
                         next_check += 1000;
@@ -121,7 +149,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
                 r[14] = read(LAST_FULL);
                 #[cfg(feature = "phy-lab")]
                 {
-                    r[22] = front::sample();
+                    r[22] = state();
                 }
             }
         }
@@ -132,6 +160,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     delay(10);
     if read(RX_CTL) == 0 {
         r[3] |= 2;
+    }
+    #[cfg(feature = "gain-lab")]
+    if r[20] == 1 {
+        front::gain::finish(&mut r[50..]);
     }
     #[cfg(feature = "synth-lab")]
     radio.exit(&mut r[26..]);
@@ -152,6 +184,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     let status = chain.retire();
     r[16..19].copy_from_slice(&status[..3]);
     r[24] = status[3];
+    #[cfg(feature = "gain-lab")]
+    {
+        r[161] = status[4];
+    }
 }
 pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
     // SAFETY: exclusive startup before LP, ADC or timer initialization.

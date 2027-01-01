@@ -225,3 +225,17 @@ impl Radio {
         assert!(restored && (!self.active || baseline(final_state)) && row[23] == row[20]);
     }
 }
+
+/// Window comparator, not a frequency counter or a PLL lock bit.
+#[cfg(feature = "gain-lab")]
+pub(super) fn window() -> usize {
+    if power().rf_pwc().read().bits() >> 28 != 10 {
+        return 4;
+    }
+    access(|bus| {
+        if byte(bus, 0x66, 4) != Some(99) || byte(bus, 0x62, 7) != Some(3) {
+            return 4;
+        }
+        byte(bus, 0x62, 12).map_or(4, |x| usize::from((x >> 2) & 3))
+    })
+}

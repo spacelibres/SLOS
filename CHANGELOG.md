@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.36 · 2027-01-01
+
+- 中文 · 增加 C6 接收增益索引的双向测试和基准值恢复、信道 6 信标校验、窗口内比较器采样、MCP 复核与 8 项 Lean 证明。两次 RAM 启动均未收到无线帧。[实测报告](verification/v36/README.md)
+- English · Compare manual and automatic receiver controls across 79 indices. Restore a common reference, validate beacon channel tags and replay both RAM trials in MCP. Gain calibration and RF reception remain unverified.
+- 日本語 · C6 の受信インデックスを往復走査し、基準値を復元。ビーコンのチャネル検証、比較器の観測、MCP 再検証と Lean 証明 8 件を追加しました。無線受信は未確認です。
+
 ## 0.0.35 · 2027-01-01
 
 - 中文 · 新增 XIAO C6 单频只收实验、分频字和 NRX 比例的设置与恢复、Rust/WASM 全字域测试、10 项 Lean 证明和 MCP 回放。实测未收到无线帧。[记录与限制](verification/v35/README.md)

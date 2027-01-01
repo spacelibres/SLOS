@@ -598,12 +598,16 @@ fn front_lab(log: &str, source: &str) -> Result<Value> {
     if lines.next() != Some("SLOS C6 0.0.34 phy 1000 rf=0") {
         return Err("invalid PHY lab header");
     }
-    front_summary(lines, source)
+    front_summary(lines, source, false)
 }
-fn front_summary(mut lines: std::str::Lines<'_>, source: &str) -> Result<Value> {
-    let audit =
-        slos_rt::c6_wifi::verify_front(core::array::from_fn(|_| lines.next().unwrap_or_default()))
-            .ok_or("invalid C6 front end controls")?;
+fn front_summary(mut lines: std::str::Lines<'_>, source: &str, auto: bool) -> Result<Value> {
+    let check = if auto {
+        slos_rt::c6_wifi::verify_auto
+    } else {
+        slos_rt::c6_wifi::verify_front
+    };
+    let audit = check(core::array::from_fn(|_| lines.next().unwrap_or_default()))
+        .ok_or("invalid C6 front end controls")?;
     if lines.next() != Some(audit.to_string().as_str()) || audit.returned != [0, 0] {
         return Err("inconsistent RX observations");
     }
@@ -637,18 +641,21 @@ const SYNTH: &str = include_str!("../../verification/v35/c6-synth.txt");
 const SYNTH_AGAIN: &str = include_str!("../../verification/v35/c6-repeat.txt");
 
 fn synth_lab(log: &str, source: &str) -> Result<Value> {
-    use slos_rt::c6_synth::{CHANNEL6, NRX6, nominal_hz, verify};
     let mut lines = log.lines();
     if lines.next() != Some("SLOS C6 0.0.35 synth 1000 rf=0") {
         return Err("invalid synth header");
     }
+    synth_summary(lines, source, false)
+}
+fn synth_summary(mut lines: std::str::Lines<'_>, source: &str, auto: bool) -> Result<Value> {
+    use slos_rt::c6_synth::{CHANNEL6, NRX6, nominal_hz, verify};
     let records = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let nrx = lines.next().ok_or("missing NRX")?;
     let audit = verify(records, nrx).ok_or("inconsistent frequency registers")?;
     if lines.next() != Some(audit.to_string().as_str()) {
         return Err("inconsistent divider summary");
     }
-    let front = front_summary(lines, source)?;
+    let front = front_summary(lines, source, auto)?;
     Ok(
         json!({"source":source,"divider":CHANNEL6,"nominal_hz":nominal_hz(CHANNEL6),"nrx":NRX6,"restored":audit.restored,
         "status_62_12":audit.status,"front":front}),
@@ -676,8 +683,52 @@ fn synth_replay() {
         assert!(synth_lab(&format!("{log}extra"), "test").is_err());
     }
 }
+const GAIN: &str = include_str!("../../verification/v36/c6-gain6.txt");
+const GAIN_AGAIN: &str = include_str!("../../verification/v36/c6-repeat.txt");
+fn gain_lab(log: &str, source: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.36 gain6 1000 rf=0") {
+        return Err("invalid gain header");
+    }
+    let samples = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let row = lines.next().ok_or("missing gain summary")?;
+    let map = slos_rt::c6_gain::replay(row).ok_or("invalid gain classes")?;
+    let mut phy = lines.clone().skip(6);
+    let audit = slos_rt::c6_gain::verify(
+        &map,
+        samples,
+        core::array::from_fn(|_| phy.next().unwrap_or_default()),
+        true,
+    )
+    .ok_or("gain control mismatch")?;
+    if map.distinct != 73 || audit.comparator != [0, 20, 0, 0] || audit.channel6 != 0 {
+        return Err("unexpected gain observations");
+    }
+    let synth = synth_summary(lines, source, true)?;
+    Ok(
+        json!({"source":source,"slots":79,"distinct":map.distinct,"endpoint_codes":[map.first,map.last],"reference_code":map.first,"comparator":audit.comparator,"beacon_channel6":audit.channel6,"synth":synth}),
+    )
+}
+#[test]
+fn gain_replay() {
+    for log in [GAIN, GAIN_AGAIN] {
+        gain_lab(log, "test").unwrap();
+        for tag in [
+            "gain6", "GAIN 1", "TRACK 2", " 48 1 ", "MAP 79", " 73 ", " 10 ", "NRX", "PHY 1",
+            "rf=0", "failed=0",
+        ] {
+            assert!(gain_lab(&log.replacen(tag, "bad", 1), "test").is_err());
+        }
+        assert!(gain_lab(&format!("{log}extra"), "test").is_err());
+    }
+}
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    if GAIN.lines().take(6).ne(GAIN_AGAIN.lines().take(6)) {
+        return Err("gain trial mismatch");
+    }
+    report["gain_v36"] = json!({"trials":[gain_lab(GAIN,"embedded verification/v36/c6-gain6.txt")?,gain_lab(GAIN_AGAIN,"embedded verification/v36/c6-repeat.txt")?],
+    "raw_table_embedded":false,"calibrated":false,"agc_verified":false,"lock":"unknown","rf_verified":false,"over_air":false,"controlled_ap":false});
     report["synth_v35"] = json!({"trials":[synth_lab(SYNTH,"embedded verification/v35/c6-synth.txt")?,synth_lab(SYNTH_AGAIN,"embedded verification/v35/c6-repeat.txt")?],
         "divider_verified":true,"lock":"unknown","measured_hz":null,"rf_verified":false,"over_air":false,"gain_calibrated":false});
     report["front_v34"] = json!({"trials":[front_lab(FRONT,"embedded verification/v34/c6-phy.txt")?,front_lab(FRONT_AGAIN,"embedded verification/v34/c6-repeat.txt")?],

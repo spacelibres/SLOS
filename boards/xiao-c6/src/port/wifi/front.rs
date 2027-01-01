@@ -3,6 +3,9 @@ use super::{Sys, delay};
 use crate::port::rx_bus::pair;
 use core::sync::atomic::{Ordering::SeqCst, fence};
 
+#[cfg(feature = "gain-lab")]
+pub(super) mod gain;
+
 const SELECT: usize = 0x600a_0904;
 const AUTO: usize = 0x600a_090c;
 const CLOCK: usize = 0x600a_0910;

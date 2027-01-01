@@ -1945,4 +1945,45 @@ theorem synth35_nrx_upper (upper : ℕ) (h : upper < 8) :
 #print axioms synth35_nrx
 #print axioms synth35_nrx_upper
 
+-- C6 gain response. Finite index and report bounds, not analog gain or PLL lock.
+theorem gain36_steps (s : ℕ) (h : s < 158) :
+    (if s < 79 then s else 157 - s) < 79 := by split <;> omega
+
+theorem gain36_pair (s : ℕ) (h : s < 79) :
+    79 ≤ 157 - s ∧ 157 - s < 158 ∧ 157 - (157 - s) = s := by omega
+
+theorem gain36_reverse (i : ℕ) (h : i < 79) :
+    78 - i < 79 ∧ 78 - (78 - i) = i := by omega
+
+theorem gain36_chunks (i : ℕ) (h : i < 79) :
+    i / 20 < 4 ∧ i % 20 < 20 ∧ 20 * (i / 20) + i % 20 = i ∧
+    (i / 20 = 3 → i % 20 < 19) ∧ 73 + i < 152 := by omega
+
+theorem gain36_fields (a b : ℕ) (ha : a < 512) (hb : b < 512) :
+    512 * a + b < 262144 ∧ (512 * a + b) / 512 = a ∧ (512 * a + b) % 512 = b := by omega
+
+theorem gain36_control (i low : ℕ) (hi : i < 79) (hl : low < 8388608) :
+    (16777216 * i + 8388608 + low) / 16777216 = i ∧
+    (16777216 * i + 8388608 + low) % 8388608 = low ∧
+    16777216 * i + 8388608 + low < 4294967296 := by omega
+
+theorem gain36_times (s : ℕ) (h : s < 250) :
+    s % 25 = 12 ↔ ∃ k : ℕ, k < 10 ∧ s = 25 * k + 12 := by
+  constructor
+  · intro ht
+    exact ⟨s / 25, by omega, by omega⟩
+  · rintro ⟨k, _, hk⟩
+    omega
+
+theorem gain36_bucket (raw : ℕ) : 156 + raw / 4 % 4 < 160 := by omega
+
+#print axioms gain36_steps
+#print axioms gain36_pair
+#print axioms gain36_reverse
+#print axioms gain36_chunks
+#print axioms gain36_fields
+#print axioms gain36_control
+#print axioms gain36_times
+#print axioms gain36_bucket
+
 end SLOS

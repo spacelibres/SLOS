@@ -117,6 +117,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(all(feature = "gain-lab", feature = "synth-lab")) {
+    "gain6"
+} else if cfg!(feature = "gain-lab") {
+    "gain"
 } else if cfg!(feature = "synth-lab") {
     "synth"
 } else if cfg!(feature = "phy-lab") {
@@ -487,11 +491,41 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "gain-lab")]
+            b"SLOSk" | b"SLOSl" => {
+                let i = usize::from(cmd[4] - b'k') + 1;
+                write!(tx, "TRACK {i}").unwrap();
+                for v in &wifi[i][152..] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
+            #[cfg(feature = "gain-lab")]
+            [b'S', b'L', b'O', b'S', b'c'..=b'j'] => {
+                let k = usize::from(cmd[4] - b'c');
+                let i = k / 4 + 1;
+                let start = k % 4 * 20;
+                let end = (start + 20).min(79);
+                write!(tx, "TABLE {i} {start}").unwrap();
+                for v in &wifi[i][73 + start..73 + end] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
+            #[cfg(feature = "gain-lab")]
+            b"SLOSa" | b"SLOSb" => {
+                let i = usize::from(cmd[4] - b'a') + 1;
+                write!(tx, "GAIN {i}").unwrap();
+                for v in &wifi[i][50..73] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
             #[cfg(feature = "synth-lab")]
             b"SLOS9" => {
                 tx.write_str("NRX").unwrap();
                 for row in &wifi {
-                    for v in &row[46..] {
+                    for v in &row[46..50] {
                         write!(tx, " {v}").unwrap();
                     }
                 }

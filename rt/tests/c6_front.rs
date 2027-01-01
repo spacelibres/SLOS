@@ -100,3 +100,44 @@ fn returns() {
     r[2] = r[2].replace("1 1 250", "1 2 250");
     assert_eq!(verify_front(r.each_ref().map(String::as_str)), None);
 }
+
+#[test]
+fn channel_evidence() {
+    use slos_rt::c6_wifi::beacon_channel;
+    let base = [0, 0, 1, 1, 2];
+    for c in 0..=255u8 {
+        let expected = (1..=14).contains(&c).then_some(c);
+        let mut tags = base.to_vec();
+        tags.extend([3, 1, c]);
+        let mut ht = vec![61, 22, c];
+        ht.resize(24, 0);
+        assert_eq!(beacon_channel(&frame(&tags)), expected);
+        assert_eq!(
+            beacon_channel(&frame(&[base.as_slice(), &ht].concat())),
+            expected
+        );
+        tags.extend(&ht);
+        let mut bytes = frame(&tags);
+        assert_eq!(beacon_channel(&bytes), expected);
+        bytes[92 + 36] ^= 1;
+        assert_eq!(beacon_channel(&bytes), None);
+        tags[10] = c.wrapping_add(1);
+        assert_eq!(beacon_channel(&frame(&tags)), None);
+        tags[10] = c;
+        tags.extend_from_slice(&ht);
+        assert_eq!(beacon_channel(&frame(&tags)), None);
+    }
+    for bad in [
+        &[][..],
+        &[3, 0],
+        &[3, 2, 6, 6],
+        &[3, 1, 6, 3, 1, 6],
+        &[61, 1, 6],
+        &[61, 22, 6],
+    ] {
+        assert_eq!(
+            beacon_channel(&frame(&[base.as_slice(), bad].concat())),
+            None
+        );
+    }
+}

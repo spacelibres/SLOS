@@ -64,6 +64,27 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let gain = &rx["gain_v36"];
+    assert_eq!(gain["trials"].as_array().unwrap().len(), 2);
+    assert_eq!(gain["lock"], "unknown");
+    for flag in [
+        "calibrated",
+        "agc_verified",
+        "rf_verified",
+        "over_air",
+        "controlled_ap",
+        "raw_table_embedded",
+    ] {
+        assert_eq!(gain[flag], false);
+    }
+    for trial in gain["trials"].as_array().unwrap() {
+        assert_eq!(trial["distinct"], 73);
+        assert_eq!(trial["slots"], 79);
+        assert_eq!(trial["reference_code"], 201367);
+        assert_eq!(trial["comparator"], serde_json::json!([0, 20, 0, 0]));
+        assert_eq!(trial["beacon_channel6"], 0);
+        assert_eq!(trial["synth"]["restored"], 2);
+    }
     let synth = &rx["synth_v35"];
     assert_eq!(synth["lock"], "unknown");
     assert_eq!(synth["divider_verified"], true);

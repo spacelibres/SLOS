@@ -86,3 +86,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.35
 
 `slos_c6_verify({}).synth_v35` replays [two C6 RAM boots](../verification/v35/README.md). It verifies divider and NRX settings and restoration, checks the front-end and USB summaries, and reports lock as unknown. The frequency estimate uses a nominal crystal. No instrument frequency is available. The server cannot tune hardware.
+
+### 0.0.36
+
+`slos_c6_verify({}).gain_v36` checks [two RAM boots](../verification/v36/README.md) including 79 index classes, retained endpoints, the common reference, comparator counts, channel 6 beacon masks and nested synthesizer, PHY and USB summaries. The original index values were compared locally. Only their equality pattern and endpoints are available for replay. Lock, gain calibration, automatic tracking and RF reception remain unverified.
