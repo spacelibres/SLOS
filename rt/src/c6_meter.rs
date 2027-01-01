@@ -37,6 +37,20 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
         "span6" => 15_000,
         _ => return None,
     };
+    let mut out = timers(&records[..16], cold, unit, true)?;
+    verify_indices(&records, cold, &mut out)?;
+    Some(out)
+}
+
+/// No index rows are accepted on either 0.0.47 image.
+pub fn passive47(records: [&str; 16], cold: &c6_cold::Audit) -> Option<Audit> {
+    if !matches!(cold.path[1][0], 9 | 11) {
+        return None;
+    }
+    timers(&records, cold, 1_000, false)
+}
+
+fn timers(records: &[&str], cold: &c6_cold::Audit, unit: u32, sweep: bool) -> Option<Audit> {
     let mut out = Audit {
         gain: [0; 79],
         duration_us: [[0; 3]; 4],
@@ -64,7 +78,7 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
             recovered,
             end,
         ] = fields(records[i], "METER", i)?;
-        let active = matches!(i, 1 | 2);
+        let active = sweep && matches!(i, 1 | 2);
         let n = if active { 158 } else { 0 };
         if w != i as u32
             || initial != 0x8001_0000
@@ -119,6 +133,9 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
             out.counts[i][j] = [a, b];
         }
     }
+    Some(out)
+}
+fn verify_indices(records: &[&str; 26], cold: &c6_cold::Audit, out: &mut Audit) -> Option<()> {
     for i in 0..2 {
         let mut gain = [0; 79];
         for j in 0..5 {
@@ -147,7 +164,7 @@ pub fn verify(mode: &str, records: [&str; 26], cold: &c6_cold::Audit) -> Option<
         }
         out.gain = gain;
     }
-    Some(out)
+    Some(())
 }
 
 /// Fixed observation order: off, on, on, off. Each row contains a poll
@@ -216,4 +233,41 @@ fn check_tracking(r: [u32; 14]) -> Option<[u32; 14]> {
         return None;
     }
     Some(r)
+}
+
+/// A zero timestamp is absent. Nonzero observations are microseconds + 1.
+/// The hardware owns both buffers throughout the poll loop.
+pub fn trace47(line: &str, i: usize, phy: &str, path: &[u32; 12]) -> Option<[u32; 5]> {
+    let r: [u32; 5] = fields(line, "TRACE", i)?;
+    let [next, last, event, polls, tail] = r;
+    let field = |k| phy.split_ascii_whitespace().nth(k)?.parse::<u32>().ok();
+    let elapsed = field(18)?;
+    if i >= 4
+        || !(250000..=250100).contains(&elapsed)
+        || polls == 0
+        || tail > 0x3ffff
+        || next.max(last).max(event) > elapsed + 1
+        || (next == 0 && (path[10] != 0 || field(20)? != field(17)?))
+        || (last == 0 && (path[11] != 0 || field(21)? != 0))
+        || (event == 0) != (field(19)? == 0)
+        || (matches!(i, 0 | 3) && tail != 0)
+    {
+        return None;
+    }
+    Some(r)
+}
+
+pub fn transfer47(line: &str, i: usize, cold: &c6_cold::Audit) -> Option<[u32; 14]> {
+    let r: [u32; 14] = fields(line, "AUTO", i)?;
+    if !matches!(cold.path[1][0], 9 | 11)
+        || i >= 2
+        || r[0] != 0
+        || r[1] != cold.trial.steps[i][3]
+        || r[2] | r[5] > 0x3ffff
+        || r[3..5] != [0, 0]
+        || r[6..8] != [0x8d, 1]
+    {
+        return None;
+    }
+    check_tracking(r)
 }

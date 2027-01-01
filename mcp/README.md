@@ -130,3 +130,7 @@ Use `slos_c6_verify({}).rx_v45` for [the paired runs](../verification/v45/README
 ### 0.0.46
 
 Use `slos_c6_verify({}).rx_v46` to replay [three RX runs and the synthetic benchmark](../verification/v46/README.md). Compare `trials[].tracking[].setup.index_forced_4us_50us` with `quiet.tracking[].setup`. The latter defers index selection until after each RX window. Compare `historical.fields` and `mismatches` by position against the six archived snapshots, without assuming synchronous clocks. A matching value can follow a forced index. Each `survey.routes.events` entry gives the first two and last jump locations in memory order, the largest step and residual after the second. `digital.shared_taps_histogram[n]` counts symbols with n coincident sample indices. Batch microseconds include eight replays of each fixture. Neither benchmark yields RF evidence. Check `normal` for the final restore.
+
+### 0.0.47
+
+Read `slos_c6_verify({}).rx_v47` for [the crossover experiment](../verification/v47/README.md). Each trial exposes two active windows in `tracking` and all four windows in `layers`. Compare by `preset` and window order. There is no gain sweep, so `steps` and `distinct` are null. Timestamps in `layers[].trace` are microseconds from the start of polling or null when unseen. Ownership, lengths and FCS are checked after reset. In `digital.profile`, `additive_us` counts onset, ranking and decoding once. Independent correlation replay validates the per-case symbol counts and digest. Timings are board measurements and the server only checks their bounds.

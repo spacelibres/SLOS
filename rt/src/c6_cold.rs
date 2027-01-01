@@ -12,6 +12,8 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
+        "direct6" => Some(9),
+        "preset6" => Some(11),
         "focus46" => Some(5),
         "quiet6" => Some(7),
         "cold6" => Some(0),
@@ -62,7 +64,11 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
             parse(rows[offset + 1], i + 1, 1)?,
             parse(rows[offset + 2], i + 1, 2)?,
         ];
-        let [a, b, c, d, mask] = fields(rows[offset + 3], "STEP", i + 1)?;
+        let [a, b, c, d, mask] = fields(
+            rows[offset + 3],
+            if start >= 9 { "SETUP" } else { "STEP" },
+            i + 1,
+        )?;
         let beacons = phy[i + 1]
             .split_ascii_whitespace()
             .nth(5)?
@@ -75,7 +81,17 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
             .ok()?;
         // Gain RAM can vary with power removal. Check the round trip and
         // reproducibility within a boot without imposing a previous SRAM image.
-        if a != d
+        if start >= 9 {
+            // Explicit write flag, before/after the optional pair, then after tuning.
+            if a != (i as u32 ^ u32::from(start == 11))
+                || b != 0
+                || c != a * 201472
+                || d > 0x3ffff
+                || mask & !beacons != 0
+            {
+                return None;
+            }
+        } else if a != d
             || a == b
             || a == c
             || b == c

@@ -2418,4 +2418,48 @@ theorem fixed46_cost (n hits : ℕ) (hn : n ≤ 576*3) (hh : hits ≤ n) :
 #print axioms fixed46_unique
 #print axioms fixed46_cost
 
+theorem setup47_crossover (i : ℕ) (hi : i < 2) :
+    i + (1-i) = 1 ∧ i ≠ 1-i ∧ 1-(1-i) = i := by omega
+
+theorem setup47_value (write : ℕ) (hw : write ≤ 1) :
+    write * 201472 < 2^18 ∧ (write * 201472 = 0 ↔ write = 0) := by omega
+
+theorem setup47_pack : 393 * 512 + 256 = (201472 : ℕ) := by decide
+
+theorem trace47_storage :
+    152 + 5 ≤ (231 : ℕ) ∧ 231 + 5 = (236 : ℕ) ∧ 236 + 14 + 9 = (259 : ℕ) := by decide
+
+theorem trace47_stamp (t duration : ℕ) (ht : t ≤ duration) (hd : duration ≤ 250100) :
+    0 < t+1 ∧ t+1 ≤ 250101 ∧ t+1-1 = t := by omega
+
+theorem trace47_order (a b : ℕ) : a+1 < b+1 ↔ a < b := by omega
+
+theorem trace47_frame (offset size n : ℕ)
+    (h : 92 + offset + size ≤ n) (hn : n ≤ 1700) (hs : 28 ≤ size) :
+    92 + offset ≤ n - 28 ∧ 92 + offset + (size - 4) + 4 ≤ n := by omega
+
+theorem trace47_mask (returned length valid : Fin 2 → Prop)
+    (hl : ∀ i, length i → returned i) (hv : ∀ i, valid i → length i) :
+    ∀ i, valid i → returned i := fun i h => hl i (hv i h)
+
+theorem stage47_add (a b c : ℕ) (hab : a ≤ b) (hbc : b ≤ c) :
+    (b - a) + (c - b) = c - a := by omega
+
+theorem stage47_sum (n cost : ℕ) (hn : n ≤ 14) (hc : cost < 1000000) :
+    n * cost < 2^32 := by
+  calc
+    n * cost ≤ 14 * 1000000 := Nat.mul_le_mul hn (by omega)
+    _ < 2^32 := by decide
+
+#print axioms setup47_crossover
+#print axioms setup47_value
+#print axioms setup47_pack
+#print axioms trace47_storage
+#print axioms trace47_stamp
+#print axioms trace47_order
+#print axioms trace47_frame
+#print axioms trace47_mask
+#print axioms stage47_add
+#print axioms stage47_sum
+
 end SLOS

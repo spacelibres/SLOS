@@ -188,3 +188,7 @@ Only one of the two previously verified SRAM destinations is lent to the writer 
 ### 0.0.46
 
 Both split6 and quiet6 start automatically on RAM load. Obtain version-specific permission before channel 6, gain, clock or MAC work, including the separate untuned front-end and SRAM tests in split6. A deferred sweep still forces indices after reception. Keep unknown test controls separate. Never infer writable gain entries from snapshots or copy the vendor TX power settings. Restore ordinary SLOS. The MCP tool only replays aggregate logs.
+
+### 0.0.47
+
+The direct6 and preset6 RAM images start on boot. Confirm RX-only channel 6, clocks, gain handover and MAC observation permission for each release. No latch pulse, index sweep, gain memory write, TX, calibration or vendor PHY. Omission of the initial pair still leaves the manual gate sequence and the final clear. Only register observations occur while DMA owns memory. Verify the ordinary image after testing.

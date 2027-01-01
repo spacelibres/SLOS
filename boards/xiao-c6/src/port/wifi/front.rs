@@ -48,6 +48,8 @@ pub(super) fn sample() -> u32 {
         | ((read(FIELDS) & 0x3ffff) << 9)
 }
 pub(super) struct Front {
+    #[cfg(feature = "direct6-lab")]
+    pub(super) setup: [u32; 3],
     initial: [u32; 6],
     active: bool,
 }
@@ -69,6 +71,8 @@ impl Front {
         assert_eq!(initial[2] & 0x8000_c000, 0);
         assert_eq!(initial[3] & (1 << 23), 0);
         assert_eq!(read(FIELDS) & 0x3ffff, 0);
+        #[cfg(feature = "direct6-lab")]
+        let mut setup = [0; 3];
         if active {
             rf.modify(|_, w| w.xpd_rfrx_pbus().set_bit());
             delay(50);
@@ -77,10 +81,27 @@ impl Front {
             change(CLOCK, 0xc000, 0xc000);
             change(AUTO, 1 << 27, 0);
             change(SELECT, 1, 1);
-            pair([0x189, 0x100]);
-            delay(50);
+            #[cfg(feature = "direct6-lab")]
+            {
+                // bank 1 is the first active window. Only this write differs.
+                let preset = pulse ^ cfg!(feature = "preset6-lab");
+                setup[0] = u32::from(preset);
+                setup[1] = read(FIELDS) & 0x3ffff;
+                if preset {
+                    pair([0x189, 0x100]);
+                } else {
+                    delay(14);
+                }
+                delay(50);
+                setup[2] = read(FIELDS) & 0x3ffff;
+            }
+            #[cfg(not(feature = "direct6-lab"))]
+            {
+                pair([0x189, 0x100]);
+                delay(50);
+            }
             change(GAIN, 1 << 29, 0);
-            if !cfg!(feature = "quiet6-lab") || pulse {
+            if !cfg!(feature = "direct6-lab") && (!cfg!(feature = "quiet6-lab") || pulse) {
                 change(LATCH, 1 << 23, 1 << 23);
                 assert_ne!(read(LATCH) & (1 << 23), 0);
                 change(LATCH, 1 << 23, 0);
@@ -88,7 +109,12 @@ impl Front {
             change(WIFI, 2, 2);
             delay(100);
         }
-        Self { initial, active }
+        Self {
+            initial,
+            active,
+            #[cfg(feature = "direct6-lab")]
+            setup,
+        }
     }
     pub(super) fn stop(self) -> bool {
         let [sel, auto, clk, latch, gain, wifi] = self.initial;
@@ -117,7 +143,7 @@ impl Front {
 
 /// Repeat just three fixed selector points from the previous experiment.
 /// No staging or table command. Release back to zero before the RX window.
-#[cfg(feature = "ref6-lab")]
+#[cfg(all(feature = "ref6-lab", not(feature = "direct6-lab")))]
 pub(super) fn reference(out: &mut [u32]) {
     let saved = read(LATCH);
     let gain = read(GAIN);
@@ -147,9 +173,11 @@ pub(super) fn end_reference() {
     change(AUTO, 1 << 27, 0);
     change(SELECT, 1, 1);
     delay(5);
-    pair([0x189, 0x100]);
-    delay(20);
-    assert_eq!(sample(), slos_rt::c6_wifi::RX_ACTIVE);
+    if !cfg!(feature = "direct6-lab") {
+        pair([0x189, 0x100]);
+        delay(20);
+        assert_eq!(sample(), slos_rt::c6_wifi::RX_ACTIVE);
+    }
 }
 
 /// Switch the existing RX controls to automatic without selecting an index.

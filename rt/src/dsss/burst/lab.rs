@@ -211,3 +211,59 @@ pub fn fixed46(line: &str) -> Option<[u32; 12]> {
     }
     Some(row)
 }
+
+/// Run the same ranked decoder, then separately replay exactly the successful
+/// symbol reads. Replay time overlaps decoding work and is never added to it.
+/// Noise and impulse stay in the complete five-method correctness tests.
+pub const PROFILE_CASES: [usize; 14] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15];
+pub fn profile47(input: &[Chip], i: usize, mut now: impl FnMut() -> u64) -> Option<[u32; 5]> {
+    use super::{Clock::M16, candidates, correlator, decode_ranked, onset};
+    if !PROFILE_CASES.contains(&i) || input.len() > SIZE {
+        return None;
+    }
+    let mut work = [0; 5];
+    let t = now();
+    let start = onset(core::hint::black_box(input)).ok()?;
+    let body = &input[start..];
+    let best = core::hint::black_box(candidates::<true>(body, M16).ok()?);
+    let rank = now();
+    let got = core::hint::black_box(decode_ranked::<true, true, true>(
+        body, M16, start, best, &mut work,
+    ));
+    let end = now();
+    if got != super::acquire_fixed(input, M16) || !check_method(input, i, 4) {
+        return None;
+    }
+    let mut counts = [0; 5];
+    let mut digest = 0u32;
+    let begin = now();
+    for (j, trial) in best.into_iter().enumerate() {
+        let mut next = correlator::<true, true, true>(body, M16, trial, j, &mut counts);
+        for _ in 0..work[j] {
+            let [a, b] = next()?;
+            digest = digest.rotate_left(5) ^ (a as u32).wrapping_mul(65537) ^ b as u32;
+        }
+    }
+    core::hint::black_box(digest);
+    let stop = now();
+    if counts[..3] != work[..3] {
+        return None;
+    }
+    let elapsed = |a: u64, b: u64| u32::try_from(b.checked_sub(a)?).ok();
+    Some([
+        elapsed(t, rank)?,
+        elapsed(rank, end)?,
+        elapsed(begin, stop)?,
+        work[..3].iter().sum(),
+        digest,
+    ])
+}
+
+/// Validate a board report by recomputing the fixture, work count and digest.
+/// Only check the bounds of measured times. A host cannot reproduce board time.
+pub fn stages47(line: &str, i: usize) -> Option<[u32; 5]> {
+    let r: [u32; 5] = crate::c6_reference::fields(line, "STAGE", i)?;
+    let mut buf = [[0; 2]; SIZE];
+    let replay = profile47(fill(&mut buf, i)?, i, || 0)?;
+    (r[..3].iter().all(|t| (1..1_000_000).contains(t)) && r[3..] == replay[3..]).then_some(r)
+}

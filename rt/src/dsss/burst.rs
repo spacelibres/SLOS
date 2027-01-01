@@ -287,60 +287,27 @@ fn ranked<const COMPACT: bool, const CACHE: bool, const FIXED: bool>(
     let start = onset(input)?;
     let body = &input[start..];
     let best = candidates::<COMPACT>(body, clock)?;
+    decode_ranked::<COMPACT, CACHE, FIXED>(body, clock, start, best, work)
+}
+
+fn decode_ranked<const COMPACT: bool, const CACHE: bool, const FIXED: bool>(
+    body: &[Chip],
+    clock: Clock,
+    start: usize,
+    best: [Timing; 3],
+    work: &mut [u32; 5],
+) -> Result<Acquisition, Error> {
     for (candidate, trial) in best.into_iter().enumerate() {
         if trial.score == 0 {
             break;
         }
-        let mut index = (trial.phase >> 20) as usize;
-        let mut fraction = trial.phase & 0xfffff;
         let fits = |octets: usize| {
             let last = (192 + 8 * octets) * 11 - 1;
             !COMPACT
                 || ((u64::from(trial.phase) + last as u64 * u64::from(trial.step)) >> 20)
                     < body.len() as u64
         };
-        let mut cache = Template::default();
-        let mut key = 11;
-        let mut next = || {
-            let z = if CACHE
-                && clock == Clock::M16
-                && let Some(window) = body.get(index..)?.first_chunk::<16>()
-            {
-                if fraction >= cache.lower && fraction < cache.upper {
-                    work[3] += 1;
-                } else {
-                    cache.rebuild(fraction, trial.step);
-                    if FIXED {
-                        key = layout(&cache.taps);
-                    }
-                    work[4] += 1;
-                }
-                let v = match key {
-                    0 => fixed::<0>(window),
-                    1 => fixed::<1>(window),
-                    2 => fixed::<2>(window),
-                    3 => fixed::<3>(window),
-                    4 => fixed::<4>(window),
-                    5 => fixed::<5>(window),
-                    6 => fixed::<6>(window),
-                    7 => fixed::<7>(window),
-                    8 => fixed::<8>(window),
-                    9 => fixed::<9>(window),
-                    10 => fixed::<10>(window),
-                    _ => cache.apply(window),
-                };
-                let t = fraction + 11 * trial.step;
-                index += (t >> 20) as usize;
-                fraction = t & 0xfffff;
-                v
-            } else {
-                symbol::<COMPACT>(body, &mut index, &mut fraction, trial.step)?
-            };
-            if CACHE {
-                work[candidate] += 1;
-            }
-            Some(z)
-        };
+        let mut next = correlator::<COMPACT, CACHE, FIXED>(body, clock, trial, candidate, work);
         if let Ok(frame) = super::demod_checked(0, &mut next, fits) {
             return Ok(Acquisition {
                 start_sample: start,
@@ -350,6 +317,60 @@ fn ranked<const COMPACT: bool, const CACHE: bool, const FIXED: bool>(
         }
     }
     Err(Error::Sync)
+}
+
+#[inline(always)]
+fn correlator<'a, const COMPACT: bool, const CACHE: bool, const FIXED: bool>(
+    body: &'a [Chip],
+    clock: Clock,
+    trial: Timing,
+    candidate: usize,
+    work: &'a mut [u32; 5],
+) -> impl FnMut() -> Option<[i32; 2]> + 'a {
+    let mut index = (trial.phase >> 20) as usize;
+    let mut fraction = trial.phase & 0xfffff;
+    let mut cache = Template::default();
+    let mut key = 11;
+    move || {
+        let z = if CACHE
+            && clock == Clock::M16
+            && let Some(window) = body.get(index..)?.first_chunk::<16>()
+        {
+            if fraction >= cache.lower && fraction < cache.upper {
+                work[3] += 1;
+            } else {
+                cache.rebuild(fraction, trial.step);
+                if FIXED {
+                    key = layout(&cache.taps);
+                }
+                work[4] += 1;
+            }
+            let v = match key {
+                0 => fixed::<0>(window),
+                1 => fixed::<1>(window),
+                2 => fixed::<2>(window),
+                3 => fixed::<3>(window),
+                4 => fixed::<4>(window),
+                5 => fixed::<5>(window),
+                6 => fixed::<6>(window),
+                7 => fixed::<7>(window),
+                8 => fixed::<8>(window),
+                9 => fixed::<9>(window),
+                10 => fixed::<10>(window),
+                _ => cache.apply(window),
+            };
+            let t = fraction + 11 * trial.step;
+            index += (t >> 20) as usize;
+            fraction = t & 0xfffff;
+            v
+        } else {
+            symbol::<COMPACT>(body, &mut index, &mut fraction, trial.step)?
+        };
+        if CACHE {
+            work[candidate] += 1;
+        }
+        Some(z)
+    }
 }
 
 #[cfg(test)]

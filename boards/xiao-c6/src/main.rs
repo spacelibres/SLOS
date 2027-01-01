@@ -126,6 +126,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "preset6-lab") {
+    "preset6"
+} else if cfg!(feature = "direct6-lab") {
+    "direct6"
 } else if cfg!(feature = "quiet6-lab") {
     "quiet6"
 } else if cfg!(feature = "split6-lab") {
@@ -251,6 +255,7 @@ fn main() -> ! {
         let mut times = [[0u32; 6]; 5];
         let mut batches = [[0u32; 3]; 2];
         let mut damaged = [0u32; 5];
+        let mut stages = [[0u32; 5]; COUNT];
         for i in 0..COUNT {
             let input = fill(buf, i).unwrap();
             for offset in 0..5 {
@@ -271,6 +276,10 @@ fn main() -> ! {
                 }
                 wdt.feed();
             }
+            if slos_rt::dsss::burst::lab::PROFILE_CASES.contains(&i) {
+                stages[i] = slos_rt::dsss::burst::lab::profile47(input, i, now).unwrap();
+                wdt.feed();
+            }
             // Run eight consecutive replays per block, alternating method order.
             for k in [i % 2, 1 - i % 2] {
                 let mut ok = true;
@@ -286,7 +295,7 @@ fn main() -> ! {
                 wdt.feed();
             }
         }
-        (times, damaged, batches)
+        (times, damaged, batches, stages)
     };
     #[cfg(feature = "dsss-lab")]
     let digital = {
@@ -585,6 +594,15 @@ fn main() -> ! {
         pos = 0;
         match &cmd {
             #[cfg(feature = "drift-lab")]
+            [b'S', b'4', b'7', b'D', b'A'..=b'L' | b'O' | b'P'] => {
+                let i = usize::from(cmd[4] - b'A');
+                write!(tx, "STAGE {i}").unwrap();
+                for v in burst.3[i] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "drift-lab")]
             b"SL46D" => {
                 tx.write_str("FIXED 0").unwrap();
                 for v in burst.0[4].iter().chain(burst.2.iter().flatten()) {
@@ -679,6 +697,17 @@ fn main() -> ! {
                 }
                 tx.write_str("\n").unwrap();
             }
+            #[cfg(feature = "direct6-lab")]
+            [b'S', b'4', b'7', b'T', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "TRACE {i}").unwrap();
+                for v in &wifi[i][152..157] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "direct6-lab")]
+            [b'S', b'L', b'4', b'0', b'Q'..=b'Z'] => tx.write_str("DENY\n").unwrap(),
             #[cfg(feature = "meter6-lab")]
             [b'S', b'L', b'4', b'0', b'A'..=b'Z'] => {
                 let id = usize::from(cmd[4] - b'A');
@@ -720,7 +749,16 @@ fn main() -> ! {
                         write!(tx, " {v}").unwrap();
                     }
                 } else {
-                    write!(tx, "STEP {i}").unwrap();
+                    write!(
+                        tx,
+                        "{} {i}",
+                        if cfg!(feature = "direct6-lab") {
+                            "SETUP"
+                        } else {
+                            "STEP"
+                        }
+                    )
+                    .unwrap();
                     for v in &wifi[i][50..54] {
                         write!(tx, " {v}").unwrap();
                     }

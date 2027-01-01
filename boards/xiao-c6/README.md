@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.46
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.47
 
-[实测与边界](../../verification/v46/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v47/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -11,6 +11,8 @@ cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先
 For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+direct6-lab 和 preset6-lab 在独立 RAM 加载时反转两个接收窗口的预写顺序。两者均不开启增益索引扫描。须事先确认信道 6 单频只收、接收时钟、增益交接和 MAC 状态观测权限。保留 GPIO3 和 GPIO14。等待 4.5 秒后用对应探针核验，完成后恢复普通 SLOS。drift-lab 只做合成计时。[实验说明](../../verification/v47/README.md)
 
 split6-lab 仅限明确授权的来源 4、6 定点 SRAM 写入、基带与前端分离测试、信道 6 单频只收、时钟、增益及数字缓冲区实验。保留 GPIO3 和 GPIO14。只加载 RAM，等待 4.5 秒后运行匹配探针，首次握手允许等待 10 秒。结束后恢复普通 SLOS。quiet6-lab 需要独立确认接收、时钟、增益和 MAC 操作，将强制扫描延至各接收窗口之后。drift-lab 在相同合成输入上分别测试五种搜索。[实测](../../verification/v46/README.md)
 
@@ -74,6 +76,8 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features direct6-lab` | `--direct6` | Skip the preset in the first active window. Require channel 6 RX, clock, gain and MAC approval. RAM only. |
+| `--features preset6-lab` | `--preset6` | Reverse the two conditions on a fresh RAM load under the same approval. Restore normal SLOS. |
 | `--features quiet6-lab` | `--quiet6` | Require explicit channel 6 RX, clock, gain and MAC approval. RAM only. Wait 4.5 s before probing. Restore normal SLOS. |
 | `--features split6-lab` | `--split6` | Requires explicit permission for untuned front-end tests, channel 6 RX, clock, gain and digital buffer measurements. RAM only. |
 | `--features tap6-lab` | `--tap6` | Passive channel 6, gain, clocks, CCA and digital source tests. Confirm authorization before RAM loading. |
@@ -131,6 +135,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+direct6-lab と preset6-lab は事前書き込みの順を逆にし、利得の走査は行いません。チャネル 6、クロック、利得、MAC の許可を確認し、RAM のみで実行後に通常版へ戻します。
 
 quiet6-lab は利得走査を受信後に行います。チャネル 6、クロック、利得、MAC の許可を確認し、RAM で実行後に通常版へ戻します。
 

@@ -64,6 +64,44 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let v47 = &rx["rx_v47"];
+    assert_eq!(v47["normal"]["samples"], 1024);
+    assert_eq!(v47["digital"]["profile"]["symbols"], 9216);
+    assert_eq!(
+        v47["digital"]["profile"]["stages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        14
+    );
+    assert_eq!(v47["rf_verified"], false);
+    let stages = &v47["digital"]["profile"];
+    assert_eq!(stages["additive_us"], 29646);
+    assert_eq!(stages["correlation_replay_us"], 9433);
+    for i in 0..2 {
+        let t = &v47["trials"][i];
+        assert_eq!(t["index_sweep"], false);
+        for j in 0..2 {
+            let v = if i == j { 0 } else { 201472 };
+            let r = &t["tracking"][j];
+            assert_eq!(r["preset"], i != j);
+            assert_eq!(r["before"], 0);
+            for key in ["after", "held", "tuned", "first"] {
+                assert_eq!(r[key], v);
+            }
+            assert_eq!(r["changes"], 0);
+            let layer = &t["layers"][j + 1];
+            assert_eq!(layer["returned_mask"], 0);
+            for k in ["last_nonzero_us", "next_changed_us", "event_us"] {
+                assert_eq!(layer["trace"].get(k), Some(&serde_json::Value::Null));
+            }
+            assert_eq!(r["released"], v);
+            assert_eq!(r["last"], v);
+            assert_eq!(r["snapshots"], serde_json::json!([v, v, v]));
+            assert_eq!(t["layers"][j + 1]["trace"]["selector_end"], v);
+            assert_eq!(t["layers"][j + 1]["fcs_mask"], 0);
+        }
+    }
     let v46 = &rx["rx_v46"];
     assert_eq!(v46["normal"]["samples"], 1024);
     assert_eq!(v46["rf_verified"], false);

@@ -154,3 +154,35 @@ fn layouts() {
         assert!(acquire_fixed(&buf, Clock::M16).is_err());
     }
 }
+
+#[test]
+fn stages() {
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        let input = fill(&mut buf, i).unwrap();
+        let mut tick = 0;
+        let result = profile47(input, i, || {
+            tick += 2;
+            tick
+        });
+        if !PROFILE_CASES.contains(&i) {
+            assert!(result.is_none());
+            continue;
+        }
+        let [rank, decode, correlation, symbols, digest] = result.unwrap();
+        assert_eq!([rank, decode, correlation], [2; 3]);
+        assert!((1..=1728).contains(&symbols));
+        let row = format!("STAGE {i} 2 2 2 {symbols} {digest}");
+        assert_eq!(stages47(&row, i), result);
+        assert!(stages47(&format!("STAGE {i} 2 2 2 {symbols} {}", digest ^ 1), i).is_none());
+        assert!(stages47(&format!("STAGE {i} 0 2 2 {symbols} {digest}"), i).is_none());
+        assert!(stages47(&format!("STAGE {i} 1 2 2 0 {digest}"), i).is_none());
+        assert!(
+            profile47(input, i, || {
+                tick -= 1;
+                tick
+            })
+            .is_none()
+        );
+    }
+}

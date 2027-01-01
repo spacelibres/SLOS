@@ -130,7 +130,15 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     };
     #[cfg(feature = "quiet6-lab")]
     if r[20] == 1 {
-        front::automatic(&mut r[DETAIL..DETAIL + 8], bank == 0);
+        #[cfg(feature = "direct6-lab")]
+        {
+            r[50..53].copy_from_slice(&frontend.setup);
+            r[53] = front::sample() >> 9;
+        }
+        front::automatic(
+            &mut r[DETAIL..DETAIL + 8],
+            !cfg!(feature = "direct6-lab") && bank == 0,
+        );
     }
     #[cfg(all(feature = "ref6-lab", not(feature = "quiet6-lab")))]
     if r[20] == 1 {
@@ -143,7 +151,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     #[cfg(feature = "split6-lab")]
     front::split::record(sys, r, 9);
     #[cfg(feature = "cold6-lab")]
-    let path = front::path::Path::apply(sys, if matches!(r[88], 6..=8) { 5 } else { r[88] });
+    let path = front::path::Path::apply(sys, if matches!(r[88], 6..=12) { 5 } else { r[88] });
     #[cfg(feature = "meter6-lab")]
     let mut meter = front::meter::Meter::prepare(&mut r[100..116]);
     #[cfg(feature = "split6-lab")]
@@ -238,7 +246,28 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
                         r[25] += 1;
                         next_check += 1000;
                     }
-                    r[11] |= read(EVENTS);
+                    #[cfg(feature = "direct6-lab")]
+                    {
+                        let next = read(RX_NEXT);
+                        let last = read(RX_LAST);
+                        let events = read(EVENTS);
+                        r[11] |= events;
+                        let tick = (now() - start) as u32 + 1;
+                        for (slot, seen) in
+                            r[152..155]
+                                .iter_mut()
+                                .zip([next != ptr, last != 0, events != 0])
+                        {
+                            if *slot == 0 && seen {
+                                *slot = tick;
+                            }
+                        }
+                        r[155] += 1;
+                    }
+                    #[cfg(not(feature = "direct6-lab"))]
+                    {
+                        r[11] |= read(EVENTS);
+                    }
                     if r[11] & (1 << 7) != 0 {
                         break;
                     }
@@ -248,6 +277,17 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
                 r[12] = read(RX_NEXT);
                 r[13] = read(RX_LAST);
                 r[14] = read(LAST_FULL);
+                #[cfg(feature = "direct6-lab")]
+                {
+                    let limit = r[10] + 1;
+                    let tail = [r[12] != ptr, r[13] != 0, r[11] != 0];
+                    for (slot, seen) in r[152..155].iter_mut().zip(tail) {
+                        if *slot == 0 && seen {
+                            *slot = limit;
+                        }
+                    }
+                    r[156] = front::sample() >> 9;
+                }
                 #[cfg(feature = "phy-lab")]
                 {
                     r[22] = state();
@@ -278,7 +318,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32, _feed: &mut impl Fn
     }
     #[cfg(feature = "ref6-lab")]
     if r[20] == 1 {
-        #[cfg(feature = "quiet6-lab")]
+        #[cfg(all(feature = "quiet6-lab", not(feature = "direct6-lab")))]
         {
             // No forced index sweep while receiving. Stop before diagnostic
             // controls, leave all RX-owned memory untouched until MAC reset.
@@ -377,7 +417,11 @@ pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "quiet6-lab") {
+            let first = if cfg!(feature = "preset6-lab") {
+                11
+            } else if cfg!(feature = "direct6-lab") {
+                9
+            } else if cfg!(feature = "quiet6-lab") {
                 7
             } else if cfg!(feature = "split6-lab") {
                 5

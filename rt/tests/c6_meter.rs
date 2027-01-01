@@ -149,3 +149,27 @@ fn distinguish_forcing_and_observation() {
     assert!(automatic46(&quiet.replace("141 1", "141 0"), 0).is_none());
     assert!(automatic46(r, 0).is_none());
 }
+
+#[test]
+fn timestamps_and_retirement_are_distinct() {
+    use slos_rt::c6_meter::trace47;
+    let phy = "PHY 1 129 129 1 0 250 WIFI 0 16383999 16383999 3 1 5 8519936 131328 2147483648 131328 250000 16384 131360 131328 1082261760 1 17 1 0 1 rf=0";
+    let mut path = [0; 12];
+    let line = "TRACE 2 1 2 250001 34000 0";
+    assert_eq!(trace47(line, 2, phy, &path), Some([1, 2, 250001, 34000, 0]));
+    for (a, b) in [
+        ("250001", "250002"),
+        ("250001", "0"),
+        ("34000", "0"),
+        ("1 2 ", "0 2 "),
+        ("1 2 ", "1 0 "),
+        ("34000 0", "34000 262144"),
+    ] {
+        assert!(trace47(&line.replace(a, b), 2, phy, &path).is_none());
+    }
+    let idle = phy.replace("16384 131360 131328", "0 131328 0");
+    let line = "TRACE 2 0 0 0 35000 201472";
+    assert!(trace47(line, 2, &idle, &path).is_some());
+    path[11] = 1;
+    assert!(trace47(line, 2, &idle, &path).is_none());
+}

@@ -48,12 +48,16 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=46) {
+    let ends = if matches!(version, 41..=47) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
     };
-    let rows = core::array::from_fn(|_| lines.next().unwrap_or_default());
+    let mut rows = [""; 26];
+    let count = if version == 47 { 16 } else { 26 };
+    for row in &mut rows[..count] {
+        *row = lines.next().ok_or("missing meter row")?;
+    }
     let paths = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let obs = core::array::from_fn(|_| lines.next().unwrap_or_default());
     let syn: [&str; 4] = core::array::from_fn(|_| lines.next().unwrap_or_default());
@@ -68,7 +72,12 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         mode
     };
     let cold = c6_cold::verify(path, paths, obs, phy).ok_or("meter path")?;
-    let a = c6_meter::verify(mode, rows, &cold).ok_or("meter sweep")?;
+    let a = if version == 47 {
+        c6_meter::passive47(*rows.first_chunk().ok_or("meter size")?, &cold)
+    } else {
+        c6_meter::verify(mode, rows, &cold)
+    }
+    .ok_or("meter sweep")?;
     let mut layers = Vec::new();
     if version >= 45 {
         for (i, row) in phy.iter().enumerate() {
@@ -84,6 +93,28 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut tracking = Vec::new();
+    if version == 47 {
+        for (i, layer) in layers.iter_mut().enumerate() {
+            let t = c6_meter::trace47(
+                lines.next().ok_or("trace missing")?,
+                i,
+                phy[i],
+                &cold.path[i],
+            )
+            .ok_or("trace invalid")?;
+            let stamp = |x: u32| x.checked_sub(1);
+            layer["trace"] = json!({"next_changed_us":stamp(t[0]),"last_nonzero_us":stamp(t[1]),"event_us":stamp(t[2]),"polls":t[3],"selector_end":t[4]});
+        }
+        for i in 0..2 {
+            let r = c6_meter::transfer47(lines.next().ok_or("transfer missing")?, i, &cold)
+                .ok_or("transfer invalid")?;
+            let [preset, before, after, tuned] = cold.trial.steps[i];
+            let observations = cold.trial.samples[i].map(|s| s.selectors);
+            tracking.push(json!({"preset":preset==1,"before":before,"after":after,"tuned":tuned,"held":r[2],"released":r[5],
+                "policy":r[8],"first":r[9],"changes":r[10],"different_from_release":r[11],"last":r[12],"policy_delta":r[13],
+                "snapshots":observations}));
+        }
+    }
     if version == 46 {
         for i in 0..2 {
             let line = lines.next().ok_or("missing tracking")?;
@@ -117,7 +148,12 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if version >= 45 {
         result["layers"] = json!(layers);
     }
-    if version == 46 {
+    if version == 47 {
+        result["distinct"] = Value::Null;
+        result["steps"] = Value::Null;
+        result["index_sweep"] = json!(false);
+    }
+    if version >= 46 {
         result["tracking"] = json!(tracking);
         result["historical"] = historical(cold.trial.samples)?;
     }
@@ -453,7 +489,19 @@ fn costs(log: &str, version: u8) -> Result<Value> {
     if lines.next() != Some(format!("SLOS C6 0.0.{version} drift 1000 rf=0").as_str()) {
         return Err("cost header");
     }
-    let fixed = if version == 46 {
+    let mut stages = Vec::new();
+    let mut total = [0u32; 4];
+    if version == 47 {
+        for i in slos_rt::dsss::burst::lab::PROFILE_CASES {
+            let v = slos_rt::dsss::burst::lab::stages47(lines.next().ok_or("stage missing")?, i)
+                .ok_or("stage invalid")?;
+            for (sum, n) in total.iter_mut().zip(v) {
+                *sum += n;
+            }
+            stages.push(json!({"case":i,"onset_and_rank_us":v[0],"decode_us":v[1],"correlation_replay_us":v[2],"symbols":v[3]}));
+        }
+    }
+    let fixed = if version >= 46 {
         Some(
             slos_rt::dsss::burst::lab::fixed46(lines.next().ok_or("missing fixed")?)
                 .ok_or("fixed replay")?,
@@ -488,6 +536,9 @@ fn costs(log: &str, version: u8) -> Result<Value> {
     };
     let mut result = json!({"source":"synthetic","positive":VALID,"negative":COUNT-VALID,"baseline":summary(baseline),
         "ranked":summary(ranked),"compact":summary(compact),"usb":usb,"over_air":false});
+    if version == 47 {
+        result["profile"] = json!({"stages":stages,"onset_and_rank_us":total[0],"decode_us":total[1],"correlation_replay_us":total[2],"symbols":total[3],"additive_us":total[0]+total[1]});
+    }
     if let Some(r) = fixed {
         result["fixed"] = summary(r[..6].try_into().map_err(|_| "fixed size")?);
         result["batch"] = json!({"repeats":8,"cached_us":r[7],"cached_peak_block_us":r[8],"fixed_us":r[10],"fixed_peak_block_us":r[11]});
@@ -683,4 +734,72 @@ fn reject_mixed_controls_and_fixed_timings() {
     );
     assert!(costs(&COST46.replacen("65535", "0", 1), 46).is_err());
     assert!(costs(COST45, 46).is_err());
+}
+
+const DIRECT47: &str = include_str!("../../../verification/v47/c6-direct6.txt");
+const PRESET47: &str = include_str!("../../../verification/v47/c6-preset6.txt");
+const COST47: &str = include_str!("../../../verification/v47/c6-drift.txt");
+fn images47(images: &str) -> Result<()> {
+    let mut lines = images.lines();
+    let mut ids = std::collections::BTreeSet::new();
+    for mode in ["direct6", "preset6", "drift", "normal"] {
+        let hash = lines
+            .next()
+            .and_then(|l| l.strip_suffix(&format!("  c6-{mode}")))
+            .ok_or("47 image name")?;
+        if hash.len() != 64
+            || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+            || !ids.insert(hash.to_ascii_lowercase())
+        {
+            return Err("47 image hash");
+        }
+    }
+    if lines.next().is_some() {
+        return Err("extra image");
+    }
+    Ok(())
+}
+
+pub(super) fn verify47() -> Result<Value> {
+    images47(include_str!("../../../verification/v47/images.txt"))?;
+    let direct = replay("direct6", "direct6", DIRECT47, 47)?.1;
+    let preset = replay("preset6", "preset6", PRESET47, 47)?.1;
+    let mut normal = include_str!("../../../verification/v47/c6-normal.txt").lines();
+    if normal.next() != Some("SLOS C6 0.0.47 normal 1000 rf=0") {
+        return Err("ordinary image");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    Ok(
+        json!({"trials":[direct,preset],"normal":restored,"digital":costs(COST47,47)?,
+    "controlled_ap":false,"rf_verified":false,"live_access":false,"gain_table_readback":false}),
+    )
+}
+
+#[test]
+fn reject_spliced_47() {
+    for (old, new) in [
+        ("SETUP 1 0", "SETUP 1 1"),
+        ("TRACE 1 ", "TRACE 2 "),
+        ("AUTO 1 0", "AUTO 1 1"),
+        ("LAYER 2 ", "?"),
+        ("METER 0 ", "INDEX 0 "),
+    ] {
+        assert!(replay("direct6", "direct6", &DIRECT47.replacen(old, new, 1), 47).is_err());
+    }
+    assert!(
+        replay(
+            "direct6",
+            "direct6",
+            &PRESET47.replace("preset6", "direct6"),
+            47
+        )
+        .is_err()
+    );
+    assert!(costs(&COST47.replacen("STAGE 0 ", "STAGE 1 ", 1), 47).is_err());
+    let images = include_str!("../../../verification/v47/images.txt");
+    let mut ids = images.lines().map(|l| &l[..64]);
+    let direct = ids.next().unwrap();
+    let preset = ids.next().unwrap();
+    assert_ne!(direct, preset);
+    assert!(images47(&images.replace(direct, preset)).is_err());
 }

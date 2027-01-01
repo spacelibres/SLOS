@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.47 · 2027-01-01
+
+- 中文 · C6 接收启动增加两种相反的预写顺序，取消索引扫描并跟踪 MAC 队列首次变化。MCP 复核初值、自动交接及 DSSS 分段计时。未收到有效无线帧。[实测报告](verification/v47/README.md)
+- English · Compare opposite C6 preset orders without gain sweeps, timestamp RX queue observations and profile DSSS acquisition and correlation. No over-air FCS passed.
+- 日本語 · C6 で利得走査をせず初期値の書き込み順を反転しました。受信キューの観測時刻と DSSS 処理時間を記録しました。無線フレームの FCS 合格は 0 件です。
+
 ## 0.0.46 · 2027-01-01
 
 - 中文 · C6 反转增益索引顺序，增加延后扫描的 quiet6 对照。记录来源 4、6 的跳变位置与回落幅度。新增固定码片位置的 DSSS 相关计算和 MCP 复算。六个窗口无线 FCS 为零。[实测报告](verification/v46/README.md)

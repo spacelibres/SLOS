@@ -1,14 +1,19 @@
 //! C6 fixed passive measurements. No command to the gain-memory port.
 //! Timings are relative to software arming. Do not infer PHY synchronization.
 use super::super::read as mac;
-use super::{AUTO, FIELDS, GAIN, LATCH, SELECT, change, delay, read};
+#[cfg(not(feature = "direct6-lab"))]
+use super::{AUTO, GAIN, LATCH, SELECT, delay};
+use super::{FIELDS, change, read};
 
 const PERIOD: usize = 0x600a7c58;
 const STATUS: usize = PERIOD + 4;
 const MASK: u32 = (1 << 27) - 1;
 const ARM: u32 = 3 << 27;
+#[cfg(not(feature = "direct6-lab"))]
 const FORCE: u32 = 1 << 23;
+#[cfg(not(feature = "direct6-lab"))]
 const HOLD: u32 = 1 << 29;
+#[cfg(not(feature = "direct6-lab"))]
 const N: usize = 79;
 const TARGET: [u32; 3] = if cfg!(feature = "span6-lab") {
     [1_200_000, 4_800_000, 1_200_000]
@@ -26,6 +31,7 @@ fn ports_idle() -> bool {
 }
 /// Exercise existing latch controls twice per index. The 18-bit response
 /// is a projection, not a copy of any of the three staging words.
+#[cfg(not(feature = "direct6-lab"))]
 pub(in crate::port::wifi) fn sweep(row: &mut [u32]) {
     let saved = [GAIN, LATCH, AUTO, SELECT].map(read);
     let [gain, latch, auto, select] = saved;
