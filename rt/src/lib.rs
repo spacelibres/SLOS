@@ -7,6 +7,7 @@ pub mod c6_bank;
 pub mod c6_cold;
 pub mod c6_domain;
 pub mod c6_gain;
+pub mod c6_live;
 pub mod c6_meter;
 pub mod c6_path;
 pub mod c6_queue;

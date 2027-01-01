@@ -43,7 +43,7 @@ pub(super) fn prepare(sys: &Sys, r: &mut Row) {
     assert_eq!(r[203], u32::from(pulse) << 8);
 }
 
-// CKGEN I2C power is on in RX window 2, and also in window 1 for hold6.
+// CKGEN I2C power is on in RX window 2, and also in window 1 for hold6 and live6.
 // No transactions to CKGEN. BOOT and post-divider baseline are unchanged.
 #[cfg(feature = "ckgen6-lab")]
 pub(super) struct Clock {
@@ -60,7 +60,8 @@ impl Clock {
         let rf = Self::pmu().rf_pwc();
         let saved = rf.read().bits();
         assert_eq!(read(RX_CTL), 0);
-        let selected = r[88] == 24 || (cfg!(feature = "hold6-lab") && r[88] == 23);
+        let selected =
+            r[88] == 24 || (cfg!(any(feature = "hold6-lab", feature = "live6-lab")) && r[88] == 23);
         assert_eq!(saved >> 28, if matches!(r[88], 23 | 24) { 10 } else { 0 });
         r[240] = saved >> 28;
         let expected = saved | (u32::from(selected) << 30);

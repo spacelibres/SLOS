@@ -530,6 +530,7 @@ fn main() -> Result<()> {
         Some("--sync6") => "sync6",
         Some("--ckgen6") => "ckgen6",
         Some("--hold6") => "hold6",
+        Some("--live6") => "live6",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
@@ -562,6 +563,10 @@ fn main() -> Result<()> {
         .timeout(Duration::from_millis(1200))
         .open()?;
     let p = &mut dev;
+    // live6 uses ckgen6's transport with its own handshake and RX controls.
+    let image_mode = mode;
+    let live = image_mode == "live6";
+    let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
     // wait to this one handshake, never to the stream or MAC tests.
     if mode == "split6" {
@@ -580,7 +585,8 @@ fn main() -> Result<()> {
         let mut packet = [0u8; 33];
         packet[0] = name.len() as u8;
         packet[1..=name.len()].copy_from_slice(name);
-        if request(p, b"S49B?")? != format!("READY SLOS {} {mode}", env!("CARGO_PKG_VERSION")) {
+        if request(p, b"S49B?")? != format!("READY SLOS {} {image_mode}", env!("CARGO_PKG_VERSION"))
+        {
             return Err("target rejected".into());
         }
         p.write_all(&packet)?;
@@ -591,7 +597,12 @@ fn main() -> Result<()> {
     if mode == "split6" {
         p.set_timeout(Duration::from_millis(1200))?;
     }
-    if hello != format!("SLOS C6 {} {mode} 1000 rf=0", env!("CARGO_PKG_VERSION")) {
+    if hello
+        != format!(
+            "SLOS C6 {} {image_mode} 1000 rf=0",
+            env!("CARGO_PKG_VERSION")
+        )
+    {
         if hello.starts_with("SLOS C6 ") || hello == "EXPIRED" || hello == "DENY" {
             return Err("wrong image or stale record".into());
         }
@@ -604,8 +615,24 @@ fn main() -> Result<()> {
         .into());
     }
     println!("{hello}");
+    let mut running = Vec::new();
+    if live {
+        for i in 0..4 {
+            for j in 0..5 {
+                let cmd = [b'S', b'5', b'9', b'0' + i, b'0' + j];
+                let row = request(p, &cmd)?;
+                println!("{row}");
+                if request(p, &cmd)? != row {
+                    return Err("unstable live RX snapshot".into());
+                }
+                running.push(row);
+            }
+        }
+    } else if mode != "stall" && request(p, b"S5900")? != "DENY" {
+        return Err("unexpected live RX access".into());
+    }
     if matches!(mode, "ckgen6" | "hold6") {
-        let power = if mode == "hold6" {
+        let power = if live || mode == "hold6" {
             slos_rt::c6_sync::held_clock
         } else {
             slos_rt::c6_sync::clock
@@ -633,7 +660,7 @@ fn main() -> Result<()> {
                     return Err("unstable BB report".into());
                 }
             }
-            let check = if mode == "hold6" {
+            let check = if live || mode == "hold6" {
                 slos_rt::c6_sync::verify_hold
             } else if mode == "ckgen6" {
                 slos_rt::c6_sync::verify_clock
@@ -1191,7 +1218,11 @@ fn main() -> Result<()> {
         }
         let audit = if cold {
             let cold_audit = slos_rt::c6_cold::verify(
-                if mode == "split6" { "focus46" } else { mode },
+                if mode == "split6" {
+                    "focus46"
+                } else {
+                    image_mode
+                },
                 core::array::from_fn(|i| path_rows[i].as_str()),
                 core::array::from_fn(|i| observations[i].as_str()),
                 core::array::from_fn(|i| records[i].as_str()),
@@ -1226,6 +1257,16 @@ fn main() -> Result<()> {
                                 .is_none()
                         {
                             return Err("bad queue trace".into());
+                        }
+                        if live {
+                            let obs = matches!(i, 1 | 2).then(|| &cold_audit.trial.samples[i - 1]);
+                            slos_rt::c6_live::verify(
+                                core::array::from_fn(|j| running[5 * i + j].as_str()),
+                                i,
+                                phy,
+                                obs,
+                            )
+                            .ok_or("inconsistent live RX evidence")?;
                         }
                     }
                     slos_rt::c6_meter::passive47(

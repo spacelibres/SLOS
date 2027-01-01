@@ -1,0 +1,47 @@
+//! Frozen in-window observations. Never access DMA-owned memory here.
+use super::{EVENTS, OFFSET_MASK, READY, RX_CTL, RX_LAST, RX_NEXT, Row, counters, now, read};
+use slos_rt::c6_live::{TICKS, WORDS};
+const BEGIN: usize = 245;
+const _: () = assert!(BEGIN + TICKS.len() * WORDS == super::DETAIL);
+
+pub(crate) fn row(r: &Row, j: usize) -> &[u32] {
+    let p = BEGIN + j * WORDS;
+    &r[p..p + WORDS]
+}
+
+// Encode only membership in our fixed chain. No address is dereferenced.
+fn queue(head: u32) -> u32 {
+    let slot = |v| {
+        if v == 0 {
+            0
+        } else if v == head {
+            1
+        } else if v == head + 32 {
+            2
+        } else {
+            3
+        }
+    };
+    let ready = read(READY) & 3;
+    let enabled = u32::from(read(RX_CTL) == 0x8000_0000);
+    let next = slot(read(RX_NEXT));
+    let last = slot(read(RX_LAST) & OFFSET_MASK);
+    ready | (enabled << 2) | (next << 4) | (last << 6)
+}
+
+pub(super) fn observe(r: &mut Row, start: u64, head: u32) {
+    let Some(j) = TICKS.iter().position(|&tick| tick == r[25]) else {
+        return;
+    };
+    let begin = (now() - start) as u32;
+    let q0 = queue(head);
+    let e0 = read(EVENTS);
+    let (control, values) = counters::project(read);
+    let q1 = queue(head);
+    let e1 = read(EVENTS);
+    let end = (now() - start) as u32;
+    r[11] |= e0 | e1;
+    let p = BEGIN + j * WORDS;
+    r[p..p + 7].copy_from_slice(&[begin, end, q0, e0, q1, e1, control]);
+    r[p + 7..p + WORDS].copy_from_slice(&values);
+}

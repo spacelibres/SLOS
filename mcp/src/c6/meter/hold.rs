@@ -5,7 +5,7 @@ use slos_rt::{c6_queue::reference58, c6_sync::NAMES};
 const HOLD: &str = include_str!("../../../../verification/v58/c6-hold6.txt");
 const REFERENCE: &str = include_str!("../../../../verification/v58/reference.txt");
 
-fn witness(line: &str) -> Result<Value> {
+pub(super) fn witness(line: &str) -> Result<Value> {
     let fields = line.split_ascii_whitespace().collect::<Vec<_>>();
     let ["WITNESS", "6", level, age] = fields.as_slice() else {
         return Err("witness record");

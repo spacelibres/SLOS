@@ -82,19 +82,7 @@ fn boundary(lines: [&str; 3], i: usize, clock: bool, both: bool) -> Option<Audit
     }
     let before: [u32; 10] = fields(lines[1], "BBPRE", i)?;
     let after: [u32; 10] = fields(lines[2], "BBPOST", i)?;
-    let mut changed = 0;
-    let mut ambiguous = 0;
-    for (j, (a, b)) in before.into_iter().zip(after).enumerate() {
-        let max = if j < 5 { 1023 } else { 65535 };
-        if ((a | b) & 0xffff) > max || (a | b) >> 16 > max {
-            return None;
-        }
-        if ctrl0 != ctrl1 || bb0 != bb1 || a >> 16 != a & 65535 || b >> 16 != b & 65535 {
-            ambiguous |= 1 << j;
-        } else if a != b {
-            changed |= 1 << j;
-        }
-    }
+    let (changed, ambiguous) = compare(before, after, ctrl0 == ctrl1 && bb0 == bb1)?;
     Some(Audit {
         controls,
         before,
@@ -102,4 +90,22 @@ fn boundary(lines: [&str; 3], i: usize, clock: bool, both: bool) -> Option<Audit
         changed,
         ambiguous,
     })
+}
+
+/// Compare only stable adjacent reads with unchanged control projections.
+pub(crate) fn compare(before: [u32; 10], after: [u32; 10], stable: bool) -> Option<(u32, u32)> {
+    let mut changed = 0;
+    let mut ambiguous = 0;
+    for (j, (a, b)) in before.into_iter().zip(after).enumerate() {
+        let max = if j < 5 { 1023 } else { 65535 };
+        if ((a | b) & 0xffff) > max || (a | b) >> 16 > max {
+            return None;
+        }
+        if !stable || a >> 16 != a & 65535 || b >> 16 != b & 65535 {
+            ambiguous |= 1 << j;
+        } else if a != b {
+            changed |= 1 << j;
+        }
+    }
+    Some((changed, ambiguous))
 }

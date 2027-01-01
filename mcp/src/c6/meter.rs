@@ -49,7 +49,15 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let hold = mode == "hold6" && version == 58;
+    let live = mode == "live6" && version == 59;
+    let running = if live {
+        Some(core::array::from_fn::<_, 20, _>(|_| {
+            lines.next().unwrap_or_default()
+        }))
+    } else {
+        None
+    };
+    let hold = live || (mode == "hold6" && version == 58);
     let ckgen = hold || (mode == "ckgen6" && version == 57);
     let sync = (mode == "sync6" && version == 55) || ckgen;
     let mut gates = Vec::new();
@@ -271,6 +279,42 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "lock":"unknown", "measured_hz":Value::Null
         });
         result["queues"] = json!(queues);
+    }
+    if let Some(rows) = running {
+        let mut windows = Vec::new();
+        for (i, chunk) in rows.as_chunks::<5>().0.iter().enumerate() {
+            let obs = matches!(i, 1 | 2).then(|| &cold.trial.samples[i - 1]);
+            let w =
+                slos_rt::c6_live::verify(*chunk, i, phy[i], obs).ok_or("running RX evidence")?;
+            let names = |mask: u32| {
+                slos_rt::c6_sync::NAMES
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(j, name)| (mask & (1 << j) != 0).then_some(name))
+                    .collect::<Vec<_>>()
+            };
+            windows.push(json!({"window":i,"samples":w.samples.map(|s|json!({
+                "us":s.us,"queue":s.queue,"events":s.events,"control":s.control,
+                "paired_reads":s.pairs.map(|v|[v&65535,v>>16])
+            })),"changed":w.changed.map(names),"ambiguous":w.ambiguous.map(names)}));
+        }
+        result["running"] = json!({"counter_names":slos_rt::c6_sync::NAMES,"windows":windows});
+        // The earlier baseline in 'historical' is a scan. Separate the
+        // known positive passive reference, without aligning timestamps.
+        let (rx, _) =
+            slos_rt::c6_queue::reference58(include_str!("../../../verification/v58/reference.txt"))
+                .ok_or("passive reference")?;
+        if rx.target[0] == 0 || rx.checks[2][1..3] != rx.checks[3][1..3] {
+            return Err("missing stable positive passive reference");
+        }
+        let (clock, force) = (rx.checks[2][1], rx.checks[2][2]);
+        result["passive_clock_comparison"] = json!({
+            "source":"verification/v58/reference.txt","historical_callbacks":rx.target[0],
+            "reference_enable":clock,"reference_force":force,
+            "enable_xor":cold.trial.samples.map(|w|w.map(|s|s.clocks^clock)),
+            "force_xor":cold.trial.samples.map(|w|w.map(|s|s.forced^force)),
+            "same_session":false
+        });
     }
     if version >= 49 {
         result["matched_beacons"] = json!(matches);
@@ -1239,6 +1283,55 @@ fn rejects_mismatched_queue_slots() {
         assert!(replay("queue6", "queue6", &log, 50).is_err());
     }
     assert!(slos_rt::c6_queue::reference(&REF50.replace("IFACE 0", "IFACE 1")).is_none());
+}
+
+const LIVE59: &str = include_str!("../../../verification/v59/c6-live6.txt");
+
+pub(super) fn verify59() -> Result<Value> {
+    let trial = replay("live6", "live6", LIVE59, 59)?.1;
+    let matched = trial["matched_beacons"].as_u64().ok_or("target count")?;
+    let host = include_str!("../../../verification/v59/host-ap.txt")
+        .lines()
+        .map(hold::witness)
+        .collect::<Result<Vec<_>>>()?;
+    let mut normal = include_str!("../../../verification/v59/c6-normal.txt").lines();
+    let mut s3 = include_str!("../../../verification/v59/s3-normal.txt").lines();
+    if host.len() != 2
+        || include_str!("../../../verification/v59/s3-ap.txt")
+            .lines()
+            .ne(["AP UP 6"])
+        || normal.next() != Some("SLOS C6 0.0.59 normal 1000 rf=0")
+        || s3.next() != Some("SLOS 2 0.0.59 gp=0 period=1000 rf=0 mode=normal")
+        || !s3
+            .next_back()
+            .is_some_and(|l| l.starts_with("PASS 7 denied, recovery,"))
+    {
+        return Err("live6 board receipts");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    Ok(
+        json!({"pure_rust":trial,"target_beacon_verified":matched>0,"host":host,
+        "s3_vendor_ap_started":true,"c6_vendor_library":false,"c6_normal":restored,
+        "c6_tx_attempted":false,"live_access":false,"simultaneous_measurements_verified":false}),
+    )
+}
+
+#[test]
+fn reject_mixed_live_sources() {
+    for (a, b) in [
+        ("LIVE 5 ", "LIVE 6 "),
+        ("LIVE 19 ", "STALE 19 "),
+        ("LIVE 6 50514 50519", "LIVE 6 50509 50519"),
+        ("21 0 21 0 2", "21 0 21 16384 2"),
+        ("21 0 21 0 2", "21 0 101 0 2"),
+        ("CKGEN 1 10 14 14", "CKGEN 1 10 10 10"),
+        ("14 131071 97791 72", "14 131071 97791 100"),
+        ("MATCH 0 0", "MATCH 0 1"),
+    ] {
+        let altered = LIVE59.replacen(a, b, 1);
+        assert_ne!(altered, LIVE59);
+        assert!(replay("live6", "live6", &altered, 59).is_err(), "{a}");
+    }
 }
 
 const CLOCK57: &str = include_str!("../../../verification/v57/c6-ckgen6.txt");

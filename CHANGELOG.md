@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.59 · 2027-01-01
+
+- 中文 · [C6 接收期间实测](verification/v59/README.md)增加定时统计、队列与事件前后读回、MCP 被动时钟比较。电脑两次看到 S3。纯 Rust 活动窗口 10 组读数全零，归还 0 帧。两板已恢复。
+- English · Added in-window C6 counter reads bracketed by queue and event samples, with MCP comparison against a prior passive reference. The PC saw S3 twice. All ten active snapshots had zero counts. No frames returned. Both boards were restored.
+- 日本語 · [C6 受信中の観測](verification/v59/README.md)にキューとイベントの前後確認、MCP のクロック比較を追加しました。PC は S3 を 2 回確認しました。受信中の統計は 10 回ともゼロでした。両基板を復元しました。
+
 ## 0.0.58 · 2027-01-01
 
 - 中文 · [C6 接收实测](verification/v58/README.md)新增自动与固定选择对照，修正逐窗口控制校验。新增 Windows 热点核对、共享统计读取和 MCP 离线回放。纯 Rust 归还 0 帧，同板独立乐鑫库对照匹配 15 个信标。两板恢复后全片核验一致。

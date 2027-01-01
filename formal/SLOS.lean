@@ -2907,4 +2907,27 @@ theorem hold58_bracket (a b c d x y : ℕ)
 #print axioms hold58_adjacent
 #print axioms hold58_bracket
 
+-- Static storage and timing of the five in-window records.
+theorem live59_layout (slot word : ℕ) (hs : slot < 5) (hw : word < 17) :
+    let pos := 245 + slot * 17 + word
+    245 ≤ pos ∧ pos < 330 ∧ (pos - 245) / 17 = slot ∧ (pos - 245) % 17 = word := by
+  omega
+
+theorem live59_time (tick start stop : ℕ) (h : tick ≤ 249)
+    (a : tick * 1000 + 500 ≤ start) (b : start ≤ stop)
+    (c : stop < tick * 1000 + 1000) :
+    stop < 250000 ∧ stop - start < 500 ∧ start / 1000 = tick := by
+  omega
+
+-- NEXT and LAST observations are independent. With no final completion,
+-- both indices must remain at the initial position.
+theorem live59_empty (next last count : ℕ)
+    (a : next ≤ count) (b : last ≤ count) (h : count = 0) :
+    next = 0 ∧ last = 0 := by
+  omega
+
+#print axioms live59_layout
+#print axioms live59_time
+#print axioms live59_empty
+
 end SLOS

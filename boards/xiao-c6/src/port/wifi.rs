@@ -3,6 +3,8 @@
 mod counters;
 #[cfg(feature = "phy-lab")]
 mod front;
+#[cfg(feature = "live6-lab")]
+pub(crate) mod live;
 #[cfg(feature = "queue6-lab")]
 mod queue;
 mod rx;
@@ -57,6 +59,8 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 type Sys = esp32c6::modem_syscon::RegisterBlock;
 const WIDTH: usize = if cfg!(feature = "split6-lab") {
     236 + 18 * 24 + 28 * 32 + 14 + 9
+} else if cfg!(feature = "live6-lab") {
+    245 + slos_rt::c6_live::TICKS.len() * slos_rt::c6_live::WORDS + 23
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -317,6 +321,8 @@ fn run(
                             let sample = snapshot::sample((now() - start) as u32);
                             r[offset..offset + snapshot::WIDTH].copy_from_slice(&sample);
                         }
+                        #[cfg(feature = "live6-lab")]
+                        live::observe(r, start, ptr);
                         #[cfg(feature = "cold6-lab")]
                         {
                             let end = read(0xa8) >> 16;

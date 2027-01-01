@@ -64,6 +64,36 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let live = &rx["live_v59"];
+    assert_eq!(live["target_beacon_verified"], false);
+    assert_eq!(live["c6_vendor_library"], false);
+    let clocks = &live["pure_rust"]["passive_clock_comparison"];
+    assert_eq!(clocks["same_session"], false);
+    assert_eq!(clocks["historical_callbacks"], 15);
+    assert_eq!(
+        clocks["enable_xor"],
+        serde_json::to_value([[0x1800; 3]; 2]).unwrap()
+    );
+    assert_eq!(
+        clocks["force_xor"],
+        serde_json::to_value([[0x17dff; 3]; 2]).unwrap()
+    );
+    let running = &live["pure_rust"]["running"]["windows"];
+    assert_eq!(running.as_array().unwrap().len(), 4);
+    for window in running.as_array().unwrap() {
+        assert_eq!(window["samples"].as_array().unwrap().len(), 5);
+        assert_eq!(window["changed"], serde_json::json!([[], [], [], []]));
+        assert_eq!(window["ambiguous"], serde_json::json!([[], [], [], []]));
+        for sample in window["samples"].as_array().unwrap() {
+            assert_eq!(sample["queue"], serde_json::json!([21, 21]));
+            assert_eq!(sample["events"], serde_json::json!([0, 0]));
+            assert_eq!(sample["control"], 2);
+            assert_eq!(
+                sample["paired_reads"],
+                serde_json::to_value([[0, 0]; 10]).unwrap()
+            );
+        }
+    }
     let hold = &rx["hold_v58"];
     assert_eq!(
         hold["pure_rust"]["tracking"][1]["different_from_release"],

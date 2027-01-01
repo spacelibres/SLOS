@@ -20,6 +20,7 @@ mod port;
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
     all(feature = "sync6-lab", feature = "buf6-lab"),
+    all(feature = "live6-lab", feature = "hold6-lab"),
     all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
@@ -129,6 +130,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "live6-lab") {
+    "live6"
 } else if cfg!(feature = "hold6-lab") {
     "hold6"
 } else if cfg!(feature = "ckgen6-lab") {
@@ -383,7 +386,9 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "hold6-lab") {
+                if cfg!(feature = "live6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " live6\n").as_bytes()
+                } else if cfg!(feature = "hold6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " hold6\n").as_bytes()
                 } else if cfg!(feature = "ckgen6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " ckgen6\n").as_bytes()
@@ -803,6 +808,16 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "live6-lab")]
+            [b'S', b'5', b'9', b'0'..=b'3', b'0'..=b'4'] => {
+                let i = usize::from(cmd[3] - b'0');
+                let j = usize::from(cmd[4] - b'0');
+                write!(tx, "LIVE {}", 5 * i + j).unwrap();
+                for v in port::wifi::live::row(&wifi[i], j) {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "ckgen6-lab")]
             [b'S', b'5', b'7', b'C', b'0'..=b'3'] => {
