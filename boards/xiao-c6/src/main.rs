@@ -19,6 +19,8 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(feature = "tap6-lab", feature = "span6-lab"),
+    all(feature = "drift-lab", any(feature = "wifi-lab", feature = "dsss-lab")),
     all(feature = "dsss-lab", feature = "wifi-lab"),
     all(feature = "dump-lab", feature = "stall-lab"),
     all(feature = "cycle-lab", feature = "handoff-lab"),
@@ -120,6 +122,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "tap6-lab") {
+    "tap6"
 } else if cfg!(feature = "span6-lab") {
     "span6"
 } else if cfg!(feature = "meter6-lab") {
@@ -144,6 +148,8 @@ const MODE: &str = if cfg!(feature = "stall-lab") {
     "phy"
 } else if cfg!(feature = "wifi-lab") {
     "wifi"
+} else if cfg!(feature = "drift-lab") {
+    "drift"
 } else if cfg!(feature = "dsss-lab") {
     "dsss"
 } else if cfg!(feature = "mac-lab") {
@@ -229,6 +235,25 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    #[cfg(feature = "drift-lab")]
+    let burst = {
+        use slos_rt::dsss::burst::lab::{Buffer, COUNT, SIZE, check, fill};
+        static SCRATCH: StaticCell<Buffer> = StaticCell::new();
+        let buf = SCRATCH.init_with(|| [[0; 2]; SIZE]);
+        let (mut mask, mut total, mut peak) = (0u32, 0u64, 0u64);
+        for i in 0..COUNT {
+            let input = fill(buf, i).unwrap();
+            let start = now();
+            if check(input, i) {
+                mask |= 1 << i;
+            }
+            let us = now() - start;
+            total += us;
+            peak = peak.max(us);
+            wdt.feed();
+        }
+        (mask, total, peak)
+    };
     #[cfg(feature = "dsss-lab")]
     let digital = {
         use slos_rt::dsss::fixture::{Buffer, CASE_COUNT, SIZE, check};
@@ -525,15 +550,29 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
+            #[cfg(feature = "drift-lab")]
+            b"SL42D" => {
+                writeln!(tx, "BURST 0 {} {} {}", burst.0, burst.1, burst.2).unwrap();
+            }
             #[cfg(feature = "dsss-lab")]
             b"SL41B" => {
                 writeln!(tx, "DSSS synthetic {} {}", digital.0, digital.1).unwrap();
+            }
+            #[cfg(feature = "tap6-lab")]
+            [b'S', b'4', b'2', b'0'..=b'3', b'A'..=b'R'] => {
+                let i = usize::from(cmd[3] - b'0') * 18 + usize::from(cmd[4] - b'A');
+                let p = 236 + i % 18 * 22;
+                write!(tx, "TAP {i}").unwrap();
+                for v in &wifi[i / 18][p..p + 22] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str("\n").unwrap();
             }
             #[cfg(feature = "meter6-lab")]
             b"SL41E" => {
                 tx.write_str("ENDS 0").unwrap();
                 for window in &wifi {
-                    for value in &window[231..] {
+                    for value in &window[231..236] {
                         write!(tx, " {value}").unwrap();
                     }
                 }

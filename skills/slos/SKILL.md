@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 digital sources** — Read `slos_c6_verify({}).rx_v42` and the [v42 report](https://github.com/spacelibres/SLOS/blob/main/verification/v42/README.md). Distinguish write positions per second from physical sample rate. Short exact repeats do not qualify as antenna IQ. Keep synthetic drift cases separate from RF. The tap6 lab requires fresh permission for channel 6, receiver clocks, gain and digital buffers. Use RAM and restore normal SLOS.
+
 - **C6 receive evidence** — Read `slos_c6_verify({}).rx_v41` and the [v41 report](https://github.com/spacelibres/SLOS/blob/main/verification/v41/README.md). Report the two cold starts separately from the RAM reload. Changes in selector response cannot identify gain table contents. Unchanged end masks can miss short events. The isolated dsss-lab uses synthetic chips only. Never count its cases or USB frames as RF. Require fresh authorization for receiver tuning or gain changes and restore normal SLOS after board work.
 
 - **C6 CCA timer** — Read `slos_c6_verify({}).meter_v40` and the [v40 report](https://github.com/spacelibres/SLOS/blob/main/verification/v40/README.md). Compare the timer in off/on/on/off order and read both counts. A completion edge also occurs with RX off. Separate timer activity, signal detection, MAC return and FCS. A selector response cannot back up a gain table. Require explicit permission before loading meter6-lab or span6-lab. They tune channel 6, change receiver clocks and gain and arm CCA timing at boot. Use RAM only and restore the normal image.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.42 · 2027-01-01
+
+- 中文 · 增加 16 路数字采样对照、整圈周期检查和带采样偏差的 DSSS 解码。未知来源的采样未接入解码器。[实机报告](verification/v42/README.md)
+- English · Measured C6 write cursor rates and exact repeats before MAC queue setup. Added bounded burst acquisition and independent clock and frequency offset tests. No RF frame returned.
+- 日本語 · C6 の書き込み位置と反復周期を測定し、開始時刻や周波数にずれのある合成入力を検証しました。無線フレームの受信は未確認です。
+
 ## 0.0.41 · 2027-01-01
 
 - 中文 · 新增纯 Rust 长前导码 1 Mbit/s DSSS 解码和板上合成自测，复用 MAC 帧校验。两次冷启动有 39/79 个增益响应变化。提高采样频率观察接收结束字段后仍未观察到变化，真实 FCS 帧为零。[实测与限制](verification/v41/README.md)

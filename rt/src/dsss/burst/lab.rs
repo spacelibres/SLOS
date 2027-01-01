@@ -1,0 +1,88 @@
+//! Synthetic 16 MS/s rectangular test records. These are not C6 captures.
+use super::{Chip, Clock, PREFIX, acquire};
+use crate::c6_wifi::Kind;
+pub const PHASE: [u8; 72] = [
+    42, 237, 242, 28, 117, 103, 239, 99, 205, 192, 166, 67, 255, 122, 144, 219, 143, 113, 166, 198,
+    16, 150, 78, 71, 216, 241, 135, 123, 31, 107, 6, 54, 29, 250, 76, 141, 33, 189, 10, 90, 57,
+    111, 161, 250, 82, 236, 24, 210, 8, 203, 246, 187, 185, 40, 249, 76, 134, 244, 165, 216, 241,
+    135, 244, 165, 70, 70, 88, 148, 66, 126, 30, 50,
+];
+const SIN: [i8; 64] = [
+    0, 5, 9, 14, 18, 23, 27, 30, 34, 37, 40, 42, 44, 46, 47, 48, 48, 48, 47, 46, 44, 42, 40, 37,
+    34, 30, 27, 23, 18, 14, 9, 5, 0, -5, -9, -14, -18, -23, -27, -30, -34, -37, -40, -42, -44, -46,
+    -47, -48, -48, -48, -47, -46, -44, -42, -40, -37, -34, -30, -27, -23, -18, -14, -9, -5,
+];
+pub const SIZE: usize = PREFIX + 576 * 16 + 8;
+pub type Buffer = [Chip; SIZE];
+pub const VALID: usize = 12;
+pub const COUNT: usize = 16;
+const START: [usize; COUNT] = [
+    0, 1, 9, 37, 96, 157, 211, 258, 304, 401, 497, 512, 37, 123, 0, 512,
+];
+const PPM: [i32; VALID] = [0, 0, 0, 0, 100, -100, 200, -200, 50, -50, 150, -150];
+/// Frequency is in steps of 16 MHz / 1024. Includes both rotation signs.
+const FREQ: [i32; VALID] = [0, 3, -3, 6, -6, 5, -5, 3, -4, 4, 6, -6];
+
+pub fn fill(buf: &mut Buffer, i: usize) -> Option<&[Chip]> {
+    let start = *START.get(i)?;
+    let ppm = PPM[i % VALID];
+    let rot = FREQ[i % VALID];
+    let mut seed = 0x73552u32 + i as u32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 28) as i8 - 8
+    };
+    for (n, z) in buf.iter_mut().enumerate() {
+        *z = [noise(), noise()];
+        if n < start || i == 12 || i == 13 {
+            continue;
+        }
+        let t = n - start;
+        let k = ((4 * t as u64 + 1) * 11_000_000 / (64 * (1_000_000 + ppm) as u64)) as usize;
+        if k >= 6336 {
+            continue;
+        }
+        let phase = (PHASE[k / 88] >> ((k / 11) % 8)) & 1;
+        let sign = if ((0b10110111000 >> (10 - k % 11)) & 1)
+            == i32::from(phase ^ u8::from(i == 14 && k / 11 == 400))
+        {
+            -1
+        } else {
+            1
+        };
+        let p = (((t as i32 * rot + 77 * i as i32) >> 4) & 63) as usize;
+        z[0] += SIN[(p + 16) & 63] * sign;
+        z[1] += SIN[p] * sign;
+    }
+    if i == 13 {
+        buf.fill([0; 2]);
+        buf[start] = [100, 0];
+    }
+    Some(if i == 15 {
+        &buf[..SIZE - 128]
+    } else {
+        &buf[..]
+    })
+}
+
+pub fn check(input: &[Chip], i: usize) -> bool {
+    let got = acquire(core::hint::black_box(input), Clock::M16);
+    if i >= VALID {
+        return i < COUNT && got.is_err();
+    }
+    got.is_ok_and(|r| {
+        r.start_sample == START[i]
+            && r.frame.kind == Kind::Beacon
+            && r.frame.octets == 48
+            && r.frame.channel == Some(6)
+    })
+}
+/// Accept a full test run, never classify synthetic input as RF.
+pub fn verify(line: &str) -> Option<[u32; 3]> {
+    let [mask, total, peak] = crate::c6_reference::fields(line, "BURST", 0)?;
+    (mask == (1 << COUNT) - 1
+        && peak > 0
+        && peak <= total
+        && total <= peak.saturating_mul(COUNT as u32))
+    .then_some([mask, total, peak])
+}

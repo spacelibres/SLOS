@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.41"
+version = "0.0.42"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -12,6 +12,7 @@ stall-lab = []
 usb-lab = []
 mac-lab = []
 dsss-lab = ["mac-lab"]
+drift-lab = ["mac-lab"]
 wifi-lab = ["mac-lab"]
 phy-lab = ["wifi-lab"]
 synth-lab = ["phy-lab"]
@@ -24,6 +25,7 @@ clock6-lab = ["cold6-lab"]
 agc6-lab = ["clock6-lab"]
 meter6-lab = ["agc6-lab"]
 span6-lab = ["meter6-lab"]
+tap6-lab = ["meter6-lab"]
 dump-lab = []
 sense-lab = ["dump-lab"]
 handoff-lab = ["bus-lab"]

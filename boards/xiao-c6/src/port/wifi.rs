@@ -6,6 +6,8 @@ mod rx;
 mod snapshot;
 #[cfg(feature = "synth-lab")]
 mod synth;
+#[cfg(feature = "tap6-lab")]
+mod tap;
 const COUNT: usize = if cfg!(feature = "phy-lab") { 4 } else { 2 };
 use crate::now;
 use core::sync::atomic::{Ordering::SeqCst, fence};
@@ -46,7 +48,9 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-const WIDTH: usize = if cfg!(feature = "meter6-lab") {
+const WIDTH: usize = if cfg!(feature = "tap6-lab") {
+    236 + 18 * 22
+} else if cfg!(feature = "meter6-lab") {
     236
 } else if cfg!(feature = "cold6-lab") {
     100
@@ -90,6 +94,7 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
         return;
     }
     r[3] = 1;
+    #[cfg(not(feature = "tap6-lab"))]
     let chain = rx::Chain::prepare(bank);
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1);
@@ -115,6 +120,12 @@ fn run(sys: &Sys, bank: usize, r: &mut Row, _reference: u32) {
     let path = front::path::Path::apply(sys, r[88]);
     #[cfg(feature = "meter6-lab")]
     let mut meter = front::meter::Meter::prepare(&mut r[100..116]);
+    #[cfg(feature = "tap6-lab")]
+    let chain = {
+        assert_eq!([read(RX_CTL), read(RX_NEXT), read(RX_LAST)], [0; 3]);
+        tap::measure(sys, &mut r[236..]);
+        rx::Chain::prepare(bank)
+    };
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {

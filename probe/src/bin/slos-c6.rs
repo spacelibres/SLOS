@@ -515,6 +515,7 @@ fn main() -> Result<()> {
         None | Some("--soak") => "normal",
         Some("--dump") => "dump",
         Some("--mac") => "mac",
+        Some("--drift") => "drift",
         Some("--dsss") => "dsss",
         Some("--wifi") => "wifi",
         Some("--phy") => "phy",
@@ -526,6 +527,7 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--tap6") => "tap6",
         Some("--meter6") => "meter6",
         Some("--span6") => "span6",
         Some("--usb") => "usb",
@@ -568,6 +570,20 @@ fn main() -> Result<()> {
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
     if mode != "stall" {
+        let burst = request(p, b"SL42D")?;
+        if mode == "drift" {
+            use slos_rt::dsss::burst::lab::{COUNT, SIZE, check, fill, verify};
+            println!("{burst}");
+            let mut buf = [[0; 2]; SIZE];
+            if request(p, b"SL42D")? != burst
+                || verify(&burst).is_none()
+                || !(0..COUNT).all(|i| check(fill(&mut buf, i).unwrap(), i))
+            {
+                return Err("invalid burst test".into());
+            }
+        } else if burst != "DENY" {
+            return Err("unexpected burst test".into());
+        }
         let digital = request(p, b"SL41B")?;
         if mode == "dsss" {
             use slos_rt::dsss::fixture::{CASE_COUNT, SIZE, check, verify};
@@ -582,8 +598,20 @@ fn main() -> Result<()> {
         } else if digital != "DENY" {
             return Err("unexpected baseband test".into());
         }
+        for i in 0..if mode == "tap6" { 72u8 } else { 1 } {
+            let cmd = [b'S', b'4', b'2', b'0' + i / 18, b'A' + i % 18];
+            let row = request(p, &cmd)?;
+            if mode == "tap6" {
+                println!("{row}");
+                if request(p, &cmd)? != row || slos_rt::c6_tap::verify(&row, i.into()).is_none() {
+                    return Err("invalid tap".into());
+                }
+            } else if row != "DENY" {
+                return Err("unexpected tap".into());
+            }
+        }
         let row = request(p, b"SL41E")?;
-        if matches!(mode, "meter6" | "span6") {
+        if matches!(mode, "meter6" | "span6" | "tap6") {
             if request(p, b"SL41E")? != row {
                 return Err("unstable RX end fields".into());
             }
@@ -598,7 +626,7 @@ fn main() -> Result<()> {
         for suffix in b'A'..=b'Z' {
             let cmd = [b'S', b'L', b'4', b'0', suffix];
             let line = request(p, &cmd)?;
-            if matches!(mode, "meter6" | "span6") {
+            if matches!(mode, "meter6" | "span6" | "tap6") {
                 if request(p, &cmd)? != line {
                     return Err("unstable meter".into());
                 }
@@ -756,7 +784,7 @@ fn main() -> Result<()> {
                 core::array::from_fn(|i| records[i].as_str()),
             )
             .ok_or("invalid cold path")?;
-            if matches!(mode, "meter6" | "span6") {
+            if matches!(mode, "meter6" | "span6" | "tap6") {
                 slos_rt::c6_meter::verify(
                     mode,
                     core::array::from_fn(|i| meter_rows[i].as_str()),
@@ -803,7 +831,13 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if cold || gain || matches!(mode, "mac" | "dsss" | "wifi" | "phy" | "synth" | "ref6") {
+    if cold
+        || gain
+        || matches!(
+            mode,
+            "mac" | "drift" | "dsss" | "wifi" | "phy" | "synth" | "ref6"
+        )
+    {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());

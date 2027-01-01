@@ -168,3 +168,7 @@ meter6-lab 与 span6-lab 在 USB 枚举完成前就可能开始测试。加载�
 ### 0.0.41
 
 The DSSS lab accepts no USB sample input. Only the built-in synthetic results and elapsed time are exposed. It cannot enable the radio lab. A valid CRC or advertised channel does not authenticate a sender. The meter exposes six-bit activity masks without addresses, decoded payloads or station identity. Sampled silence cannot establish physical inactivity. The gain table remains outside the write boundary.
+
+### 0.0.42
+
+Only the dedicated tap6 image can combine the receiver setup and digital survey. The writer and MAC descriptors use the same reserved SRAM at different times. The HP checks ownership, canaries and erasure before publishing descriptors. No samples or network identifiers are exported. Clock hypotheses in the separate drift lab are synthetic. Neither lab establishes the identity of an RF source.

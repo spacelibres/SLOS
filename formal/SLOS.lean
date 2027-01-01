@@ -2187,4 +2187,57 @@ theorem rx41_fcs (n j : ℕ) (lo : 28 ≤ n) (hi : n ≤ 1504) (hj : j < 4) :
 #print axioms rx41_history
 #print axioms rx41_fcs
 
+theorem tap42_bank (j : ℕ) (hj : j < 16384) :
+    32768 ≤ 32768+j ∧ 32768+j < 49152 ∧ 4*(32768+j)+3 < 262144 := by omega
+
+theorem tap42_fields (i j : ℕ) (hi : i < 72) (hj : j < 22) :
+    i/18 < 4 ∧ 236+22*(i%18)+j < 632 ∧ 18*(i/18)+i%18=i := by omega
+
+theorem tap42_delta (p q : ℕ) (hp : p < 16384) (hq : q < 16384) :
+    114689 ≤ 8*16384+q-p ∧ 8*16384+q-p ≤ 147455 := by omega
+
+theorem tap42_gap (dt rate : ℕ) (ht : dt ≤ 10) (hr : rate ≤ 80) :
+    rate*(dt+1) < 16384 := by
+  have h : rate*(dt+1) ≤ 80*11 := Nat.mul_le_mul hr (Nat.succ_le_succ ht)
+  exact Nat.lt_of_le_of_lt h (by decide)
+
+theorem tap42_period (k j : ℕ) (hk : 0 < k ∧ k ≤ 256) (hj : j < 16384-k) :
+    j < j+k ∧ j+k < 16384 ∧ 2*k ≤ 512 := by omega
+
+theorem burst42_envelope (i : ℕ) (h : i ≤ 512) :
+    i+3 < 576 ∧ i+576*16+8 ≤ 9736 := by omega
+
+theorem burst42_phase (step phase : ℕ) (hs : 1520000 ≤ step ∧ step ≤ 7700000)
+    (hp : 262144 ≤ phase ∧ phase ≤ 786432) :
+    phase ≤ step/2 + 524288 ∧ step/2+524288-phase < 4194304 := by omega
+
+theorem burst42_position (p n s : ℕ) (hp : p < 4194304) (hn : n ≤ 134464)
+    (hs : s ≤ 7700000) :
+    p+n*s < 2^64 ∧ (p+n*s)/1048576 < 1000000 := by
+  have h := Nat.mul_le_mul hn hs
+  omega
+
+theorem burst42_frame (octets : ℕ) (h : octets ≤ 1504) :
+    (192+8*octets)*11 ≤ 134464 := by omega
+
+theorem burst42_clock (m : ℕ) (h : 16 ≤ m ∧ m ≤ 80) (d : ℕ)
+    (hd : 999800 ≤ d ∧ d ≤ 1000200) :
+    let t := (1048576*m*d+5500000)/11000000
+    1520000 ≤ t ∧ t ≤ 7700000 := by
+  have lo := Nat.mul_le_mul (Nat.mul_le_mul_left 1048576 h.1) hd.1
+  have hi := Nat.mul_le_mul (Nat.mul_le_mul_left 1048576 h.2) hd.2
+  dsimp
+  omega
+
+#print axioms tap42_bank
+#print axioms tap42_fields
+#print axioms tap42_delta
+#print axioms tap42_gap
+#print axioms tap42_period
+#print axioms burst42_envelope
+#print axioms burst42_phase
+#print axioms burst42_position
+#print axioms burst42_frame
+#print axioms burst42_clock
+
 end SLOS

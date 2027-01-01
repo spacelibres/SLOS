@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.41
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.42
 
-[实测与边界](../../verification/v41/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v42/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -12,9 +12,11 @@ For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds aft
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
 
+tap6-lab 仅在获准进行信道 6 单频只收、增益、时钟和数字采样实验后加载到 RAM。保留 GPIO3 和 GPIO14，等待约 3.4 秒后运行匹配探针。drift-lab 只使用合成波形，等待约 3 秒。结束后恢复普通 SLOS。详见[测量记录](../../verification/v42/README.md)。
+
 dsss-lab 在 RAM 中自动运行固定的合成码片自测，不调谐。加载后等待约两秒，再运行匹配的探针。22 项全通过时只说明数字测试覆盖的帧可以解码。它与 Wi-Fi 硬件实验互斥。
 
-0.0.41 的 meter6-lab 与 span6-lab 在启动后自动执行 79 个增益索引的往返读取和 CCA 计数。仅限已明确授权信道 6、接收时钟、增益及计数实验的专用 C6。保留 GPIO3、GPIO14。按下方 RAM 流程加载后等 2.1 秒再运行匹配的探针，完成后恢复普通镜像。[计数记录](../../verification/v41/README.md)
+0.0.42 的 meter6-lab 与 span6-lab 在启动后自动执行 79 个增益索引的往返读取和 CCA 计数。仅限已明确授权信道 6、接收时钟、增益及计数实验的专用 C6。保留 GPIO3、GPIO14。按下方 RAM 流程加载后等 2.1 秒再运行匹配的探针，完成后恢复普通镜像。[计数记录](../../verification/v41/README.md)
 
 0.0.39 的 cold6-lab、clock6-lab、agc6-lab 面向完全断电后两组时钟均未开启的专用 C6。仅在获得本次信道 6 单频只收、时钟与增益授权后按 RAM 流程实验。保留 GPIO3 和 GPIO14，等 2.1 秒再读报告。每个镜像独立加载，最后恢复普通镜像。[六组对照](../../verification/v39/README.md)
 
@@ -70,6 +72,8 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features tap6-lab` | `--tap6` | Passive channel 6, gain, clocks, CCA and digital source tests. Confirm authorization before RAM loading. |
+| `--features drift-lab` | `--drift` | Synthetic burst clock and offset tests only. |
 | `--features dsss-lab` | `--dsss` | Synthetic DSSS only. No RF. Wait two seconds before probing. |
 | `--features meter6-lab` | `--meter6` | Passive channel 6, 1/4/1 ms timer targets. Requires receiver, gain and CCA authorization before RAM load. |
 | `--features span6-lab` | `--span6` | Same authorization and procedure, 15/60/15 ms timer targets. |
@@ -124,9 +128,11 @@ cycle-lab はアンテナ切替と循環書き込みを比較します。各窓�
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
 
+tap6-lab はチャネル 6 受信、利得、クロック、デジタル記録の許可が必要です。drift-lab は合成入力のみを使います。終了後に通常版を復元します。
+
 dsss-lab は固定の合成入力のみを使います。無線受信の証拠にはなりません。
 
-0.0.41 の meter6-lab と span6-lab は受信専用の実験です。チャネル 6、クロック、利得、CCA の許可を確認し、RAM にのみロードしてください。終了後に通常版へ戻します。
+0.0.42 の meter6-lab と span6-lab は受信専用の実験です。チャネル 6、クロック、利得、CCA の許可を確認し、RAM にのみロードしてください。終了後に通常版へ戻します。
 
 0.0.39 では電源再投入後の専用基板で受信設定を比較します。チャネル 6 の受信、クロックと利得の操作には事前の許可が必要です。RAM のみを使い、終了後に通常版へ戻します。
 

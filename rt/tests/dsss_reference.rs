@@ -2,13 +2,18 @@
 use slos_rt::dsss::fixture::{SIZE, sample};
 #[test]
 fn reference_phases() {
-    for kind in 0..10 {
+    for kind in 0..11 {
         let mut packet = vec![0u8; 44];
         packet[0] = if kind == 1 { 8 } else { 128 };
         packet[4..10].fill(255);
         packet[10] = 2;
         packet[16] = 2;
         packet[32] = 100;
+        if kind == 10 {
+            packet[32] = 77;
+            packet[24] = 53;
+            packet[22] = 32;
+        }
         packet[34] = 1;
         packet[36..].copy_from_slice(&[0, 0, 1, 1, 130, 3, 1, if kind == 7 { 11 } else { 6 }]);
         if kind == 8 {
@@ -63,6 +68,13 @@ fn reference_phases() {
             }
             *b = out;
         }
+        if kind == 10 {
+            assert_eq!(v, slos_rt::dsss::burst::lab::PHASE);
+            continue;
+        }
+        if kind == 7 {
+            independent_samples(&v);
+        }
         let mut buf = [[0; 2]; SIZE];
         let chips = sample(&mut buf, kind, 0).unwrap();
         for (n, &[i, q]) in chips.iter().enumerate() {
@@ -74,4 +86,60 @@ fn reference_phases() {
             assert_eq!((i > 0, q > 0), (positive, positive));
         }
     }
+}
+
+/// Host-only, continuous phase and time. A different beacon from the board
+/// fixture, a floating point oscillator, fractional onset and independent noise.
+fn independent_samples(v: &[u8]) {
+    use slos_rt::dsss::burst::{Clock, acquire};
+    let mut hits = 0;
+    let mut false_accepts = 0;
+    let mut total = 0;
+    for clock in [Clock::M16, Clock::M22, Clock::M40, Clock::M80] {
+        for ppm in [-175, -88, 0, 72, 185] {
+            for hz in [-87000, 0, 93500] {
+                for (start, frac) in [(0, 0.02), (237, 0.45), (512, 0.98)] {
+                    let fs = f64::from(clock.mhz()) * (1_000_000.0 + f64::from(ppm));
+                    let mut record = vec![[0i8; 2]; start + (fs * 0.000576).ceil() as usize + 3];
+                    let mut state = 0x57acfe9bu32;
+                    let mut noise = || {
+                        state ^= state << 13;
+                        state ^= state >> 17;
+                        state ^= state << 5;
+                        (state % 19) as i8 - 9
+                    };
+                    for (n, xy) in record.iter_mut().enumerate() {
+                        *xy = [noise(), noise()];
+                        if n < start {
+                            continue;
+                        }
+                        let t = ((n - start) as f64 + frac) / fs;
+                        let k = (t * 11e6) as usize;
+                        if k >= 6336 {
+                            continue;
+                        }
+                        let sign = [1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1][k % 11];
+                        let amp = f64::from(sign)
+                            * if (v[k / 88] >> ((k / 11) % 8)) & 1 == 0 {
+                                54.0
+                            } else {
+                                -54.0
+                            };
+                        let (q, i) = (std::f64::consts::TAU * f64::from(hz) * t + 1.03).sin_cos();
+                        xy[0] += (i * amp).round() as i8;
+                        xy[1] += (q * amp).round() as i8;
+                    }
+                    let got = acquire(&record, clock);
+                    total += 1;
+                    if got.is_ok_and(|x| x.frame.channel == Some(11) && x.start_sample == start) {
+                        hits += 1
+                    }
+                    record.truncate(record.len() - 400);
+                    false_accepts += usize::from(acquire(&record, clock).is_ok());
+                }
+            }
+        }
+    }
+    println!("independent received={hits}/{total} truncated accepted={false_accepts}");
+    assert_eq!((hits, total, false_accepts), (180, 180, 0));
 }

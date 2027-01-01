@@ -110,3 +110,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.41
 
 `slos_c6_verify({}).rx_v41` checks [two cold starts and one separate RAM reload](../verification/v41/README.md). Compare `trials` using `changed_indices`, `indices` and `changed_bits`. Compare `reload` to the second trial separately. Each `ends` row holds sample count, maximum interval in microseconds, baseline, nonzero and changed masks. `digital` reruns the fixed DSSS cases locally and checks the independent lab log. Its elapsed time is the board's total for fixture generation and testing. No live access or RF inference.
+
+### 0.0.42
+
+`slos_c6_verify({}).rx_v42` replays [two RAM surveys and one independent synthetic lab](../verification/v42/README.md). Each survey groups write positions and elapsed time by divider 3, 1, 0. Each period row lists source 15 at these three dividers followed by sources 0 to 14 at divider 0. Zero means no exact period up to 256 words. No live samples are available. The digital test replays both successful and deliberately rejected inputs. Its time excludes sample generation.

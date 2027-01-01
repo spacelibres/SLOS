@@ -30,7 +30,12 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     if lines.next() != Some(format!("SLOS C6 0.0.{version} {mode} 1000 rf=0").as_str()) {
         return Err("meter header");
     }
-    let ends = if version == 41 {
+    let survey = if version == 42 {
+        Some(taps(&mut lines)?)
+    } else {
+        None
+    };
+    let ends = if matches!(version, 41 | 42) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -59,6 +64,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
         "restored":div.restored,"usb":usb
     });
+    if let Some(s) = survey {
+        result["survey"] = s;
+    }
     if let Some(e) = ends {
         result["ends"] = json!(e)
     }
@@ -163,4 +171,87 @@ fn rejects_mixed_trials() {
     }
     assert!(replay("meter6", "meter6", LOGS[0].2, 41).is_err());
     assert!(digital(FIRST).is_err());
+}
+
+fn taps(lines: &mut std::str::Lines<'_>) -> Result<Value> {
+    use slos_rt::c6_tap::{packed20, verify};
+    let mut positions = [0; 3];
+    let mut elapsed = [0; 3];
+    let mut largest_gap = 0;
+    let mut wraps = 0;
+    let mut written = 0;
+    let mut active_high = 0;
+    let mut varying_low = 0;
+    let mut periods = [[0u32; 18]; 4];
+    let mut profiles = [0; 4];
+    for i in 0..72 {
+        let row = verify(lines.next().ok_or("missing tap")?, i).ok_or("tap bounds")?;
+        let profile = i / 18;
+        let divider = (i % 18).min(2);
+        positions[divider] += row[3];
+        elapsed[divider] += row[2];
+        largest_gap = largest_gap.max(row[5]);
+        wraps += row[1];
+        written += row[6];
+        active_high += usize::from(!packed20(&row));
+        varying_low += usize::from(row[8] | row[9] != 0);
+        periods[profile][i % 18] = row[21];
+        profiles[profile] += usize::from(row[7] | row[12] != 0);
+    }
+    Ok(
+        json!({"positions":positions,"elapsed_us":elapsed,"max_gap_us":largest_gap,
+ "wraps":wraps,"last_lap_words":written,"nonzero_by_profile":profiles,
+ "upper_bits_present":active_high,"low_changes":varying_low,"periods":periods,
+ "physical_sample_rate":null,"input_verified":false,"decoder_connected":false}),
+    )
+}
+const TAP_A: &str = include_str!("../../../verification/v42/c6-initial.txt");
+const TAP_B: &str = include_str!("../../../verification/v42/c6-tap6.txt");
+const BURST: &str = include_str!("../../../verification/v42/c6-drift.txt");
+fn burst(log: &str) -> Result<Value> {
+    use slos_rt::dsss::burst::lab::{COUNT, SIZE, VALID, check, fill, verify};
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.42 drift 1000 rf=0") {
+        return Err("burst header");
+    }
+    let [_, us, peak] = verify(lines.next().ok_or("burst missing")?).ok_or("burst timing")?;
+    let mut buf = [[0; 2]; SIZE];
+    for i in 0..COUNT {
+        if !check(fill(&mut buf, i).ok_or("fixture")?, i) {
+            return Err("burst replay");
+        }
+    }
+    let usb = super::mac_summary(lines, "embedded verification/v42/c6-drift.txt")?;
+    Ok(
+        json!({"source":"synthetic","positive":VALID,"negative":COUNT-VALID,"elapsed_us":us,"peak_us":peak,"over_air":false,"usb":usb}),
+    )
+}
+
+pub(super) fn verify42() -> Result<Value> {
+    let (a, x) = replay("tap6", "initial", TAP_A, 42)?;
+    let (b, y) = replay("tap6", "tap6", TAP_B, 42)?;
+    let (n, mask) = a.changes(&b);
+    let mut images = include_str!("../../../verification/v42/images.txt").lines();
+    let id = images
+        .next()
+        .and_then(|v| v.strip_suffix("  c6-initial"))
+        .ok_or("tap image")?;
+    if id.len() != 64
+        || !id.bytes().all(|v| v.is_ascii_hexdigit())
+        || images.next() != Some(format!("{id}  c6-tap6").as_str())
+    {
+        return Err("tap image mismatch");
+    }
+    Ok(
+        json!({"trials":[x,y],"digital":burst(BURST)?,"reload_changed_indices":n,"reload_changed_bits":mask,
+ "controlled_ap":false,"rf_verified":false,"live_access":false,"gain_table_readback":false}),
+    )
+}
+#[test]
+fn reject_spliced_burst_or_capture() {
+    for token in ["TAP 0 ", "TAP 71 ", "ENDS ", "METER ", "failed=0"] {
+        assert!(replay("tap6", "tap6", &TAP_B.replacen(token, "?", 1), 42).is_err());
+    }
+    assert!(burst(&BURST.replacen("65535", "65534", 1)).is_err());
+    assert!(burst(TAP_A).is_err());
 }

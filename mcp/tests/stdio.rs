@@ -64,6 +64,33 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let tap = &rx["rx_v42"];
+    assert_eq!(tap["digital"]["positive"], 12);
+    assert_eq!(tap["digital"]["negative"], 4);
+    assert_eq!(tap["digital"]["over_air"], false);
+    assert_eq!(tap["reload_changed_indices"], 0);
+    assert_eq!(tap["trials"].as_array().unwrap().len(), 2);
+    for t in tap["trials"].as_array().unwrap() {
+        let s = &t["survey"];
+        assert_eq!(s["wraps"], 576);
+        assert_eq!(s["last_lap_words"], 1179648);
+        assert_eq!(s["upper_bits_present"], 36);
+        assert_eq!(s["low_changes"], 0);
+        assert_eq!(s["nonzero_by_profile"], serde_json::json!([0, 18, 18, 0]));
+        assert_eq!(s["decoder_connected"], false);
+        for p in 0..4 {
+            for j in 0..18 {
+                let period = if p == 0 || p == 3 {
+                    1
+                } else if j == 1 {
+                    32
+                } else {
+                    64
+                };
+                assert_eq!(s["periods"][p][j], period);
+            }
+        }
+    }
     let audit = &rx["rx_v41"];
     assert_eq!(audit["changed_indices"], 39);
     assert_eq!(audit["reload_changed_indices"], 0);

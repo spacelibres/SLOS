@@ -5,6 +5,7 @@ use crate::{
     c6_wifi::{self, Kind},
     wifi::{FCS, HEADER, MAX_RAW},
 };
+pub mod burst;
 pub mod fixture;
 pub type Chip = [i8; 2];
 const BARKER: [i32; 11] = [1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1];
@@ -71,10 +72,14 @@ pub fn decode(chips: &[Chip]) -> Result<Report, Error> {
         })
         .ok_or(Error::Sync)?;
     let mut symbols = chips[offset..].as_chunks::<11>().0.iter();
-    let mut prev = correlate(symbols.next().ok_or(Error::Truncated)?);
+    demod(offset, || symbols.next().map(|s| correlate(s)))
+}
+
+fn demod(offset: usize, mut symbol: impl FnMut() -> Option<[i32; 2]>) -> Result<Report, Error> {
+    let mut prev = symbol().ok_or(Error::Truncated)?;
     let mut history = 0u8;
     let mut bit = || {
-        let z = correlate(symbols.next().ok_or(Error::Truncated)?);
+        let z = symbol().ok_or(Error::Truncated)?;
         let d = dot(prev, z);
         if d == 0 {
             return Err(Error::Sync);
