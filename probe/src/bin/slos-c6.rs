@@ -536,6 +536,8 @@ fn main() -> Result<()> {
         Some("--analog6") => "analog6",
         Some("--index6") => "index6",
         Some("--reverse6") => "reverse6",
+        Some("--bbadc6") => "bbadc6",
+        Some("--rate6") => "rate6",
         Some("--buf6") => "buf6",
         Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
@@ -571,7 +573,8 @@ fn main() -> Result<()> {
     // live6 uses ckgen6's transport with its own handshake and RX controls.
     let image_mode = mode;
     let index = matches!(image_mode, "index6" | "reverse6");
-    let clock_trial = index || matches!(image_mode, "free6" | "fe6" | "analog6");
+    let adc = matches!(image_mode, "bbadc6" | "rate6");
+    let clock_trial = adc || index || matches!(image_mode, "free6" | "fe6" | "analog6");
     let live = image_mode == "live6" || clock_trial;
     let mode = if live { "ckgen6" } else { mode };
     // Startup-only sweeps precede the command loop. Bound the extra
@@ -636,11 +639,29 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S62I1")? != "DENY" {
         return Err("unexpected index controls".into());
     }
-    if index || image_mode == "analog6" {
+    let mut adc_rows = Vec::new();
+    if adc {
+        for i in 1..=2u8 {
+            let cmd = [b'S', b'6', b'3', b'A', b'0' + i];
+            let row = request(p, &cmd)?;
+            if request(p, &cmd)? != row {
+                return Err("unstable BBADC record".into());
+            }
+            let checked = slos_rt::c6_bbadc::verify(&row, image_mode, usize::from(i))
+                .ok_or("ADC rate or restoration")?;
+            adc_rows.push(checked);
+            println!("{row}");
+        }
+    } else if mode != "stall" && request(p, b"S63A1")? != "DENY" {
+        return Err("unexpected ADC controls".into());
+    }
+    if adc || index || image_mode == "analog6" {
         for i in 0..20u8 {
             let cmd = [b'S', b'6', b'1', b'0' + i / 5, b'0' + i % 5];
             let row = request(p, &cmd)?;
-            let parsed = if index {
+            let parsed = if adc {
+                slos_rt::c6_bbadc::running(&row, usize::from(i), &adc_rows)
+            } else if index {
                 slos_rt::c6_index::running(&row, image_mode, usize::from(i))
             } else {
                 slos_rt::c6_analog::pure(&row, usize::from(i))

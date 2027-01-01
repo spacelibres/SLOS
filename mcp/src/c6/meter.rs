@@ -1,5 +1,6 @@
 //! Compare actual CCA timing and FE response projections across complete boots.
 pub(super) mod analog;
+pub(super) mod bbadc;
 pub(super) mod hold;
 pub(super) mod index;
 use crate::tools::Result;
@@ -60,13 +61,25 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             receipts.push(v);
         }
     }
-    let analog = indexed || (mode == "analog6" && version == 61);
+    let adc = matches!(mode, "bbadc6" | "rate6") && version == 63;
+    let mut adc_rows = Vec::new();
+    if adc {
+        for i in 1..=2 {
+            adc_rows.push(
+                slos_rt::c6_bbadc::verify(lines.next().ok_or("missing ADC receipt")?, mode, i)
+                    .ok_or("ADC rate or restore")?,
+            );
+        }
+    }
+    let analog = adc || indexed || (mode == "analog6" && version == 61);
     let mut analog_rows = Vec::new();
     if analog {
         for i in 0..20 {
             let row = lines.next().ok_or("missing analog row")?;
             analog_rows.push(
-                if indexed {
+                if adc {
+                    slos_rt::c6_bbadc::running(row, i, &adc_rows)
+                } else if indexed {
                     slos_rt::c6_index::running(row, mode, i)
                 } else {
                     slos_rt::c6_analog::pure(row, i)
@@ -316,6 +329,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             "lock":"unknown", "measured_hz":Value::Null
         });
         result["queues"] = json!(queues);
+    }
+    if adc {
+        result["adc_windows"] = json!(adc_rows.iter().map(|r|json!({
+            "before":bbadc::describe(r.samples[0]),"armed":bbadc::describe(r.samples[1]),
+            "stopped":bbadc::describe(r.samples[2]),"restored":bbadc::describe(r.samples[3]),
+            "digital_polls":r.polls
+        })).collect::<Vec<_>>());
     }
     if indexed {
         let mut by_window = Vec::new();

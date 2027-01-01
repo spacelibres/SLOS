@@ -21,6 +21,7 @@ mod port;
     ),
     all(feature = "sync6-lab", feature = "buf6-lab"),
     all(feature = "live6-lab", feature = "hold6-lab"),
+    all(feature = "index6-lab", feature = "bbadc6-lab"),
     all(feature = "beacon6-lab", feature = "swap6-lab"),
     all(feature = "auto6-lab", feature = "preset6-lab"),
     all(feature = "tap6-lab", feature = "span6-lab"),
@@ -130,6 +131,10 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "rate6-lab") {
+    "rate6"
+} else if cfg!(feature = "bbadc6-lab") {
+    "bbadc6"
 } else if cfg!(feature = "reverse6-lab") {
     "reverse6"
 } else if cfg!(feature = "index6-lab") {
@@ -396,7 +401,11 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "reverse6-lab") {
+                if cfg!(feature = "rate6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rate6\n").as_bytes()
+                } else if cfg!(feature = "bbadc6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " bbadc6\n").as_bytes()
+                } else if cfg!(feature = "reverse6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " reverse6\n").as_bytes()
                 } else if cfg!(feature = "index6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " index6\n").as_bytes()
@@ -828,6 +837,15 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "bbadc6-lab")]
+            [b'S', b'6', b'3', b'A', b'1'..=b'2'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "BBADC {i}").unwrap();
+                for v in &wifi[i][383..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "index6-lab")]
             [b'S', b'6', b'2', b'I', b'1'..=b'2'] => {

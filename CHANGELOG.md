@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.63 · 2027-01-01
+
+- 中文 · 新增 [C6 基带 ADC 对照](verification/v63/README.md)、停收时成对切换与恢复、故障注入、探针和 MCP 离线复核、Lean 位域证明。1,000 次数字读回通过，MAC 归还 0 帧。
+- English · Added C6 baseband ADC snapshots, a paired divider trial with RX stopped, recovery tests, probe and MCP checks, and Lean bitfield proofs. All 1,000 digital checks passed. No wireless frames returned.
+- 日本語 · C6 のベースバンド ADC 状態記録、受信停止中の分周設定と復元、障害試験、プローブ・MCP 検証、Lean 証明を追加しました。デジタル確認は 1,000 回成功し、受信は 0 件でした。
+
 ## 0.0.62 · 2027-01-01
 
 - 中文 · 增加 [C6 增益索引交叉验证](verification/v62/README.md)、独立边界检查、MCP 回放与 Lean 证明。索引 48 和 50 均能设置和恢复，未收到无线帧。电脑热点核对遇到资源忙时增加有限重试。

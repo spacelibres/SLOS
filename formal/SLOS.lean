@@ -3008,4 +3008,28 @@ theorem rx62_cross (window : ℕ) (h : window = 1 ∨ window = 2) :
 #print axioms rx62_segments
 #print axioms rx62_cross
 
+-- The two C6 ADC divider bytes preserve bits 0-1 and 4-7, including
+-- reset, DAC and CPU fields. Only the two ADC selection bits may differ.
+theorem rx63_divider :
+    99 % 4 = 107 % 4 ∧ 99 / 16 = 107 / 16 ∧
+    99 / 4 % 4 = 0 ∧ 107 / 4 % 4 = 2 ∧ 107 - 8 = 99 := by
+  decide
+
+theorem rx63_select (high low : ℕ) (hh : high < 4) (hl : low < 2^29) :
+    let original := high * 2^30 + 2^29 + low
+    let running := original - 2^29
+    original < 2^32 ∧ original / 2^29 % 2 = 1 ∧ running / 2^29 % 2 = 0 ∧
+    running % 2^29 = low ∧ running / 2^30 = high ∧ running + 2^29 = original := by
+  omega
+
+theorem rx63_layout (stage field : ℕ) (hs : stage < 4) (hf : field < 3) :
+    let pos := 383 + stage * 3 + field
+    383 ≤ pos ∧ pos < 395 ∧ (pos - 383) / 3 = stage ∧
+    (pos - 383) % 3 = field := by
+  omega
+
+#print axioms rx63_divider
+#print axioms rx63_select
+#print axioms rx63_layout
+
 end SLOS

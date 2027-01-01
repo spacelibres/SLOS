@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 基带 ADC 对照
+
+`slos_c6_verify({}).bbadc_v63` 离线核验[两份实测记录](../verification/v63/README.md)。`bbadc6`、`rate6` 的 `adc_windows` 分别报告每窗设置前、就绪、停收、恢复的两次模拟读回和数字选择。运行中只核验数字值。`history.simultaneous=false` 标明历史模拟与数字证据来自不同实验。主机热点观测不计入 `target_beacon_verified`。未测物理采样率和射频本振锁定，分别返回 `null` 和 `unknown`。
+
 ## 增益索引交叉验证
 
 [0.0.62 记录](../verification/v62/README.md)通过 `slos_c6_verify({}).index_v62` 离线复核。逐窗报告数字索引、完整读回、恢复结果、运行中状态范围和匹配帧。分别核对两次并行热点观测和两次后续刷新，保留资源忙错误。历史对照的第二组表偏移仅用于分析，未用于板级写入。

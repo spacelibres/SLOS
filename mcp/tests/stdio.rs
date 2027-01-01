@@ -64,6 +64,26 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let adc = &rx["bbadc_v63"];
+    assert_eq!(adc["target_beacon_verified"], false);
+    assert_eq!(adc["history"]["simultaneous"], false);
+    assert_eq!(adc["rf_lock"], "unknown");
+    assert!(adc["measured_adc_hz"].is_null());
+    for mode in ["bbadc6", "rate6"] {
+        for i in 0..2 {
+            let r = &adc[mode]["adc_windows"][i];
+            let changed = mode == "rate6" && i == 1;
+            assert_eq!(r["before"], r["restored"]);
+            assert_eq!(r["before"]["reg4"], 99);
+            assert_eq!(r["digital_polls"], 250);
+            assert_eq!(r["armed"], r["stopped"]);
+            assert_eq!(r["armed"]["adc_div_code"], if changed { 2 } else { 0 });
+            assert_eq!(r["armed"]["digital_selection"], if changed { 0 } else { 1 });
+            assert_eq!(r["armed"]["reset_b"], 1);
+            assert_eq!(r["armed"]["bbpll_lock"], json!([true, true]));
+            assert_eq!(r["armed"]["input_short"], false);
+        }
+    }
     let crossover = &rx["index_v62"];
     assert_eq!(crossover["target_beacon_verified"], false);
     assert_eq!(crossover["historical_offset_from_80"], 71);
