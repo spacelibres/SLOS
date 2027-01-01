@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.50 · 2027-01-01
+
+- 中文 · [C6 实测](verification/v50/README.md)验证队列提前挂接和接收过滤恢复。独立对照的 29 帧目标信标均只标记接口 3。纯 Rust 尚未收到有效帧。MCP 和 Skill 增加分路径复核。
+- English · Verified C6 queue publication before frontend startup and restored the passive filter. All 29 matching vendor callbacks reported only interface 3. Pure Rust returned no descriptor.
+- 日本語 · 受信開始前のキュー設定とフィルター復元を確認しました。ベンダー経路の対象 29 件はすべてインターフェース 3 のみで、純 Rust は未受信です。
+
 ## 0.0.49 · 2027-01-01
 
 - 中文 · [目标信标实测](verification/v49/README.md)新增网络名与信道核验。独立乐鑫库对照识别 29 帧目标信标，回调不含 FCS。纯 Rust MAC 零归还。完成全片恢复、MCP 复核及 Skill 更新。

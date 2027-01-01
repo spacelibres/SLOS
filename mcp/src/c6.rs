@@ -788,6 +788,7 @@ pub fn verify() -> Result<Value> {
     report["rx_v44"] = meter::verify44()?;
     report["rx_v45"] = meter::verify45()?;
     report["rx_v46"] = meter::verify46()?;
+    report["rx_v50"] = meter::verify50()?;
     report["rx_v49"] = meter::verify49()?;
     report["rx_v48"] = meter::verify48()?;
     report["rx_v47"] = meter::verify47()?;

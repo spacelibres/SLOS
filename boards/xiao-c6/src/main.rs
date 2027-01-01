@@ -128,6 +128,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "queue6-lab") {
+    "queue6"
 } else if cfg!(feature = "beacon6-lab") {
     "beacon6"
 } else if cfg!(feature = "swap6-lab") {
@@ -359,7 +361,11 @@ fn main() -> ! {
             assert!(read(&mut usb, &mut hello, 60_000_000) && &hello == b"S49B?");
             assert!(send(
                 &mut usb,
-                concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " beacon6\n").as_bytes()
+                if cfg!(feature = "queue6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " queue6\n").as_bytes()
+                } else {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " beacon6\n").as_bytes()
+                }
             ));
             assert!(read(&mut usb, &mut packet, 5_000_000));
             let n = packet[0] as usize;
@@ -760,6 +766,15 @@ fn main() -> ! {
                     }
                 }
                 tx.write_str("\n").unwrap();
+            }
+            #[cfg(feature = "queue6-lab")]
+            [b'S', b'5', b'0', b'Q', b'0'..=b'3'] => {
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "QUEUE {i}").unwrap();
+                for v in &wifi[i][172..182] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
             }
             #[cfg(feature = "beacon6-lab")]
             [b'S', b'4', b'9', b'M', b'0'..=b'1'] => {

@@ -12,6 +12,7 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
+        "queue6" => Some(19),
         "beacon6" => Some(17),
         "auto6" => Some(13),
         "swap6" => Some(15),
@@ -86,7 +87,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
         // reproducibility within a boot without imposing a previous SRAM image.
         if start >= 13 {
             // In reset-limit trials a marks manual gating, not a selector write.
-            if a != if start == 17 {
+            if a != if start >= 17 {
                 0
             } else {
                 i as u32 ^ u32::from(start == 15)
@@ -130,13 +131,13 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || s.control != if p < 3 { 75 } else { 72 }
                 || s.nrx != c6_synth::NRX6
                 || s.limits
-                    != if !(4..13).contains(&p) && p != 18 {
+                    != if !(4..13).contains(&p) && p < 18 {
                         c6_bank::BASE
                     } else {
                         c6_bank::LIMITS
                     }
                 || s.agc
-                    != if (5..=12).contains(&p) || p == 18 {
+                    != if (5..=12).contains(&p) || p >= 18 {
                         1028
                     } else {
                         0

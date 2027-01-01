@@ -34,7 +34,7 @@ fn main() -> Result<()> {
         .timeout(Duration::from_secs(8))
         .open()?;
     let start = Instant::now();
-    while line(&mut port)? != "WAIT REF49" {
+    while line(&mut port)? != "WAIT REF50" {
         if start.elapsed() > Duration::from_secs(12) {
             return Err("passive reference unavailable".into());
         }
@@ -42,40 +42,46 @@ fn main() -> Result<()> {
     port.write_all(b"REFB?")?;
     for _ in 0..32 {
         match line(&mut port)?.as_str() {
-            "WAIT REF49" => continue,
-            "READY REF49" => {
+            "WAIT REF50" => continue,
+            "READY REF50" => {
                 let mut data = [0u8; 33];
                 data[0] = name.len() as u8;
                 data[1..=name.len()].copy_from_slice(name);
                 port.write_all(&data)?;
                 data.fill(0);
-                for i in 0..6 {
+                let mut log = String::new();
+                for i in 0..12 {
                     let s = line(&mut port)?;
                     if let Some(reason) = s.strip_prefix("FAIL ") {
                         return Err(format!("reference status {}", reason.parse::<u8>()?).into());
                     }
-                    let tag = if i == 5 { "TARGET" } else { "CHECK" };
+                    let (tag, width, idx) = match i {
+                        10 => ("TARGET", 6, 6),
+                        11 => ("IFACE", 17, 0),
+                        _ if i % 2 == 0 => ("CHECK", 14, i / 2),
+                        _ => ("FILTER", 3, i / 2),
+                    };
                     let fields: Vec<u32> = s
                         .strip_prefix(tag)
                         .ok_or("unexpected tag")?
                         .split_ascii_whitespace()
                         .map(str::parse)
                         .collect::<std::result::Result<_, _>>()?;
-                    if fields.len() != if i == 5 { 6 } else { 14 }
-                        || fields[0] != if i == 5 { 6 } else { i }
-                    {
+                    if fields.len() != width || fields[0] != idx {
                         return Err("invalid reference row".into());
                     }
-                    print!("{tag}");
+                    log.push_str(tag);
                     for v in fields {
-                        print!(" {v}")
+                        log.push_str(&format!(" {v}"))
                     }
-                    println!();
+                    log.push('\n');
                 }
-                if line(&mut port)? != "END REF49" {
+                if line(&mut port)? != "END REF50" {
                     return Err("incomplete reference".into());
                 }
-                println!("END REF49");
+                log.push_str("END REF50\n");
+                slos_rt::c6_queue::reference(&log).ok_or("inconsistent passive record")?;
+                print!("{log}");
                 return Ok(());
             }
             _ => break,

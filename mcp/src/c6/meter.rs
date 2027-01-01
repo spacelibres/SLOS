@@ -48,7 +48,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=49) {
+    let ends = if matches!(version, 41..=50) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -80,6 +80,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     .ok_or("meter sweep")?;
     let mut layers = Vec::new();
     let mut matches = 0;
+    let mut queues = Vec::new();
     if version >= 45 {
         for (i, row) in phy.iter().enumerate() {
             let r = slos_rt::c6_wifi::layer45(
@@ -89,7 +90,16 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 ends.ok_or("no ends")?[i],
             )
             .ok_or("layer mismatch")?;
-            if version == 49 && matches!(i, 1 | 2) {
+            if version == 50 {
+                let q = slos_rt::c6_queue::verify(lines.next().ok_or("missing queue")?, i)
+                    .ok_or("queue mismatch")?;
+                queues.push(
+                    json!({"early":q[0],"ready":q[1],"initial_filter":q[2],"configured_filter":q[3],
+                    "armed_filter":q[4],"last_filter":q[5],"stopped":q[6]==1,"restored_filter":q[7],
+                    "reset_filter":q[8],"quiescent":q[9]==1}),
+                );
+            }
+            if version >= 49 && matches!(i, 1 | 2) {
                 let mask = slos_rt::c6_wifi::matched49(
                     lines.next().ok_or("missing target mask")?,
                     i - 1,
@@ -180,7 +190,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
         "restored":div.restored,"usb":usb
     });
-    if version == 49 {
+    if version == 50 {
+        result["queues"] = json!(queues);
+    }
+    if version >= 49 {
         result["matched_beacons"] = json!(matches);
         result["receiver"] = json!(cold.trial.samples.map(|w| w.map(|s| json!({
             "clocks":s.clocks,"forced":s.forced,"power":s.power,"limits":s.limits,
@@ -1089,4 +1102,62 @@ fn reject_spliced_49() {
     ] {
         assert!(replay("beacon6", "beacon6", &PURE49.replacen(old, new, 1), 49).is_err());
     }
+}
+
+const PURE50: &str = include_str!("../../../verification/v50/c6-queue6.txt");
+const REF50: &str = include_str!("../../../verification/v50/reference.txt");
+
+pub(super) fn verify50() -> Result<Value> {
+    verify_images(
+        include_str!("../../../verification/v50/images.txt"),
+        ["queue6", "normal"],
+    )?;
+    let pure = replay("queue6", "queue6", PURE50, 50)?.1;
+    let r = slos_rt::c6_queue::reference(REF50).ok_or("passive callback histogram")?;
+    let [count, min, max, estimate, mask] = r.target;
+    let checkpoints: Vec<_> = r
+        .checks
+        .iter()
+        .zip(r.filters)
+        .map(|(c, f)| {
+            json!({
+                "power":c[0],"clocks":c[1],"forced":c[2],"control":c[3],"limits":c[4].to_le_bytes(),
+                "nrx":c[5],"queue":c[6],"selector":c[7],"agc":c[8],"policy":&c[10..],
+                "passive_filter":f[0],"control_filter":f[1]
+            })
+        })
+        .collect();
+    let vendor = json!({"source":"embedded verification/v50/reference.txt","vendor_library":true,"associated":false,"channel":6,
+        "matched_beacons":count,"signal_length_range":[min,max],"channel_estimate_valid":estimate,
+        "interface_mask_or":mask,"interface_histogram":r.buckets,"only_interface_3":r.buckets[8],
+        "independent_fcs":false,"checkpoints":checkpoints});
+    let mut normal = include_str!("../../../verification/v50/c6-normal.txt").lines();
+    if normal.next() != Some("SLOS C6 0.0.50 normal 1000 rf=0") {
+        return Err("ordinary image");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    let active_filter = pure["queues"][2]["armed_filter"]
+        .as_u64()
+        .ok_or("active filter")?;
+    let equal = (2..=3).all(|j| u64::from(r.filters[j][0]) == active_filter);
+    let verified = pure["matched_beacons"].as_u64().ok_or("target count")? > 0;
+    Ok(
+        json!({"pure_rust":pure,"vendor_passive":vendor,"normal":restored,
+        "active_filter_agrees":equal,"live_access":false,"rf_verified":verified,"source_authenticated":false}),
+    )
+}
+
+#[test]
+fn rejects_mismatched_queue_slots() {
+    for (old, new) in [
+        ("QUEUE 2 63 63", "QUEUE 2 63 31"),
+        ("QUEUE 1", "QUEUE 2"),
+        ("MATCH 1 0", "MATCH 1 1"),
+        ("PATH 2 20", "PATH 2 18"),
+    ] {
+        let log = PURE50.replacen(old, new, 1);
+        assert_ne!(log, PURE50);
+        assert!(replay("queue6", "queue6", &log, 50).is_err());
+    }
+    assert!(slos_rt::c6_queue::reference(&REF50.replace("IFACE 0", "IFACE 1")).is_none());
 }

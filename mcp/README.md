@@ -142,3 +142,7 @@ Read `slos_c6_verify({}).rx_v48` for the [C6 results](../verification/v48/README
 ### 0.0.49
 
 Read `slos_c6_verify({}).rx_v49` for the [beacon comparison](../verification/v49/README.md). `pure_rust` requires same-slot returns, FCS and channel matches. `vendor_passive` reports callback counts without independent FCS. `adjusted_window_differences` compares the second Rust RX window with the two vendor listening snapshots. These differences do not establish causation. No live device, target SSID or credentials are available to MCP.
+
+### 0.0.50
+
+Read `slos_c6_verify({}).rx_v50` for [the queue and filter trial](../verification/v50/README.md). `pure_rust.queues` exposes four publication and restoration checks. `active_filter_agrees` compares the active masked field alone. `vendor_passive.interface_histogram[k]` counts the exact four-bit mask k. Index 8 denotes interface 3 alone. Only pure Rust target frames can set this trial's `rf_verified` flag.

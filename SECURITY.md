@@ -1,6 +1,6 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.49 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+SLOS 0.0.50 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 
@@ -202,3 +202,7 @@ The auto6 and swap6 SLOS RAM builds require separate channel 6 RX, clock, gain a
 ### 0.0.49
 
 Use the beacon6 RAM build only after channel 6 RX, clock, gain and MAC approval. Verify the board and image before supplying the target network name through a private pipe. No password is required. A matching SSID does not authenticate the source. Do not retain raw frames. The [standalone passive comparator](comparisons/c6-beacon/README.md) requires separate authorization for vendor PHY initialization, possible calibration emissions and temporary flash replacement. Always restore and verify all bytes and ordinary SLOS.
+
+### 0.0.50
+
+The queue6 RAM image requires approval for channel 6 RX, clocks, gain, queue and receive filter tests. Publish a fixed local queue only with RX stopped. Restore the saved filter before reset and verify quiescence before examining retired memory. Use a trusted local USB connection and private network name input only. The isolated vendor run requires separate calibration and flash authorization with full backup and readback checks. Neither path exports raw wireless frames.

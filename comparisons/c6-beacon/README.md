@@ -1,6 +1,6 @@
 # C6 · 被动信标对照
 
-本工程是独立的 GPL-3.0-only Rust 应用。使用 esp-radio 1.0.0-rc.0 和所依赖的乐鑫 Wi-Fi、PHY 库。依赖遵循各自许可。只复用 [Rust 信标解析](../../rt/src/beacon.rs) 和 [C6 只读采样](../../boards/xiao-c6/src/port/wifi/snapshot.rs)。普通 SLOS 未链接厂商库。参见[实测](../../verification/v49/README.md)。
+本工程是独立的 GPL-3.0-only Rust 应用。使用 esp-radio 1.0.0-rc.0 和所依赖的乐鑫 Wi-Fi、PHY 库。依赖遵循各自许可。只复用 [Rust 信标解析](../../rt/src/beacon.rs) 和 [C6 只读采样](../../boards/xiao-c6/src/port/wifi/snapshot.rs)。普通 SLOS 未链接厂商库。参见[实测](../../verification/v50/README.md)。
 
 ## 构建
 
@@ -15,8 +15,8 @@ cargo build --locked --release -p slos-probe --bin slos-beacon
 ## 实机边界
 
 - 仅在获准的自有网络和 XIAO ESP32-C6 上操作。临时 Flash 写入与初始化校准需要明确授权，可能产生校准信号和断电恢复风险。先确认 USB 身份、芯片、容量和保护状态，并在仓库外保存两份逐字节相同的全片备份及原件摘要。
-- 核对已加载镜像和可信 USB。将串口作为 `slos-beacon` 的唯一参数，用匿名标准输入管道提供一行目标网络名。不要提供口令。握手只识别协议，不提供硬件认证。等待 WAIT REF49 后请求 REFB?，确认 READY REF49 才传入长度和补零的 32 字节。每次启动只接收一次。
-- 固定信道 6，不主动扫描或关联。仅对目标信标保留计数、最小与最大报告长度、信道估计标志计数和接口标志按位或。忽略其他帧，不保存载荷和身份。CHECK 0–4 顺序为初始化、选频、开启后两次、关闭后。各行与共享采样字段顺序一致，省略时间，追加三组 MAC 策略掩码。TARGET 行后必须有 END REF49。
+- 核对已加载镜像和可信 USB。将串口作为 `slos-beacon` 的唯一参数，用匿名标准输入管道提供一行目标网络名。不要提供口令。握手只识别协议，不提供硬件认证。等待 WAIT REF50 后请求 REFB?，确认 READY REF50 才传入长度和补零的 32 字节。每次启动只接收一次。
+- 固定信道 6，不主动扫描或关联。仅对目标信标保留计数、最小与最大报告长度、信道估计标志计数、接口标志按位或及 16 种组合计数。忽略其他帧，不保存载荷和身份。CHECK 0–4 顺序为初始化、选频、开启后两次、关闭后。各行与共享采样字段顺序一致，省略时间，追加三组 MAC 策略掩码。每个 CHECK 后跟一行 FILTER，保留偏移 0xe4 的被动接收掩码读数和 0xc40 的位 2。TARGET 后跟 IFACE 0 和 16 个互斥计数，再以 END REF50 结束。主机复核总数与按位或。
 - 无论结果如何均恢复完整原片，读回全部字节核验，随后加载普通 SLOS 验证。不得将备份、凭据、固件或厂商库提交到仓库。
 
 **English** · Passive channel 6 reference only. No association or password. Use separate authorization, matching full backups and verified recovery.

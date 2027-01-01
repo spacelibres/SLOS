@@ -2545,4 +2545,65 @@ theorem target49_progress (remaining n : ℕ) (h : n+2 ≤ remaining) :
 #print axioms target49_row
 #print axioms target49_progress
 
+-- Only the passive receive projection may change. Model the exact 32-bit RMW.
+def rxMask50 : BitVec 32 := 0x2038f
+def rxSelect50 (x : BitVec 32) : BitVec 32 := (x &&& ~~~rxMask50) ||| 0x20000
+
+theorem queue50_keep (x : BitVec 32) :
+    rxSelect50 x &&& ~~~rxMask50 = x &&& ~~~rxMask50 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have incl : (0x20000 : BitVec 32) &&& rxMask50 = 0x20000 := by decide
+  have h := congrArg (fun z : BitVec 32 => z.getLsbD i) incl
+  simp only [rxSelect50, BitVec.getLsbD_and, BitVec.getLsbD_or,
+    BitVec.getLsbD_not, decide_eq_true hi, Bool.true_and] at h ⊢
+  cases hm : rxMask50.getLsbD i <;>
+    cases hs : (0x20000 : BitVec 32).getLsbD i <;> simp_all
+
+theorem queue50_passive (x : BitVec 32) :
+    rxSelect50 x &&& rxMask50 = 0x20000 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have incl : (0x20000 : BitVec 32) &&& rxMask50 = 0x20000 := by decide
+  have h := congrArg (fun z : BitVec 32 => z.getLsbD i) incl
+  simp only [rxSelect50, BitVec.getLsbD_and, BitVec.getLsbD_or,
+    BitVec.getLsbD_not, decide_eq_true hi, Bool.true_and] at h ⊢
+  cases hm : rxMask50.getLsbD i <;>
+    cases hs : (0x20000 : BitVec 32).getLsbD i <;> simp_all
+
+theorem queue50_restore (x : BitVec 32) :
+    ((rxSelect50 x &&& ~~~rxMask50) ||| (x &&& rxMask50)) = x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have incl : (0x20000 : BitVec 32) &&& rxMask50 = 0x20000 := by decide
+  have h := congrArg (fun z : BitVec 32 => z.getLsbD i) incl
+  simp only [rxSelect50, BitVec.getLsbD_and, BitVec.getLsbD_or,
+    BitVec.getLsbD_not, decide_eq_true hi, Bool.true_and] at h ⊢
+  cases hm : rxMask50.getLsbD i <;>
+    cases hs : (0x20000 : BitVec 32).getLsbD i <;> simp_all
+
+theorem queue50_readiness (ctl base last ready next head : ℕ)
+    (a : ctl ≤ 1) (b : base ≤ 1) (c : last ≤ 1) (d : ready ≤ 1)
+    (e : next ≤ 1)
+    (h : ctl + 2*base + 4*last + 8*ready + 16*next + 32*head = 63) :
+    ctl = 1 ∧ base = 1 ∧ last = 1 ∧ ready = 1 ∧ next = 1 ∧ head = 1 := by omega
+
+theorem queue50_slots (i : ℕ) (h : i < 10) :
+    171 < 172+i ∧ 172+i < 231 ∧ 172+i < 259 := by omega
+
+theorem queue50_histogram (a b c d : ℕ)
+    (ha : a ≤ 1) (hb : b ≤ 1) (hc : c ≤ 1) (hd : d ≤ 1) :
+    a+2*b+4*c+8*d < 16 ∧ (a+2*b+4*c+8*d = 8 ↔ a=0 ∧ b=0 ∧ c=0 ∧ d=1) := by omega
+
+theorem queue50_all (total onlyThree other : ℕ)
+    (h : total = onlyThree + other) (heq : onlyThree = total) : other = 0 := by omega
+
+#print axioms queue50_keep
+#print axioms queue50_passive
+#print axioms queue50_restore
+#print axioms queue50_readiness
+#print axioms queue50_slots
+#print axioms queue50_histogram
+#print axioms queue50_all
+
 end SLOS

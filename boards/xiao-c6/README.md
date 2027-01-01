@@ -1,6 +1,6 @@
-# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.49
+# Seeed Studio XIAO ESP32-C6 · SLOS 0.0.50
 
-[实测与边界](../../verification/v49/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
+[实测与边界](../../verification/v50/README.md) · [寄存器和所有权](PORT.md) · [GPL-3.0-only](LICENSE)
 
 高性能核负责 1 kHz D0 ADC、定时中断和 USB。低功耗核独立核对每笔序号及数据，两个核在同一时刻运行。默认模式不启动数字窗口采样。五个分频窗口和路径实验中完成的七个窗口均为零，保持 `rf=0`。S3 的权限和任务切换机制尚未移植到 C6。
 
@@ -11,6 +11,8 @@ cycle-lab 仅限 XIAO ESP32-C6，GPIO3 和 GPIO14 必须留给板载开关。先
 For the two-bank test, build with `--features handoff-lab`, wait 8.5 seconds after the RAM load and run `slos-c6 $port --handoff`. Read [the handoff contract](PORT.md) first. Use a new boot per trial. Require the final 2,048-frame audit too. The dedicated image permits one local read of four batches per profile and two recovery windows after two public report reads. Only use a trusted USB connection. The probe prints aggregates and leaves the antenna switch alone.
 
 0.0.28 的 handoff-lab 启动 LP 后运行 8 组数字采集和 6 组合成对照。只发送核对报告。D0 启动前结束队列试验。压力测试会刻意停读并丢弃新批次。
+
+queue6-lab 在启动前端前挂接接收队列，用相同的接收配置比较默认和被动过滤。须事先确认信道 6 只收、时钟、增益、队列及接收过滤权限。仅通过可信 USB 传入目标网络名，结束后恢复普通 SLOS。
 
 beacon6-lab 用运行时目标网络名核验单频信标。须先确认只收、接收时钟、增益和 MAC 许可。仅用 RAM，结束恢复普通 SLOS。[被动对照](../../comparisons/c6-beacon/README.md)使用独立授权和独立镜像。
 
@@ -80,6 +82,7 @@ try {
 | Board build option | Probe argument | Acceptance |
 | --- | --- | --- |
 | default | none or `--soak` | 32 or 2,048 ADC frames, HP/LP progress, host interval and CRC checks |
+| `--features queue6-lab` | `--queue6` | Confirm RX, clock, gain, queue and filter approval. Use RAM and private SSID stdin within 60 s. Restore ordinary SLOS. |
 | `--features beacon6-lab` | `--beacon6` | Pass one private SSID line through stdin within 60 s of RAM load. No password. Verify the target and obtain RX approval first. |
 | `--features auto6-lab` | `--auto6` | Preserve automatic control first. Obtain channel 6 RX, clock, gain and MAC approval. |
 | `--features swap6-lab` | `--swap6` | Reverse the order on another RAM load under the same approval. Restore ordinary SLOS. |
@@ -142,6 +145,8 @@ XIAO ESP32-C6 専用の RAM 試験です。HP が D0 を取得し、LP が各サ
 cycle-lab はアンテナ切替と循環書き込みを比較します。各窓の最後の 1 周だけを集計し、RF 受信は未確認です。
 
 handoff-lab では HP から LP に集計値を転送し、停止と復帰を検査します。6 組の合成入力は受信データと区別します。
+
+queue6-lab は受信前にキューを設定し、フィルターの復元を確認します。事前許可を得て RAM のみで試験します。
 
 beacon6-lab は標準入力からネットワーク名のみ受け取ります。受信許可を確認し、試験後は通常版へ戻します。
 

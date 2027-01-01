@@ -49,6 +49,7 @@ static MATCHES: AtomicU32 = AtomicU32::new(0);
 static MIN: AtomicU32 = AtomicU32::new(u32::MAX);
 static MAX: AtomicU32 = AtomicU32::new(0);
 static ESTIMATE: AtomicU32 = AtomicU32::new(0);
+static BUCKETS: [AtomicU32; 16] = [const { AtomicU32::new(0) }; 16];
 static INTERFACES: AtomicU32 = AtomicU32::new(0);
 
 fn receive(packet: PromiscuousPkt<'_>) {
@@ -69,14 +70,13 @@ fn receive(packet: PromiscuousPkt<'_>) {
     MIN.fetch_min(meta.sig_len, SeqCst);
     MAX.fetch_max(meta.sig_len, SeqCst);
     ESTIMATE.fetch_add(u32::from(meta.rx_channel_estimate_info_vld != 0), SeqCst);
-    INTERFACES.fetch_or(
-        meta.rxmatch0 | (meta.rxmatch1 << 1) | (meta.rxmatch2 << 2) | (meta.rxmatch3 << 3),
-        SeqCst,
-    );
+    let set = meta.rxmatch0 | (meta.rxmatch1 << 1) | (meta.rxmatch2 << 2) | (meta.rxmatch3 << 3);
+    BUCKETS[set as usize].fetch_add(1, SeqCst);
+    INTERFACES.fetch_or(set, SeqCst);
     MATCHES.fetch_add(1, SeqCst);
 }
 
-// Read only the same three policy projections as the RAM image.
+// Keep the legacy projections separate from the passive filter.
 fn checkpoint(stage: usize, usb: &mut Console) {
     let row = snapshot::sample(0);
     let policy = if row[10] == 1 {
@@ -94,6 +94,15 @@ fn checkpoint(stage: usize, usb: &mut Console) {
         write!(usb, " {value}").unwrap();
     }
     writeln!(usb).unwrap();
+    assert_eq!(row[10], 1);
+    // SAFETY: read-only, aligned RX fields, clocks verified by snapshot.
+    let (filter, ctrl) = unsafe {
+        (
+            core::ptr::without_provenance::<u32>(0x600a40e4).read_volatile() & 0x2038f,
+            core::ptr::without_provenance::<u32>(0x600a4c40).read_volatile() & 4,
+        )
+    };
+    writeln!(usb, "FILTER {stage} {filter} {ctrl}").unwrap();
     usb.end();
 }
 
@@ -129,6 +138,11 @@ fn measure(wifi: &mut WifiController<'_>, usb: &mut Console) -> Result<(), u8> {
         INTERFACES.load(SeqCst)
     )
     .unwrap();
+    write!(usb, "IFACE 0").unwrap();
+    for bucket in &BUCKETS {
+        write!(usb, " {}", bucket.load(SeqCst)).unwrap();
+    }
+    writeln!(usb).unwrap();
     usb.end();
     Ok(())
 }
@@ -152,7 +166,7 @@ fn main() -> ! {
     let mut beat = Instant::now();
     while pos < token.len() {
         if beat.elapsed() > Duration::from_millis(250) {
-            let _ = usb.write(b"WAIT REF49\n");
+            let _ = usb.write(b"WAIT REF50\n");
             let _ = usb.flush();
             beat = Instant::now();
         }
@@ -163,7 +177,7 @@ fn main() -> ! {
 
     if &token == b"REFB?" {
         let mut usb = Console(usb);
-        writeln!(usb, "READY REF49").unwrap();
+        writeln!(usb, "READY REF50").unwrap();
         usb.end();
 
         let mut packet = [0; 33];
@@ -193,7 +207,7 @@ fn main() -> ! {
                 v.store(0, SeqCst)
             }
             match result {
-                Ok(()) => writeln!(usb, "END REF49").unwrap(),
+                Ok(()) => writeln!(usb, "END REF50").unwrap(),
                 Err(code) => writeln!(usb, "FAIL {code}").unwrap(),
             }
             usb.end();

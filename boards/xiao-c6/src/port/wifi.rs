@@ -1,6 +1,8 @@
 //! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX or RF calibration. Only synth-lab changes the divider.
 #[cfg(feature = "phy-lab")]
 mod front;
+#[cfg(feature = "queue6-lab")]
+mod queue;
 mod rx;
 #[cfg(feature = "ref6-lab")]
 mod snapshot;
@@ -114,6 +116,8 @@ fn run(
     }
     #[cfg(not(feature = "tap6-lab"))]
     let chain = rx::Chain::prepare(bank);
+    #[cfg(feature = "queue6-lab")]
+    let pending = queue::Pending::publish(chain.address() & 0xfffff, r);
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1, bank == 0);
     #[cfg(feature = "split6-lab")]
@@ -170,7 +174,7 @@ fn run(
         match r[88] {
             6..=12 => 5,
             13..=17 => 3,
-            18 => 5,
+            18..=20 => 5,
             p => p,
         },
     );
@@ -211,8 +215,13 @@ fn run(
         }
         rx::Chain::prepare(bank)
     };
-    if r[4] == 1 && read(RX_NEXT) == 0 && read(EVENTS) == 0 {
+    #[cfg(feature = "queue6-lab")]
+    let can_arm = pending.configure(r);
+    #[cfg(not(feature = "queue6-lab"))]
+    let can_arm = read(RX_NEXT) == 0;
+    if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
+        #[cfg(not(feature = "queue6-lab"))]
         write(RX_BASE, 0x800000 | ptr);
         r[6] = read(RX_BASE);
         delay(5);
@@ -226,6 +235,10 @@ fn run(
             delay(10);
             r[8] = read(RX_CTL);
             r[9] = read(RX_NEXT);
+            #[cfg(feature = "queue6-lab")]
+            {
+                r[176] = pending.observe();
+            }
             if r[8] == 0x80000000 && r[9] == ptr {
                 #[cfg(feature = "phy-lab")]
                 {
@@ -329,6 +342,10 @@ fn run(
             }
         }
     }
+    #[cfg(feature = "queue6-lab")]
+    {
+        r[177] = pending.observe();
+    }
     // READY stays asserted after withdrawing the request. Reset MAC and
     // verify the empty descriptor registers before accessing the buffers.
     write(RX_CTL, 0);
@@ -336,6 +353,8 @@ fn run(
     if read(RX_CTL) == 0 {
         r[3] |= 2;
     }
+    #[cfg(feature = "queue6-lab")]
+    pending.withdraw(r);
     #[cfg(feature = "cold6-lab")]
     {
         #[cfg(feature = "meter6-lab")]
@@ -393,6 +412,8 @@ fn run(
     if read(RX_CTL) != 0 {
         return;
     }
+    #[cfg(feature = "queue6-lab")]
+    pending.verify_reset(r);
     r[15] = 1;
     let status = chain.retire(target);
     #[cfg(feature = "beacon6-lab")]
@@ -470,7 +491,9 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "beacon6-lab") {
+            let first = if cfg!(feature = "queue6-lab") {
+                19
+            } else if cfg!(feature = "beacon6-lab") {
                 17
             } else if cfg!(feature = "swap6-lab") {
                 15
