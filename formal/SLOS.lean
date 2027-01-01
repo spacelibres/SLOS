@@ -3274,4 +3274,30 @@ theorem rx71_bound (acquired : ℕ) (h : acquired ≤ 3) :
 #print axioms rx71_off
 #print axioms rx71_bound
 
+-- Only bit 29 changes. The arithmetic model does not imply RF lock.
+theorem agc72_clear (upper lower : ℕ) (hu : upper < 4) (hl : lower < 536870912) :
+    let inhibited := 1073741824*upper + 536870912 + lower
+    let released := inhibited - 536870912
+    inhibited < 4294967296 ∧ released/1073741824 = upper ∧
+    (released/536870912)%2 = 0 ∧ released%536870912 = lower ∧
+    released + 536870912 = inhibited := by
+  omega
+
+theorem agc72_view (upper code lower : ℕ) (hc : code < 128) (hl : lower < 4096) :
+    let w := 524288*upper + 4096*code + lower
+    w/4096%128 = code ∧ (w/4096%128 < 70 ↔ code ≤ 69) := by
+  omega
+
+theorem agc72_counts (n changes below held : ℕ) (hn : n < 7500)
+    (hc : changes < n) (hb : below ≤ n) (hh : held ≤ n) :
+    changes+1 < n+1 ∧ below+1 ≤ n+1 ∧ held+1 ≤ n+1 ∧ n+1 ≤ 7500 := by
+  omega
+
+theorem agc72_gate : (241:ℕ) - 2^6 = 177 ∧ (100:ℕ) - 2^5 = 68 := by decide
+
+#print axioms agc72_clear
+#print axioms agc72_view
+#print axioms agc72_counts
+#print axioms agc72_gate
+
 end SLOS

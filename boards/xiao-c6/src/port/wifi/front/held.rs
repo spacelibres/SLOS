@@ -80,6 +80,29 @@ impl HeldRx {
             held.release();
             panic!("RX selector readback");
         }
+        #[cfg(feature = "track6-lab")]
+        if profile == 24 {
+            // Match only the inhibit field. Keep PBUS under manual ownership.
+            let stopped = || {
+                mac(RX_CTL) == 0
+                    && power().rf_pwc().read().bits() >> 28 == 14
+                    && read(super::LATCH) & (1 << 23) == 0
+            };
+            if stopped() && held.1.is_some() {
+                change(GAIN, INHIBIT, 0);
+                delay(5);
+            }
+            if !stopped()
+                || held.1.is_none()
+                || sample()
+                    != (slos_rt::c6_agc_watch::gate(true)
+                        | (selected[0] << 18)
+                        | (selected[1] << 9))
+            {
+                change(GAIN, INHIBIT, INHIBIT);
+                ERROR.store(24, core::sync::atomic::Ordering::Relaxed);
+            }
+        }
         held
     }
 
@@ -88,6 +111,12 @@ impl HeldRx {
             return;
         };
         assert_eq!(mac(RX_CTL), 0);
+        #[cfg(feature = "track6-lab")]
+        {
+            change(GAIN, INHIBIT, INHIBIT);
+            delay(5);
+            assert_ne!(read(GAIN) & INHIBIT, 0);
+        }
         change(CLOCK, RX_CLOCKS, RX_CLOCKS);
         pair([0, 0]);
         #[cfg(feature = "rfsel6-lab")]

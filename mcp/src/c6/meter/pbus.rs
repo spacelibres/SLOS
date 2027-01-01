@@ -55,7 +55,7 @@ fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result
     let host = host
         .lines()
         .map(|v| match v {
-            "WITNESS MISS" if version == 70 => Ok(json!({"observed":false})),
+            "WITNESS MISS" if matches!(version, 70 | 72) => Ok(json!({"observed":false})),
             _ => hold::witness(v),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -119,6 +119,36 @@ fn refuse_reordered_windows_and_mismatched_control_reads() {
     }
     verify71().unwrap();
 }
+const TRACK: &str = include_str!("../../../../verification/v72/c6-track6.txt");
+pub(in crate::c6) fn verify72() -> Result<Value> {
+    let mut out = check(
+        "track6",
+        72,
+        TRACK,
+        include_str!("../../../../verification/v72/host-track6.txt"),
+        include_str!("../../../../verification/v72/track6-normal.txt"),
+    )?;
+    let r = &out["pure_rust"]["routes"];
+    let same = (5..10).all(|i| r[i]["pbus"] == r[i + 5]["pbus"]);
+    out["same_active_routes"] = json!(same);
+    Ok(out)
+}
+
+#[test]
+fn reject_damaged_agc_watch() {
+    for (a, b) in [
+        ("AGCW 1 7500", "AGCW 1 7499"),
+        ("AGCW 2 7500 127", "AGCW 2 7500 126"),
+        ("0 0 7500\nAGCW 2", "0 0 0\nAGCW 2"),
+        ("PBUS 5 32959", "PBUS 5 32768"),
+        ("PHY 1 177 177", "PHY 1 241 241"),
+    ] {
+        let log = TRACK.replace("\r\n", "\n");
+        assert!(log.contains(a));
+        assert!(replay("track6", "track6", &log.replacen(a, b, 1), 72).is_err());
+    }
+}
+
 const AUX: &str = include_str!("../../../../verification/v71/c6-aux6.txt");
 const CFG: &str = include_str!("../../../../verification/v71/c6-cfg6.txt");
 pub(in crate::c6) fn verify71() -> Result<Value> {

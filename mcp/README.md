@@ -4,6 +4,8 @@
 
 ## C6 接收开关
 
+`slos_c6_verify({}).agc_watch_v72` 核验[四窗记录](../verification/v72/README.md)。`pure_rust.agc_watch` 按窗口列出观测数、最小、最大、首值、末值、相邻变化次数、低于 70 的次数和禁止位为 1 的次数。`same_active_routes` 比较两活动窗口的五对 PBUS 记录。主机漏检独立标记为 `observed=false`。
+
 `slos_c6_verify({}).rx_switch_v71` 分别复核[两次 RAM 实测](../verification/v71/README.md)及普通固件恢复记录。`same_intermediate_routes` 比较 aux6 后一活动窗口和 cfg6 前一活动窗口的五组端口快照。参数来自镜像静态字段，未做模拟校准。
 
 ## C6 单独启用射频接收选择

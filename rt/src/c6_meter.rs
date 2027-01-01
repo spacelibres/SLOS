@@ -255,10 +255,13 @@ pub fn trace_for_mode(
         || !(250000..=250100).contains(&elapsed)
         || polls == 0
         || tail > 0x3ffff
-        || (if matches!(mode, "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6")
-            && matches!(i, 1 | 2)
+        || (if matches!(
+            mode,
+            "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
+        ) && matches!(i, 1 | 2)
         {
-            field(2)? != 241 || Some(tail) != crate::c6_gain_plan::for_window(mode, i)
+            field(2)? != crate::c6_agc_watch::gate(mode == "track6" && i == 2)
+                || Some(tail) != crate::c6_gain_plan::for_window(mode, i)
         } else {
             field(2)? == 241 && (i != 2 || tail != 201472)
         })
@@ -321,7 +324,7 @@ pub fn transfer48(
         || r[3] != gates[4]
         || r[4] != 0
         || r[6] != gates[5]
-        || (cold.trial.samples[i][0].control == 100
+        || (matches!(cold.trial.samples[i][0].control, 100 | 68)
             && (r[9] != cold.trial.samples[i][0].selectors
                 || r[10] != 0
                 || r[12] != r[9]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.72 · 2027-01-02
+
+- 中文 · [C6 增益控制对照](verification/v72/README.md)固定接收选择，单独切换增益禁止位，增加逐窗统计与 MCP 回放。四窗状态码均为 127，MAC 未归还帧。
+- English · Held the C6 receiver selectors fixed while changing AGC inhibition. Added per-window statistics and MCP replay. The observed code stayed at 127 and no frame returned.
+- 日本語 · C6 の受信設定を固定して AGC 抑止ビットを切り替え、区間別集計と MCP 再検証を追加しました。観測値は 127 のままで受信は 0 件でした。
+
 ## 0.0.71 · 2027-01-02
 
 - 中文 · [C6 接收开关](verification/v71/README.md)增加 4.2、0.2 的只收控制和有界撤回。实机分别验证两步并恢复，两次均未归还无线帧。

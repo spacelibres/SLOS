@@ -540,6 +540,7 @@ fn main() -> Result<()> {
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
         Some("--aux6") => "aux6",
+        Some("--track6") => "track6",
         Some("--cfg6") => "cfg6",
         Some("--rfsel6") => "rfsel6",
         Some("--pbus6") => "pbus6",
@@ -599,7 +600,7 @@ fn main() -> Result<()> {
     }
     let rfpath = image_mode == "rfpath6";
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
-    let switches = matches!(image_mode, "aux6" | "cfg6" | "rfsel6");
+    let switches = matches!(image_mode, "aux6" | "cfg6" | "rfsel6" | "track6");
     let pbus = switches || image_mode == "pbus6";
     let gaincode = pbus || image_mode == "gaincode6";
     let digital = iq || gaincode || image_mode == "bbread6";
@@ -759,6 +760,19 @@ fn main() -> Result<()> {
         }
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
+    }
+    if image_mode == "track6" {
+        for i in 0..4u8 {
+            let cmd = [b'S', b'7', b'2', b'A', b'0' + i];
+            let line = request(p, &cmd)?;
+            println!("{line}");
+            if request(p, &cmd)? != line || slos_rt::c6_agc_watch::parse(&line, i.into()).is_none()
+            {
+                return Err("invalid AGC watch".into());
+            }
+        }
+    } else if mode != "stall" && request(p, b"S72A0")? != "DENY" {
+        return Err("unexpected AGC watch".into());
     }
     if !pbus && mode != "stall" && request(p, b"S6900")? != "DENY" {
         return Err("unexpected PBUS access".into());

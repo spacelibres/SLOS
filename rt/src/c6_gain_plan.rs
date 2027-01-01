@@ -173,7 +173,7 @@ pub fn running(line: &str, i: usize) -> Option<c6_analog::Pair> {
 }
 pub fn for_window(mode: &str, window: usize) -> Option<u32> {
     expected(
-        if matches!(mode, "rfsel6" | "aux6" | "cfg6") && window == 2 {
+        if matches!(mode, "rfsel6" | "aux6" | "cfg6" | "track6") && window == 2 {
             1
         } else {
             window

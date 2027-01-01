@@ -185,7 +185,7 @@ fn mask(a: [u32; 6], b: [u32; 6]) -> u32 {
     bits
 }
 impl Ends {
-    pub(in crate::port::wifi) fn new(row: &mut [u32], _held: bool) -> Self {
+    pub(in crate::port::wifi) fn new(row: &mut [u32], _held: bool, _tracking: bool) -> Self {
         let before = end_fields();
         #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
         {
@@ -201,13 +201,27 @@ impl Ends {
             #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]
             previous: before,
             #[cfg(feature = "auto6-lab")]
-            expected_gate: if _held { 0xf1 } else { 0x81 },
+            expected_gate: if _held {
+                slos_rt::c6_agc_watch::gate(_tracking)
+            } else {
+                0x81
+            },
         }
     }
     pub(in crate::port::wifi) fn poll(&mut self, us: u32, row: &mut [u32]) {
         // Exactly 7,500 deadlines in the first 240 ms. No retries after RX stop.
         if row[0] >= 7500 || us < (row[0] + 1) * 32 {
             return;
+        }
+        #[cfg(feature = "track6-lab")]
+        {
+            use slos_rt::c6_agc_watch::{BASE, WORDS, push};
+            let k = BASE - 231;
+            push(
+                (&mut row[k..k + WORDS]).try_into().unwrap(),
+                read(0x600a708c),
+                read(super::GAIN) & (1 << 29) != 0,
+            );
         }
         let v = end_fields();
         #[cfg(any(feature = "quiet6-lab", feature = "split6-lab"))]

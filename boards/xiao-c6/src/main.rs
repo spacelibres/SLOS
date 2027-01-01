@@ -19,6 +19,10 @@ mod port;
         feature = "mac-lab",
         any(feature = "dump-lab", feature = "usb-lab", feature = "stall-lab")
     ),
+    all(
+        feature = "track6-lab",
+        any(feature = "aux6-lab", feature = "cfg6-lab")
+    ),
     all(feature = "aux6-lab", feature = "cfg6-lab"),
     all(feature = "sync6-lab", feature = "buf6-lab"),
     all(feature = "live6-lab", feature = "hold6-lab"),
@@ -174,6 +178,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "track6-lab") {
+    "track6"
 } else if cfg!(feature = "cfg6-lab") {
     "cfg6"
 } else if cfg!(feature = "aux6-lab") {
@@ -488,7 +494,9 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "cfg6-lab") {
+                if cfg!(feature = "track6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " track6\n").as_bytes()
+                } else if cfg!(feature = "cfg6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " cfg6\n").as_bytes()
                 } else if cfg!(feature = "aux6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " aux6\n").as_bytes()
@@ -1002,6 +1010,16 @@ fn main() -> ! {
                 let i = usize::from(cmd[4] - b'0');
                 write!(tx, "RXIQ {i}").unwrap();
                 for v in &wifi[i][slos_rt::c6_iq_trial::BASE..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
+            }
+            #[cfg(feature = "track6-lab")]
+            [b'S', b'7', b'2', b'A', b'0'..=b'3'] => {
+                use slos_rt::c6_agc_watch::{BASE, WORDS};
+                let i = usize::from(cmd[4] - b'0');
+                write!(tx, "AGCW {i}").unwrap();
+                for v in &wifi[i][BASE..BASE + WORDS] {
                     write!(tx, " {v}").unwrap();
                 }
                 writeln!(tx).unwrap();
