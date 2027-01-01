@@ -95,6 +95,34 @@ pub struct Session {
     pub nonce: u32,
 }
 impl Session {
+    /// Carry an application payload on the private pair subnet. No forwarding.
+    pub fn datagram(&self, reply: bool, body: &[u8], out: &mut [u8; SIZE]) -> Option<usize> {
+        if body.len() > SIZE - HEADER {
+            return None;
+        }
+        let client = (self.sta, CLIENT, PORT);
+        let server = (self.ap, SERVER, PORT);
+        Some(if reply {
+            emit(out, server, client, body)
+        } else {
+            emit(out, client, server, body)
+        })
+    }
+    pub fn payload<'a>(&self, reply: bool, frame: &'a [u8]) -> Option<&'a [u8]> {
+        let d = parse(frame)?;
+        let (src, dst, from, to) = if reply {
+            (self.ap, self.sta, SERVER, CLIENT)
+        } else {
+            (self.sta, self.ap, CLIENT, SERVER)
+        };
+        (d.src == src
+            && d.dst == dst
+            && d.ip.src_addr == from
+            && d.ip.dst_addr == to
+            && d.ports.src_port == PORT
+            && d.ports.dst_port == PORT)
+            .then_some(d.body)
+    }
     pub fn request(&self, seq: u8, out: &mut [u8; SIZE]) -> usize {
         emit(
             out,
@@ -127,6 +155,9 @@ pub struct Server {
 impl Server {
     pub fn count(&self) -> u8 {
         self.count
+    }
+    pub fn peer(&self) -> Option<[u8; 6]> {
+        self.offered.filter(|_| self.leased)
     }
     pub fn leased(&self) -> bool {
         self.leased

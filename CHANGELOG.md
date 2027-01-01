@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.78 · 2027-01-02
+
+- 中文 · 新增[乐鑫 Wi-Fi 板级驱动](boards/esp-wifi/README.md)和通用收发接口。C6 经 WPA2 与 DHCP 接入 S3，32 个 D0 采样块全部回传一致。[双板实测与恢复](verification/v78/README.md)可由 MCP 离线复核。
+- English · Added the vendor-backed GP Wi-Fi port and verified 32 ADC block round trips between C6 and S3. Both boards were restored. The default RAM targets remain radio-free.
+- 日本語 · GP に無線送受信インターフェースを追加しました。C6 と S3 の間で ADC データ 32 ブロックの往復を確認し、両基板を復元しました。
+
 ## 0.0.77 · 2027-01-02
 
 - 中文 · [前端 ADC 切换顺序对照](verification/v77/README.md)在分频固定时比较两种先后顺序。控制字按预期恢复，两个候选分量始终为 −63，未收到可校验的无线帧。

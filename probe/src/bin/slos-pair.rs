@@ -1,4 +1,4 @@
-//! One session with the separate dual-board comparison. Pipe two private
+//! Probe the standalone comparison or SLOS vendor-backed Wi-Fi. Pipe two private
 //! lines via stdin. Only emit validated, anonymous status fields.
 use std::{
     io::{self, IsTerminal, Read},
@@ -27,6 +27,8 @@ fn main() -> Result<()> {
     let role = match std::env::args().nth(2).as_deref() {
         Some("ap") => "AP56",
         Some("sta") => "ST56",
+        Some("ap78") => "AP78",
+        Some("sta78") => "ST78",
         _ => return Err("ap or sta role required".into()),
     };
     let mut name = String::new();
@@ -61,6 +63,46 @@ fn main() -> Result<()> {
                 port.write_all(&data)?;
                 data.fill(0);
                 port.set_timeout(Duration::from_secs(30))?;
+                if role.ends_with("78") {
+                    use std::io::Write;
+                    let ap = role == "AP78";
+                    for i in 0..if ap { 4 } else { 5 } {
+                        let s = line(&mut port)?;
+                        let parts: Vec<_> = s.split_ascii_whitespace().collect();
+                        match (ap, i, parts.as_slice()) {
+                            (_, _, ["FAIL", code]) => {
+                                return Err(
+                                    format!("{role} failure {}", code.parse::<u8>()?).into()
+                                );
+                            }
+                            (true, 0, ["AP", "UP", "6"]) => println!("AP UP 6"),
+                            (true, 1, ["AP", "LEASE", "1"]) => println!("AP LEASE 1"),
+                            (false, 0, ["SCAN", "6", "1", r]) if r.parse::<i8>()? < 0 => {
+                                println!("SCAN 6 1 {}", r.parse::<i8>()?)
+                            }
+                            (false, 1, ["WPA2", "6", "1"]) => println!("WPA2 6 1"),
+                            (false, 2, ["DHCP", "4", "24", "1"]) => println!("DHCP 4 24 1"),
+                            (true, 2, ["AIR", "32", "1024", rx, tx, busy, "0"])
+                            | (false, 3, ["AIR", "32", "1024", rx, tx, busy, "0"]) => {
+                                let (rx, tx, busy) =
+                                    (rx.parse::<u32>()?, tx.parse::<u32>()?, busy.parse::<u32>()?);
+                                if rx < 32 || tx < 32 {
+                                    return Err("incomplete radio counts".into());
+                                }
+                                println!("AIR 32 1024 {rx} {tx} {busy} 0");
+                            }
+                            (true, 3, ["END", "AP78"]) | (false, 4, ["END", "ST78"]) => {
+                                println!("END {role}")
+                            }
+                            _ => return Err("invalid SLOS Wi-Fi receipt".into()),
+                        }
+                        io::stdout().flush()?;
+                        if ap {
+                            port.set_timeout(Duration::from_secs(110))?;
+                        }
+                    }
+                    return Ok(());
+                }
                 if role == "AP56" {
                     use std::io::Write;
                     for item in ["AP UP 6", "AP LEASE 1", "AP RX 16", "END AP56"] {

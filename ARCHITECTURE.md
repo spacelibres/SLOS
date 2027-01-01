@@ -1,4 +1,10 @@
-# SLOS 0.0.52 · 架构与兼容约定
+# SLOS 0.0.78 · 架构与兼容约定
+
+## 可选 Wi-Fi 构建
+
+[板级无线端口](boards/esp-wifi/README.md)通过 slos-gp 的 Ethernet 接口交换有界帧。无线示例由 esp-rtos 使用 TIMG0 支持厂商无线任务。C6 的 TIMG1 中断执行 SLOS RT Executive 和 Packetizer，ADC1 数据通过有界 Channel 与 Pipe 交给 GP。中断不等待无线应答。GP 负责超时、重传与回包校验。S3 运行独立 AP 服务。该构建共享地址空间，未验证双核时延隔离。
+
+下节描述普通双核 RAM 端口。两种构建分开链接，内核库不依赖厂商无线栈。
 
 ## 设计范围
 

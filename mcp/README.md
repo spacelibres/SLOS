@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 0.0.78 双板 Wi-Fi
+
+`slos_c6_verify({}).wifi_v78` 核对[实测摘要](../verification/v78/README.md)的扫描、WPA2、DHCP、双端完成标记、驱动统计与恢复记录。wifi_rx_tx_verified 表示厂商库路径通过了应用层往返。rf_iq_verified 和 live_access 均为 false。
+
 ## C6 接收开关
 
 `slos_c6_verify({}).adc_edge_v77` 按是否切换分别汇总[两组反向顺序实验](../verification/v77/README.md)。`baseline` 和 `pulsed` 分列两个窗口，原始控制读数在 `late.pure_rust.adc_edges` 与 `early.pure_rust.adc_edges`。

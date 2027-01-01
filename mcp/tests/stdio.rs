@@ -64,6 +64,14 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let wifi = &rx["wifi_v78"];
+    assert_eq!(wifi["vendor_library"], true);
+    assert_eq!(wifi["wifi_rx_tx_verified"], true);
+    assert_eq!(wifi["rf_iq_verified"], false);
+    assert_eq!(wifi["round_trips"], 32);
+    assert_eq!(wifi["samples"], 1024);
+    assert_eq!(wifi["restore_receipts"], true);
+
     let edge = &rx["adc_edge_v77"];
     for (k, order, writes) in [("baseline", [1, 2], 0), ("pulsed", [2, 1], 3)] {
         for (i, pos) in order.into_iter().enumerate() {

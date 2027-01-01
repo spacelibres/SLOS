@@ -9,6 +9,28 @@ fn session() -> Session {
     }
 }
 
+#[test]
+fn session_datagram_bounds_and_endpoints() {
+    let peer = session();
+    let mut bytes = [0; SIZE];
+    assert!(
+        peer.datagram(false, &[0; SIZE - HEADER + 1], &mut bytes)
+            .is_none()
+    );
+    for reply in [true, false] {
+        let body = [7; SIZE - HEADER];
+        let n = peer.datagram(reply, &body, &mut bytes).unwrap();
+        assert_eq!(peer.payload(reply, &bytes[..n]), Some(body.as_slice()));
+        assert!(peer.payload(!reply, &bytes[..n]).is_none());
+        assert!(peer.payload(reply, &bytes[..n - 1]).is_none());
+        bytes[5] ^= 1;
+        assert!(peer.payload(reply, &bytes).is_none());
+        bytes[5] ^= 1;
+        bytes[n - 1] ^= 1;
+        assert!(peer.payload(reply, &bytes).is_none());
+    }
+}
+
 fn dhcp(server: &mut Server, request: bool, addr: Ipv4Address) -> Option<DhcpMessageType> {
     let mut body = [0u8; 300];
     let empty = Ipv4Address::UNSPECIFIED;

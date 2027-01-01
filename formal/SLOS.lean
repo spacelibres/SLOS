@@ -3420,4 +3420,25 @@ theorem edge77_positions (i : ℕ) (hi : i=1 ∨ i=2) :
 #print axioms edge77_steps
 #print axioms edge77_positions
 
+-- SLOS GP radio. Arithmetic model only, independent of the vendor stack.
+theorem radio78_bounds (i : ℕ) (hi : i < 32) :
+    let first := 32*i+1
+    1 ≤ first ∧ first+31 ≤ 1024 ∧ first+31 < 32*(i+1)+1 := by omega
+
+theorem radio78_capacity :
+    let block := (9+32+1)*4
+    let payload := 16+block+4
+    payload = 188 ∧ payload + 42 ≤ 342 ∧ payload + 42 ≤ (1514 : ℕ)
+    ∧ 32*payload = 6016 := by decide
+
+theorem radio78_delivery (n s : ℕ) (h : s = n ∨ (0 < n ∧ s+1 = n))
+    (lim : s < 4294967295) :
+    let accepted := if s = n then n+1 else n
+    accepted = s+1 ∧ accepted ≤ 4294967295 ∧ n ≤ accepted ∧ accepted ≤ n+1 := by
+  split <;> omega
+
+#print axioms radio78_bounds
+#print axioms radio78_capacity
+#print axioms radio78_delivery
+
 end SLOS

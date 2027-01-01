@@ -1,6 +1,8 @@
 # Security boundary · 安全边界
 
-SLOS 0.0.52 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+The optional [0.0.78 Wi-Fi build](boards/esp-wifi/README.md) runs privileged vendor libraries and calibration, transmits over the air and requires flash. The test uses a single peer and temporary credentials supplied over trusted USB. Keep backups private. Check board identity, antenna and both full backups before writing. Restore and compare the whole flash after testing. The S3 linker reported a writable executable load segment. Do not use this build for untrusted workloads or sensitive ADC data. The following RAM restrictions describe the ordinary images.
+
+SLOS 0.0.78 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 

@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.78 Wi-Fi 双向收发](v78/README.md) · [C6 STA](v78/sta.txt) · [S3 AP](v78/ap.txt) · [恢复](v78/restore.txt)
+
 [0.0.77 C6 前端 ADC 切换顺序](v77/README.md) · [先对照](v77/c6-edge6.txt) · [先切换](v77/c6-flip6.txt)
 
 [0.0.76 C6 分频与增益对照](v76/README.md) · [自动](v76/c6-speed6.txt) · [手动](v76/c6-pace6.txt)

@@ -1,11 +1,13 @@
 ---
 name: slos
-description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimation or queue pressure, and interpret XIAO ESP32-S3 and ESP32-C6 evidence. 用于 SLOS 双核采集验证、降采样、背压和实机证据复核。
+description: Verify SpaceLibre SLOS Wi-Fi RX/TX receipts and dual-core Rust IQ delivery, analyze decimation or queue pressure, and interpret XIAO ESP32-S3 and ESP32-C6 evidence. 用于 SLOS 双核采集验证、降采样、背压和实机证据复核。
 ---
 
 # SLOS
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
+
+- **Wi-Fi RX/TX** — For application integration start with the [vendor-backed GP adapter](https://github.com/spacelibres/SLOS/blob/main/boards/esp-wifi/README.md). On 0.0.78 use `slos_c6_verify({}).wifi_v78` to check both recorded endpoints, 32 ADC block round trips, and restoration. This is an offline receipt check. Keep it separate from raw RF IQ, the ordinary RAM images and native PHY work. The Wi-Fi example needs a trusted USB link, a private test pair, antenna, permission for flash, calibration and transmission, and verified backups and recovery. Never include credentials in arguments or output.
 
 - **C6 ADC pulse** — Check `slos_c6_verify({}).adc_edge_v77` against the [ordered trials](https://github.com/spacelibres/SLOS/blob/main/verification/v77/README.md). Compare baseline and pulsed windows by intervention, independent of window order. Verify release and drift before interpreting candidate fields. Register timing cannot establish physical ADC conversion or receipt of a frame.
 
