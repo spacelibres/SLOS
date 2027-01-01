@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.34 · 2027-01-01
+
+- 中文 · XIAO C6 增加纯 Rust 接收前端开关对照、自动增益控制与信标校验。两次 RAM 启动均无描述符交还。补充 7 项 Lean 证明、MCP 和 Skill，修复 cycle-lab 编译错误。[实机记录](verification/v34/README.md)
+- English · Exercise C6 receive clocks, receiver bus and gain controls with MAC queues. Add beacon validation and read-only replay. Fix cycle-lab compilation. No wireless frames observed.
+- 日本語 · C6 の受信制御とビーコン検証を追加し、cycle-lab のビルドを修正しました。2 回の RAM 起動で無線受信は未確認です。
+
 ## 0.0.33 · 2027-01-01
 
 - 中文 · C6 新增纯 Rust 数字 MAC 初始化和双缓冲接收队列。两次 RAM 启动均确认硬件指针及复位，接收完成数为零。新增 8 项 Lean 证明和只读 MCP 回放。[实机记录](verification/v33/README.md)

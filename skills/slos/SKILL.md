@@ -7,6 +7,8 @@ description: Verify SpaceLibre SLOS dual-core Rust IQ delivery, analyze decimati
 
 Answer in the user's language. Start with `slos_info({})` to identify the local MCP build. Keep the source of every result visible.
 
+- **C6 receive controls** — Use `slos_c6_verify({}).front_v34` and the [v34 report](https://github.com/spacelibres/SLOS/blob/main/verification/v34/README.md). Arrays give off then on, for receiver controls on one board. There was no controlled AP. Separate descriptor returns, data FCS, beacon FCS and USB. Register checks alone establish neither tuning nor actual reception.
+
 - **C6 digital MAC** — Inspect `slos_c6_verify({}).wifi_v33` and [v33 evidence](https://github.com/spacelibres/SLOS/blob/main/verification/v33/README.md). Report readiness, returned descriptors and FCS counts separately from USB. Both boots had zero returns. Do not infer PHY, air RX/TX, AP or Wi-Fi 6 from queue pointers.
 
 - **C6 Wi-Fi data frames** — Inspect `slos_c6_verify({}).mac_v32` and [the v32 report](https://github.com/spacelibres/SLOS/blob/main/verification/v32/README.md). The embedded log reports a USB fixture with 64 non-QoS frames in each direction. Separate raw lengths from FCS and USB framing. Never infer air RX, air TX, ACK, association, 802.11ax or IQ from the MAC exercise. Normal firmware denies SLOSM.

@@ -1,5 +1,8 @@
-//! Exclusive C6 HP startup. Digital MAC clocks only. No TX, tuning or RF calibration.
+//! Exclusive C6 HP startup. Digital MAC and optional receive front end. No TX, tuning or RF calibration.
+#[cfg(feature = "phy-lab")]
+mod front;
 mod rx;
+const COUNT: usize = if cfg!(feature = "phy-lab") { 4 } else { 2 };
 use crate::now;
 use core::sync::atomic::{Ordering::SeqCst, fence};
 
@@ -39,7 +42,7 @@ fn pulse(sys: &esp32c6::modem_syscon::RegisterBlock) -> bool {
 }
 
 type Sys = esp32c6::modem_syscon::RegisterBlock;
-type Row = [u32; 20];
+type Row = [u32; 26];
 fn idle() -> bool {
     read(READY) == 0
         && read(RX_CTL) == 0x8000_0000
@@ -60,6 +63,8 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     }
     r[3] = 1;
     let chain = rx::Chain::prepare(bank);
+    #[cfg(feature = "phy-lab")]
+    let frontend = front::Front::start(sys, r[20] == 1);
     write(READY, 2);
     let t = now();
     while read(READY) & 1 == 0 && now() - t < 1000 {
@@ -83,8 +88,22 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
             r[8] = read(RX_CTL);
             r[9] = read(RX_NEXT);
             if r[8] == 0x80000000 && r[9] == ptr {
+                #[cfg(feature = "phy-lab")]
+                {
+                    r[21] = front::sample();
+                }
+                #[cfg(feature = "phy-lab")]
+                let mut next_check = 500;
                 let start = now();
                 while now() - start < 250_000 {
+                    #[cfg(feature = "phy-lab")]
+                    if now() - start >= next_check {
+                        if front::sample() != r[21] {
+                            break;
+                        }
+                        r[25] += 1;
+                        next_check += 1000;
+                    }
                     r[11] |= read(EVENTS);
                     if r[11] & (1 << 7) != 0 {
                         break;
@@ -95,6 +114,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
                 r[12] = read(RX_NEXT);
                 r[13] = read(RX_LAST);
                 r[14] = read(LAST_FULL);
+                #[cfg(feature = "phy-lab")]
+                {
+                    r[22] = front::sample();
+                }
             }
         }
     }
@@ -104,6 +127,10 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
     delay(10);
     if read(RX_CTL) == 0 {
         r[3] |= 2;
+    }
+    #[cfg(feature = "phy-lab")]
+    {
+        r[23] = u32::from(frontend.stop());
     }
     write(READY, 0);
     delay(10);
@@ -115,9 +142,11 @@ fn run(sys: &Sys, bank: usize, r: &mut Row) {
         return;
     }
     r[15] = 1;
-    r[16..19].copy_from_slice(&chain.retire());
+    let status = chain.retire();
+    r[16..19].copy_from_slice(&status[..3]);
+    r[24] = status[3];
 }
-pub fn start(mut feed: impl FnMut()) -> [Row; 2] {
+pub fn start(mut feed: impl FnMut()) -> [Row; COUNT] {
     // SAFETY: exclusive startup before LP, ADC or timer initialization.
     let (sys, lp, pmu, hp) = unsafe {
         (
@@ -127,7 +156,7 @@ pub fn start(mut feed: impl FnMut()) -> [Row; 2] {
             &*esp32c6::HP_SYS::ptr(),
         )
     };
-    let mut rows = [[0; 20]; 2];
+    let mut rows = [[0; 26]; COUNT];
     let clk = sys.clk_conf1();
     let force = sys.clk_conf1_force_on();
     let initial = clk.read().bits();
@@ -151,7 +180,11 @@ pub fn start(mut feed: impl FnMut()) -> [Row; 2] {
         return rows;
     }
     for (i, r) in rows.iter_mut().enumerate() {
-        r[0] = i as u32;
+        r[0] = (i % 2) as u32;
+        #[cfg(feature = "phy-lab")]
+        {
+            r[20] = u32::from(matches!(i, 1 | 2));
+        }
         // SAFETY: retain the existing FE and baseband gates. Add MAC
         // enable and force the corresponding digital gates for this run.
         unsafe {
@@ -162,7 +195,7 @@ pub fn start(mut feed: impl FnMut()) -> [Row; 2] {
         r[1] = clk.read().bits();
         r[2] = force.read().bits();
         if r[1] == GATES && r[2] == GATES {
-            run(sys, i, r);
+            run(sys, i % 2, r);
         }
         // SAFETY: exact restoration of the two exclusively owned clock words.
         unsafe {
@@ -177,7 +210,7 @@ pub fn start(mut feed: impl FnMut()) -> [Row; 2] {
                 && pmu.rf_pwc().read().bits() == radio
                 && hp.sram_usage_conf().read().bits() == owner,
         );
-        if r[15] != 1 || r[18] != 0 || r[19] != 1 {
+        if r[15] != 1 || r[18] != 0 || r[19] != 1 || (cfg!(feature = "phy-lab") && r[23] != 1) {
             break;
         }
         feed();

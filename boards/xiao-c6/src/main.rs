@@ -117,6 +117,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 }
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "phy-lab") {
+    "phy"
 } else if cfg!(feature = "wifi-lab") {
     "wifi"
 } else if cfg!(feature = "mac-lab") {
@@ -202,10 +204,29 @@ fn main() -> ! {
     wdt.enable();
     wdt.set_timeout(MwdtStage::Stage0, Duration::from_millis(1000));
     wdt.feed();
+    #[cfg(feature = "phy-lab")]
+    let _switch = {
+        use esp_hal::gpio::{Level, Output, OutputConfig};
+        let enable = Output::new(p.GPIO3, Level::Low, OutputConfig::default());
+        let t = now();
+        while now() - t < 100_000 {
+            core::hint::spin_loop()
+        }
+        let onboard = Output::new(p.GPIO14, Level::Low, OutputConfig::default());
+        let t = now();
+        while now() - t < 1000 {
+            core::hint::spin_loop()
+        }
+        assert!(enable.is_set_low() && onboard.is_set_low());
+        (enable, onboard)
+    };
     #[cfg(feature = "wifi-lab")]
     let wifi = port::wifi::start(|| wdt.feed());
     #[cfg(feature = "wifi-lab")]
-    assert!(wifi.iter().all(|r| r[15] == 1 && r[18] == 0 && r[19] == 1));
+    assert!(wifi.iter().all(|r| r[15] == 1
+        && r[18] == 0
+        && r[19] == 1
+        && (!cfg!(feature = "phy-lab") || r[23] == 1)));
     #[cfg(all(
         feature = "dump-lab",
         not(any(feature = "clock-lab", feature = "path-lab", feature = "sense-lab"))
@@ -464,10 +485,23 @@ fn main() -> ! {
         }
         pos = 0;
         match &cmd {
-            #[cfg(feature = "wifi-lab")]
+            #[cfg(feature = "phy-lab")]
+            b"SLOS1" | b"SLOS2" | b"SLOS3" | b"SLOS4" => {
+                let row = &wifi[usize::from(cmd[4] - b'1')];
+                tx.write_str("PHY").unwrap();
+                for v in &row[20..] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" WIFI").unwrap();
+                for v in &row[..20] {
+                    write!(tx, " {v}").unwrap();
+                }
+                tx.write_str(" rf=0\n").unwrap();
+            }
+            #[cfg(all(feature = "wifi-lab", not(feature = "phy-lab")))]
             b"SLOSI" | b"SLOSJ" => {
                 tx.write_str("WIFI").unwrap();
-                for v in &wifi[usize::from(cmd[4] == b'J')] {
+                for v in &wifi[usize::from(cmd[4] == b'J')][..20] {
                     write!(tx, " {v}").unwrap();
                 }
                 tx.write_str(" rf=0\n").unwrap();

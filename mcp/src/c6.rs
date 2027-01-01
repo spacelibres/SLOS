@@ -591,8 +591,49 @@ fn wifi_summary_requires_both_banks_and_usb_audit() {
     }
 }
 
+const FRONT: &str = include_str!("../../verification/v34/c6-phy.txt");
+const FRONT_AGAIN: &str = include_str!("../../verification/v34/c6-repeat.txt");
+fn front_lab(log: &str, source: &str) -> Result<Value> {
+    let mut lines = log.lines();
+    if lines.next() != Some("SLOS C6 0.0.34 phy 1000 rf=0") {
+        return Err("invalid PHY lab header");
+    }
+    let audit =
+        slos_rt::c6_wifi::verify_front(core::array::from_fn(|_| lines.next().unwrap_or_default()))
+            .ok_or("invalid C6 front end controls")?;
+    if lines.next() != Some(audit.to_string().as_str()) || audit.returned != [0, 0] {
+        return Err("inconsistent RX observations");
+    }
+    let usb = mac_summary(lines, source)?;
+    Ok(
+        json!({"source":source,"states":["off","on"],"checks":1000,"listen_us":audit.listen_us,
+    "returned":audit.returned,"data_fcs":audit.data,"beacon_fcs":audit.beacons,"usb":usb}),
+    )
+}
+#[test]
+fn front_replay() {
+    for log in [FRONT, FRONT_AGAIN] {
+        front_lab(log, "test").unwrap();
+        for token in [
+            "0.0.34",
+            "PHY 0",
+            "103153853",
+            "250 WIFI",
+            "FRONT",
+            "beacons=0,0",
+            "checks=1000",
+            "link=usb",
+            "failed=0",
+        ] {
+            assert!(front_lab(&log.replacen(token, "bad", 1), "test").is_err());
+        }
+        assert!(front_lab(&format!("{log}extra"), "test").is_err());
+    }
+}
 pub fn verify() -> Result<Value> {
     let mut report = check(ADC, LAB, STALL)?;
+    report["front_v34"] = json!({"trials":[front_lab(FRONT,"embedded verification/v34/c6-phy.txt")?,front_lab(FRONT_AGAIN,"embedded verification/v34/c6-repeat.txt")?],
+    "front_controls_verified":true,"phy_verified":false,"rf_verified":false,"over_air":false,"controlled_ap":false});
     report["wifi_v33"] = json!({"trials":[wifi_lab(WIFI,"embedded verification/v33/c6-wifi.txt")?,wifi_lab(REPEAT_WIFI,"embedded verification/v33/c6-repeat.txt")?],"digital_mac_ready":true,"phy_verified":false,"rf_verified":false,"over_air":false});
     report["mac_v32"] = mac_lab(MAC)?;
     report["domain_v31"] = domain::verify()?;

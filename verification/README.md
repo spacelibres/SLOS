@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.34 C6 接收前端与 MAC 对照](v34/README.md)
+
 [0.0.33 C6 数字 MAC 与接收队列](v33/README.md)
 
 [0.0.32 C6 802.11 数据帧 USB 收发](v32/README.md)

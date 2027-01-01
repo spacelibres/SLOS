@@ -64,6 +64,20 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let front = &rx["front_v34"];
+    assert_eq!(front["front_controls_verified"], true);
+    for flag in ["phy_verified", "rf_verified", "over_air", "controlled_ap"] {
+        assert_eq!(front[flag], false);
+    }
+    assert_eq!(front["trials"].as_array().unwrap().len(), 2);
+    for i in 0..2 {
+        let t = &front["trials"][i];
+        assert_eq!(t["checks"], 1000);
+        for field in ["returned", "data_fcs", "beacon_fcs"] {
+            assert_eq!(t[field], serde_json::json!([0, 0]));
+        }
+        assert_eq!(t["usb"]["reported_rx"], 64);
+    }
     let wifi = &rx["wifi_v33"];
     assert_eq!(wifi["digital_mac_ready"], true);
     for flag in ["phy_verified", "rf_verified", "over_air"] {

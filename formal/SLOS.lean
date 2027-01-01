@@ -1856,4 +1856,41 @@ theorem mac33_time (a b : ℕ) (ha : 250000 ≤ a ∧ a ≤ 250100)
 #print axioms mac33_payload
 #print axioms mac33_time
 
+/- v34. Receiver controls and beacon parser model only. -/
+theorem front34_gate :
+    103153853 % 512 = 189 ∧ 103153853 / 2 % 2 = 0 ∧
+    103153853 / 512 % 512 = 256 ∧ 103153853 / 262144 = 393 := by decide
+
+theorem front34_packing (a b : ℕ) (ha : a < 512) (hb : b < 512) :
+    189 + 512*a + 262144*b < 2^27 ∧
+    (189 + 512*a + 262144*b) / 512 % 512 = a ∧
+    (189 + 512*a + 262144*b) / 262144 = b := by omega
+
+theorem front34_banks (i : ℕ) (h : i < 4) :
+    (i = 0 ∧ i % 2 = 0) ∨ (i = 1 ∧ i % 2 = 1) ∨
+    (i = 2 ∧ i % 2 = 0) ∨ (i = 3 ∧ i % 2 = 1) := by omega
+
+theorem front34_sample (i : ℕ) :
+    500 + 1000*i < 250000 ↔ i < 250 := by omega
+
+theorem front34_dwell (off onTime : ℕ) (a : 500000 ≤ off ∧ off ≤ 500200)
+    (b : 500000 ≤ onTime ∧ onTime ≤ 500200) :
+    1000000 ≤ off + onTime ∧ off + onTime ≤ 1000400 ∧
+    off ≤ onTime + 200 ∧ onTime ≤ off + 200 := by omega
+
+theorem front34_tags (remaining len : ℕ) (ok : 2 + len ≤ remaining) :
+    remaining - (2 + len) < remaining ∧ remaining - (2 + len) + 2 + len = remaining := by omega
+
+theorem front34_beacon (n ssid rates : ℕ) (a : ssid ≤ 32) (b : 1 ≤ rates ∧ rates ≤ 8)
+    (c : 36 + (2 + ssid) + (2 + rates) + 4 ≤ n) :
+    45 ≤ n ∧ 41 ≤ n - 4 ∧ 36 + (2 + ssid) + (2 + rates) ≤ 80 := by omega
+
+#print axioms front34_gate
+#print axioms front34_packing
+#print axioms front34_banks
+#print axioms front34_sample
+#print axioms front34_dwell
+#print axioms front34_tags
+#print axioms front34_beacon
+
 end SLOS

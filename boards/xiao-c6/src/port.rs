@@ -148,3 +148,6 @@ pub mod dump;
 
 #[cfg(feature = "wifi-lab")]
 pub mod wifi;
+
+#[cfg(any(feature = "phy-lab", feature = "bus-lab"))]
+mod rx_bus;

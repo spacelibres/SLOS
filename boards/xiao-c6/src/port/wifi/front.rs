@@ -1,0 +1,104 @@
+//! Exclusive XIAO C6 startup. Fixed controls only, no TX, tuning or calibration.
+use super::{Sys, delay};
+use crate::port::rx_bus::pair;
+use core::sync::atomic::{Ordering::SeqCst, fence};
+
+const SELECT: usize = 0x600a_0904;
+const AUTO: usize = 0x600a_090c;
+const CLOCK: usize = 0x600a_0910;
+const FIELDS: usize = 0x600a_0914;
+const LATCH: usize = 0x600a_702c;
+const GAIN: usize = 0x600a_7030;
+const WIFI: usize = 0x600a_981c;
+fn read(addr: usize) -> u32 {
+    // SAFETY: private fixed aligned modem offsets with digital clocks running.
+    unsafe { core::ptr::without_provenance::<u32>(addr).read_volatile() }
+}
+fn change(addr: usize, mask: u32, bits: u32) {
+    let value = read(addr) & !mask | bits & mask;
+    // SAFETY: HP is the only modem user. No values come from USB.
+    unsafe { core::ptr::without_provenance_mut::<u32>(addr).write_volatile(value) }
+    fence(SeqCst);
+}
+fn power() -> &'static esp32c6::pmu::RegisterBlock {
+    // SAFETY: exclusive PMU access during HP startup.
+    unsafe { &*esp32c6::PMU::ptr() }
+}
+// PMU RX/TX, RX clocks, manual selector, automatic path inhibited,
+// AGC inhibit, Wi-Fi gate, gain latch and the two FE selector readbacks.
+pub(super) fn sample() -> u32 {
+    (power().rf_pwc().read().bits() >> 29 & 1)
+        | ((power().rf_pwc().read().bits() >> 28 & 1) << 1)
+        | ((read(CLOCK) >> 14 & 3) << 2)
+        | ((read(SELECT) & 1) << 4)
+        | ((!read(AUTO) >> 27 & 1) << 5)
+        | ((read(GAIN) >> 29 & 1) << 6)
+        | ((read(WIFI) >> 1 & 1) << 7)
+        | ((read(LATCH) >> 23 & 1) << 8)
+        | ((read(FIELDS) & 0x3ffff) << 9)
+}
+pub(super) struct Front {
+    initial: [u32; 6],
+    active: bool,
+}
+impl Front {
+    pub(super) fn start(sys: &Sys, active: bool) -> Self {
+        let rf = power().rf_pwc();
+        assert_eq!(rf.read().bits() & 0x3000_0000, 0);
+        let rst = sys.modem_rst_conf();
+        assert_eq!(rst.read().bits(), 0);
+        rst.modify(|_, w| w.rst_fe().set_bit());
+        assert!(rst.read().rst_fe().bit());
+        delay(3);
+        rst.modify(|_, w| w.rst_fe().clear_bit());
+        delay(20);
+        assert_eq!(rst.read().bits(), 0);
+        let initial = [SELECT, AUTO, CLOCK, LATCH, GAIN, WIFI].map(read);
+        assert_eq!(initial[0] & 3, 0);
+        assert_eq!(initial[1] >> 27 & 1, 1);
+        assert_eq!(initial[2] & 0x8000_c000, 0);
+        assert_eq!(initial[3] & (1 << 23), 0);
+        assert_eq!(read(FIELDS) & 0x3ffff, 0);
+        if active {
+            rf.modify(|_, w| w.xpd_rfrx_pbus().set_bit());
+            delay(50);
+            change(GAIN, 1 << 29, 1 << 29);
+            assert_ne!(read(GAIN) & (1 << 29), 0);
+            change(CLOCK, 0xc000, 0xc000);
+            change(AUTO, 1 << 27, 0);
+            change(SELECT, 1, 1);
+            pair([0x189, 0x100]);
+            delay(50);
+            change(GAIN, 1 << 29, 0);
+            change(LATCH, 1 << 23, 1 << 23);
+            assert_ne!(read(LATCH) & (1 << 23), 0);
+            change(LATCH, 1 << 23, 0);
+            change(WIFI, 2, 2);
+            delay(100);
+        }
+        Self { initial, active }
+    }
+    pub(super) fn stop(self) -> bool {
+        let [sel, auto, clk, latch, gain, wifi] = self.initial;
+        if self.active {
+            change(WIFI, 2, wifi);
+            change(GAIN, 1 << 29, gain);
+            pair([0, 0]);
+            change(SELECT, u32::MAX, sel);
+            change(AUTO, 1 << 27, auto);
+            change(CLOCK, 0xc000, clk);
+            power()
+                .rf_pwc()
+                .modify(|_, w| w.xpd_rfrx_pbus().clear_bit());
+            delay(50);
+        }
+        read(SELECT) == sel
+            && read(AUTO) == auto
+            && read(CLOCK) == clk
+            && read(LATCH) == latch
+            && read(GAIN) == gain
+            && read(WIFI) == wifi
+            && read(FIELDS) & 0x3ffff == 0
+            && power().rf_pwc().read().bits() & 0x3000_0000 == 0
+    }
+}

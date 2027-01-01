@@ -30,20 +30,7 @@ fn idle() {
 fn mapped() -> u32 {
     read(FE) & 0x3ffff
 }
-fn pair(values: [u32; 2]) {
-    let saved = read(BUS);
-    for (index, value) in values.into_iter().enumerate() {
-        idle();
-        let cmd = (saved & !0x1fffe) | 4 | (((index as u32) + 1) << 15) | (value << 6);
-        write(BUS, cmd);
-        write(BUS, cmd | 2);
-        delay(2);
-        write(BUS, cmd);
-        delay(5);
-        idle();
-        assert_eq!(read(BUS), cmd);
-    }
-}
+use super::super::rx_bus::pair;
 pub(super) struct Receiver {
     clock: u32,
     bus: u32,

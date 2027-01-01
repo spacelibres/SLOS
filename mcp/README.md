@@ -78,3 +78,7 @@ Use `slos_c6_verify({}).fir_v29` for the two [filtered handoff trials](../verifi
 ### 0.0.33
 
 `slos_c6_verify({}).wifi_v33` verifies [two RAM runs](../verification/v33/README.md) using the shared Rust decoder. Each trial exposes digital readiness latency, observation duration, returned descriptors, FCS counts and a separate USB result. No live hardware access. Both trials have zero returns. PHY and RF remain unverified.
+
+### 0.0.34
+
+`slos_c6_verify({}).front_v34` checks [two recorded C6 boots](../verification/v34/README.md). Array positions represent receiver controls off and on. Each run includes 1,000 timed checks and a separate USB regression. Neither run had a returned descriptor. There was no controlled AP. No device access or RF claim.

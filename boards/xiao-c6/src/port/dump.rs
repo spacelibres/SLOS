@@ -329,6 +329,8 @@ fn capture(
     }
     write(LANES, order);
     write(SOURCE, route);
+    #[cfg(feature = "cycle-lab")]
+    let mut advance = [0; 4];
     #[cfg(feature = "handoff-lab")]
     {
         assert_eq!((count, divider, source), (WORDS, 3, 15));
@@ -343,8 +345,6 @@ fn capture(
     {
         let circular = cfg!(feature = "cycle-lab");
         let config = count as u32 | (divider << 15) | (u32::from(circular) << 17);
-        #[cfg(feature = "cycle-lab")]
-        let mut advance = [0; 4];
         write(CTRL, config | DONE);
         let ready = read(CTRL);
         row[0] = 1;

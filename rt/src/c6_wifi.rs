@@ -4,26 +4,61 @@ use slos_ipc::stream::crc32;
 /// Validate the candidate C6 receive envelope on a retired, CPU-owned buffer.
 /// This is distinct from the public ESP-IDF promiscuous callback layout.
 /// Never expose station identifiers, body bytes or radio metadata.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    Data,
+    Beacon,
+}
 pub fn rx_fcs(bytes: &[u8]) -> bool {
-    let Some(header) = bytes.get(..84) else {
-        return false;
-    };
+    classify(bytes) == Some(Kind::Data)
+}
+pub fn classify(bytes: &[u8]) -> Option<Kind> {
+    let header = bytes.get(..84)?;
     let extra = u16::from_le_bytes([header[33], header[34]]) as usize;
-    let Some(rest) = bytes.get(84 + extra..) else {
-        return false;
-    };
+    let rest = bytes.get(84 + extra..)?;
     if rest.len() < 8 || header[8] != 0 || rest[4] != 0 {
-        return false;
+        return None;
     }
     let len = usize::from(u16::from_le_bytes([rest[0], rest[1]]) & 0x3fff);
     if !(HEADER + FCS..=MAX_RAW + FCS).contains(&len) {
-        return false;
+        return None;
     }
-    let Some(frame) = rest.get(8..8 + len) else {
-        return false;
-    };
+    let frame = rest.get(8..8 + len)?;
     let (data, tail) = frame.split_at(len - FCS);
-    data[0] & 0x0f == 8 && crc32(data).to_le_bytes() == tail
+    if crc32(data).to_le_bytes() != tail {
+        return None;
+    }
+    if data[0] & 0x0f == 8 {
+        return Some(Kind::Data);
+    }
+    // Infrastructure beacon subset. Validate tagged lengths without retaining identifiers.
+    if data.len() < 36
+        || data[0] != 0x80
+        || data[1] & 0x47 != 0
+        || data[4..10] != [255; 6]
+        || data[10] & 1 != 0
+        || data[10..16] == [0; 6]
+        || data[10..16] != data[16..22]
+        || data[22] & 15 != 0
+        || data[32..34] == [0, 0]
+        || data[34] & 3 != 1
+    {
+        return None;
+    }
+    let mut tags = &data[36..];
+    let mut ssid = false;
+    let mut rates = false;
+    while !tags.is_empty() {
+        let n = *tags.get(1)? as usize;
+        match tags[0] {
+            0 if !ssid && n <= 32 => ssid = true,
+            1 if !rates && (1..=8).contains(&n) => rates = true,
+            0 | 1 => return None,
+            _ => {}
+        }
+        tags = tags.get(2 + n..)?;
+    }
+    (ssid && rates).then_some(Kind::Beacon)
 }
 
 /// Public counters from two distinct C6 RX queue initializations.
@@ -37,6 +72,9 @@ pub struct Audit {
 }
 
 pub fn verify(rows: [&str; 2]) -> Option<Audit> {
+    verify_pair(rows, [0, 0])
+}
+fn verify_pair(rows: [&str; 2], beacons: [u32; 2]) -> Option<Audit> {
     let mut audit = Audit::default();
     for (i, line) in rows.iter().enumerate() {
         let mut fields = line
@@ -68,7 +106,8 @@ pub fn verify(rows: [&str; 2]) -> Option<Audit> {
         };
         if r[11] != if count == 0 { 0 } else { 1 << 14 }
             || r[12..15] != [next, last, 0x40800000 | last]
-            || r[17] & !(r[16] & 3) != 0
+            || (r[17] | beacons[i]) & !(r[16] & 3) != 0
+            || r[17] & beacons[i] != 0
         {
             return None;
         }
@@ -85,6 +124,65 @@ impl core::fmt::Display for Audit {
             f,
             "INIT queues=2 ready_us={},{} listen_us={} returned={} data_fcs={} phy=0 rf=0",
             self.ready_us[0], self.ready_us[1], self.listen_us, self.completions, self.data_fcs
+        )
+    }
+}
+
+/// Two off/on and on/off pairs, both banks in both states.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct FrontAudit {
+    pub listen_us: [u32; 2],
+    pub returned: [u32; 2],
+    pub data: [u32; 2],
+    pub beacons: [u32; 2],
+}
+pub const RX_ACTIVE: u32 = 0xbd | (0x100 << 9) | (0x189 << 18);
+pub fn verify_front(rows: [&str; 4]) -> Option<FrontAudit> {
+    let mut audit = FrontAudit::default();
+    let mut mac = [""; 4];
+    let mut beacon = [0u32; 4];
+    for (i, row) in rows.iter().enumerate() {
+        let row = row.strip_prefix("PHY ")?;
+        let (prefix, body) = row.split_at(row.find("WIFI ")?);
+        let prefix = prefix.strip_suffix(' ')?;
+        let mut fields = prefix.split_ascii_whitespace();
+        let mut values = [0u32; 6];
+        for v in &mut values {
+            *v = fields.next()?.parse().ok()?;
+        }
+        let active = matches!(i, 1 | 2);
+        let state = if active { RX_ACTIVE } else { 0 };
+        if fields.next().is_some()
+            || values[..4] != [u32::from(active), state, state, 1]
+            || values[5] != 250
+        {
+            return None;
+        }
+        beacon[i] = values[4];
+        mac[i] = body;
+    }
+    for (mode, pair) in [[0, 3], [2, 1]].into_iter().enumerate() {
+        let result = verify_pair(pair.map(|i| mac[i]), pair.map(|i| beacon[i]))?;
+        audit.listen_us[mode] = result.listen_us;
+        audit.returned[mode] = result.completions;
+        audit.data[mode] = result.data_fcs;
+        audit.beacons[mode] = pair.map(|i| beacon[i].count_ones()).iter().sum();
+    }
+    Some(audit)
+}
+impl core::fmt::Display for FrontAudit {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "FRONT off_us={} on_us={} returned={},{} data={},{} beacons={},{} checks=1000 rf=0",
+            self.listen_us[0],
+            self.listen_us[1],
+            self.returned[0],
+            self.returned[1],
+            self.data[0],
+            self.data[1],
+            self.beacons[0],
+            self.beacons[1]
         )
     }
 }

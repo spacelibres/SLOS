@@ -516,6 +516,7 @@ fn main() -> Result<()> {
         Some("--dump") => "dump",
         Some("--mac") => "mac",
         Some("--wifi") => "wifi",
+        Some("--phy") => "phy",
         Some("--usb") => "usb",
         Some("--handoff") => "handoff",
         Some("--cycle") => "cycle",
@@ -543,6 +544,29 @@ fn main() -> Result<()> {
     if mode != "stall" && request(p, b"SLOSF")? != "DENY" {
         return Err("early tail".into());
     }
+    let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
+    if mode == "phy" {
+        let mut records = Vec::new();
+        for cmd in commands {
+            let row = request(p, cmd)?;
+            println!("{row}");
+            records.push(row);
+        }
+        let audit = slos_rt::c6_wifi::verify_front(core::array::from_fn(|i| records[i].as_str()))
+            .ok_or("invalid RX front end report")?;
+        println!("{audit}");
+        for (cmd, row) in commands.iter().zip(&records) {
+            if &request(p, cmd)? != row {
+                return Err("unstable PHY records".into());
+            }
+        }
+    } else if mode != "stall" {
+        for cmd in commands {
+            if request(p, cmd)? != "DENY" {
+                return Err("unexpected PHY access".into());
+            }
+        }
+    }
     if mode == "wifi" {
         let a = request(p, b"SLOSI")?;
         let b = request(p, b"SLOSJ")?;
@@ -557,7 +581,7 @@ fn main() -> Result<()> {
     {
         return Err("initialization reports enabled in wrong mode".into());
     }
-    if matches!(mode, "mac" | "wifi") {
+    if matches!(mode, "mac" | "wifi" | "phy") {
         mac::run(p)?;
     } else if mode != "stall" && request(p, b"SLOSM")? != "DENY" {
         return Err("unexpected MAC command".into());
