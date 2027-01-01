@@ -27,7 +27,10 @@ fn idle() {
 }
 
 pub(super) fn pair(values: [u32; 2]) {
-    assert!(matches!(values, [0 | 0x189, 0 | 0x100]));
+    assert!(
+        matches!(values, [0 | 0x189, 0 | 0x100])
+            || (cfg!(feature = "gaincode6-lab") && matches!(values, [0x189, 112 | 254]))
+    );
     let saved = read(BUS);
     for (index, value) in values.into_iter().enumerate() {
         idle();

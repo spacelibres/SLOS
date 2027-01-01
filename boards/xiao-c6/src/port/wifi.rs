@@ -82,6 +82,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
         + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
         + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
+        + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -278,6 +279,8 @@ fn run(
     let index = front::index::Index::enter(r);
     #[cfg(feature = "ckgen6-lab")]
     let clock = sync::Clock::enter(r);
+    #[cfg(feature = "gaincode6-lab")]
+    let held = front::HeldRx::begin(r[88]);
     #[cfg(feature = "free6-lab")]
     let overrides = modem::Override::enter(sys, r);
     #[cfg(feature = "bbadc6-lab")]
@@ -329,7 +332,8 @@ fn run(
                 let mut next_check = 500;
                 #[cfg(feature = "meter6-lab")]
                 let mut ends = {
-                    let fixed = cfg!(feature = "hold6-lab") && r[88] == 24;
+                    let fixed = (cfg!(feature = "hold6-lab") && r[88] == 24)
+                        || (cfg!(feature = "gaincode6-lab") && matches!(r[88], 23 | 24));
                     front::meter::Ends::new(&mut r[231..], fixed)
                 };
                 let start = now();
@@ -509,7 +513,7 @@ fn run(
     sync::sample(sys, r, true);
     #[cfg(feature = "free6-lab")]
     overrides.restore(sys, r);
-    #[cfg(feature = "hold6-lab")]
+    #[cfg(any(feature = "hold6-lab", feature = "gaincode6-lab"))]
     held.release();
     #[cfg(feature = "ckgen6-lab")]
     clock.restore(r);

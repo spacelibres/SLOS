@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.68 C6 增益表与前端选择](v68/README.md) · [历史数据重放](v68/gain-plan.json)
+
 [0.0.67 C6 接收 IQ 控制与单步恢复](v67/README.md) · [反编译证据](v67/README.md#反编译证据)
 
 [0.0.66 C6 运行中输入与目标回调对照](v66/README.md) · [IQ 校正字段分析](v66/README.md#校正字段的来源)

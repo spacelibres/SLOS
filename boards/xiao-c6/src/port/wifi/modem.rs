@@ -14,6 +14,7 @@ const _: () = assert!(
             + (cfg!(feature = "bbseq6-lab") as usize) * slos_rt::c6_bbseq::WORDS
             + (cfg!(feature = "bbread6-lab") as usize) * slos_rt::c6_digital::WINDOW
             + (cfg!(feature = "iqctrl6-lab") as usize) * slos_rt::c6_iq_trial::WORDS
+            + (cfg!(feature = "gaincode6-lab") as usize) * slos_rt::c6_gain_plan::WINDOW
 );
 const LOW_FORCE: u32 = 0x17dff;
 const FE: u32 = 0x1800;

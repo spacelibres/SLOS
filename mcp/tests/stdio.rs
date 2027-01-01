@@ -64,6 +64,19 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let plan = &rx["gain_plan_v68"];
+    let saved: Value =
+        serde_json::from_str(include_str!("../../verification/v68/gain-plan.json")).unwrap();
+    assert_eq!(*plan, saved);
+    assert_eq!(plan["rows"], json!([80, 72]));
+    assert_eq!(plan["historical_v61"]["vendor_callbacks"], 14);
+    assert_eq!(plan["historical_v66"]["vendor_callbacks"], 15);
+    assert_eq!(
+        plan["projections"][0]["primary_candidates"],
+        json!([10, 16, 26, 32, 38, 44, 50, 58])
+    );
+    assert_eq!(plan["projections"][1]["primary_candidates"], json!([78]));
+    assert_eq!(plan["gain_ram_verified"], false);
     let iq = &rx["rx_iq_v67"];
     assert_eq!(iq["target_beacon_verified"], false);
     let mut changes = [[0u32; 9]; 3];

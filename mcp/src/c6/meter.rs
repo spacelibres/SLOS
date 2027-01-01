@@ -3,6 +3,7 @@ pub(super) mod analog;
 pub(super) mod bbadc;
 pub(super) mod bbseq;
 pub(super) mod digital;
+pub(super) mod gain_plan;
 pub(super) mod hold;
 pub(super) mod index;
 pub(super) mod iq;
@@ -93,6 +94,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     let iq = version == 67 && matches!(mode, "iqctrl6" | "iqstep6");
     let mut receipts67 = Vec::new();
+    let mut routes = Vec::new();
     if iq {
         for i in 1..=2 {
             receipts67.push(
@@ -101,7 +103,8 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             );
         }
     }
-    let digital = iq || (mode == "bbread6" && version == 66);
+    let gaincode = mode == "gaincode6" && version == 68;
+    let digital = gaincode || iq || (mode == "bbread6" && version == 66);
     let mut inputs = Vec::new();
     let analog =
         digital || sequence || rf || adc || indexed || (mode == "analog6" && version == 61);
@@ -112,6 +115,8 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             analog_rows.push(
                 if adc {
                     slos_rt::c6_bbadc::running(row, i, &adc_rows)
+                } else if gaincode {
+                    slos_rt::c6_gain_plan::running(row, i)
                 } else if indexed {
                     slos_rt::c6_index::running(row, mode, i)
                 } else {
@@ -128,6 +133,13 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                     )
                     .ok_or("live input projection")?,
                 );
+            }
+            if gaincode {
+                use slos_rt::c6_gain_plan::{Bank, Route};
+                let route = Route::parse(lines.next().ok_or("missing route")?, i, analog_rows[i])
+                    .ok_or("bad route")?;
+                routes.push(json!({"rf_pair":route.rf,"bb":route.bb,"primary_candidate":route.candidate(Bank::Primary),
+                    "secondary_candidate":route.candidate(Bank::Secondary)}));
             }
             if iq && (5..15).contains(&i) && !receipts67[i / 5 - 1].live(inputs[i]) {
                 return Err("inconsistent RX IQ observation");
@@ -299,7 +311,8 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     let mut tracking = Vec::new();
     if version >= 47 {
         for (i, layer) in layers.iter_mut().enumerate() {
-            let t = c6_meter::trace47(
+            let t = c6_meter::trace_for_mode(
+                mode,
                 lines.next().ok_or("trace missing")?,
                 i,
                 phy[i],
@@ -402,6 +415,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     if digital {
         result["live_inputs"] = json!(inputs);
+        if gaincode {
+            result["routes"] = json!(routes);
+        }
     }
     if sequence {
         result["gate_sequence"] = json!(gates65.iter().map(bbseq::describe).collect::<Vec<_>>());

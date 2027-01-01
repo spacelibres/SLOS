@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## C6 接收增益表
+
+`slos_c6_verify({}).gain_plan_v68` 返回[两组表的行数、基带码候选和历史记录比较](../verification/v68/gain-plan.json)。`codes_in_schedule` 仅比较码值，`same_index` 还要求主表索引一致。历史官方监听计数与冷启动记录分开报告。MCP 不访问板卡，不生成可写入的校准数据。
+
 ## 接收 IQ 控制核验
 
 `slos_c6_verify({}).rx_iq_v67` 从[固定记录](../verification/v67/README.md)复核两次实验。每个 `rx_iq` 窗口包含六个阶段、解码系数和运行中读数匹配次数。相邻组稳定差异 `adjacent_stable_xor` 依次比较基线与控制、跨镜像的两个控制、控制与单步。`historical_v66_callback_xor` 只引用历史回调。电脑看到热点与 C6 的 `target_beacon_verified` 分开报告。MCP 不连接硬件。

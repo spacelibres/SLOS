@@ -15,9 +15,9 @@ pub(super) mod path;
 #[cfg(feature = "split6-lab")]
 pub(super) mod split;
 
-#[cfg(feature = "hold6-lab")]
+#[cfg(any(feature = "hold6-lab", feature = "gaincode6-lab"))]
 mod held;
-#[cfg(feature = "hold6-lab")]
+#[cfg(any(feature = "hold6-lab", feature = "gaincode6-lab"))]
 pub(super) use held::HeldRx;
 const SELECT: usize = 0x600a_0904;
 const AUTO: usize = 0x600a_090c;
@@ -26,7 +26,7 @@ const FIELDS: usize = 0x600a_0914;
 const LATCH: usize = 0x600a_702c;
 const GAIN: usize = 0x600a_7030;
 const WIFI: usize = 0x600a_981c;
-fn read(addr: usize) -> u32 {
+pub(super) fn read(addr: usize) -> u32 {
     // SAFETY: private fixed aligned modem offsets with digital clocks running.
     unsafe { core::ptr::without_provenance::<u32>(addr).read_volatile() }
 }

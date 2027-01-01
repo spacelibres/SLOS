@@ -539,6 +539,7 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--gaincode6") => "gaincode6",
         Some("--iqctrl6") => "iqctrl6",
         Some("--iqstep6") => "iqstep6",
         Some("--bbread6") => "bbread6",
@@ -594,7 +595,8 @@ fn main() -> Result<()> {
     }
     let rfpath = image_mode == "rfpath6";
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
-    let digital = iq || image_mode == "bbread6";
+    let gaincode = image_mode == "gaincode6";
+    let digital = iq || gaincode || image_mode == "bbread6";
     let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
     let clock_trial = digital
         || sequence
@@ -744,6 +746,9 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
     }
+    if !gaincode && mode != "stall" && request(p, b"S6800")? != "DENY" {
+        return Err("unexpected RF route access".into());
+    }
     if !digital && mode != "stall" && request(p, b"S6600")? != "DENY" {
         return Err("unexpected live input access".into());
     }
@@ -753,6 +758,8 @@ fn main() -> Result<()> {
             let row = request(p, &cmd)?;
             let parsed = if adc {
                 slos_rt::c6_bbadc::running(&row, usize::from(i), &adc_rows)
+            } else if gaincode {
+                slos_rt::c6_gain_plan::running(&row, usize::from(i))
             } else if index {
                 slos_rt::c6_index::running(&row, image_mode, usize::from(i))
             } else {
@@ -781,6 +788,21 @@ fn main() -> Result<()> {
                     return Err("invalid live inputs".into());
                 }
                 println!("{input}");
+                if gaincode {
+                    let cmd = [b'S', b'6', b'8', b'0' + i / 5, b'0' + i % 5];
+                    let route = request(p, &cmd)?;
+                    println!("{route}");
+                    if request(p, &cmd)? != route
+                        || slos_rt::c6_gain_plan::Route::parse(
+                            &route,
+                            i.into(),
+                            parsed.ok_or("analog")?,
+                        )
+                        .is_none()
+                    {
+                        return Err("invalid gain route".into());
+                    }
+                }
             }
         }
     } else if mode != "stall" && request(p, b"S6100")? != "DENY" {
@@ -1448,8 +1470,14 @@ fn main() -> Result<()> {
                         let row = request(p, &cmd)?;
                         println!("{row}");
                         if request(p, &cmd)? != row
-                            || slos_rt::c6_meter::trace47(&row, i, phy, &cold_audit.path[i])
-                                .is_none()
+                            || slos_rt::c6_meter::trace_for_mode(
+                                image_mode,
+                                &row,
+                                i,
+                                phy,
+                                &cold_audit.path[i],
+                            )
+                            .is_none()
                         {
                             return Err("bad queue trace".into());
                         }

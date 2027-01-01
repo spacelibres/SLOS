@@ -14,7 +14,7 @@ pub fn first(mode: &str) -> Option<u32> {
     match mode {
         "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" | "analog6" | "index6"
         | "reverse6" | "bbadc6" | "rate6" | "rfpath6" | "bbseq6" | "bbrev6" | "bbread6"
-        | "iqctrl6" | "iqstep6" => Some(23),
+        | "iqctrl6" | "iqstep6" | "gaincode6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -35,6 +35,9 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
     let mut enabled = [start, start + 1].map(|p| if p < 3 { 0x8d } else { 0x81 });
     if mode == "hold6" {
         enabled[1] = 0xf1;
+    }
+    if mode == "gaincode6" {
+        enabled = [0xf1; 2];
     }
     let front = c6_wifi::verify_controls(phy, enabled, 0)?;
     let mut path = [[0; 12]; 4];
@@ -159,6 +162,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                         | "bbread6"
                         | "iqctrl6"
                         | "iqstep6"
+                        | "gaincode6"
                 ) || (mode == "ckgen6" && i == 1)
                 {
                     14
@@ -168,7 +172,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || s.clocks != enable
                 || s.forced != force
                 || s.control
-                    != if mode == "hold6" && i == 1 {
+                    != if mode == "gaincode6" || (mode == "hold6" && i == 1) {
                         100
                     } else if p < 3 {
                         75
@@ -176,6 +180,8 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                         72
                     }
                 || (mode == "hold6" && i == 1 && s.selectors != 201472)
+                || (mode == "gaincode6"
+                    && Some(s.selectors) != crate::c6_gain_plan::expected(i + 1))
                 || s.nrx != c6_synth::NRX6
                 || s.limits
                     != if !(4..13).contains(&p) && p < 18 {

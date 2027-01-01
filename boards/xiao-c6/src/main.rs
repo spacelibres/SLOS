@@ -21,6 +21,7 @@ mod port;
     ),
     all(feature = "sync6-lab", feature = "buf6-lab"),
     all(feature = "live6-lab", feature = "hold6-lab"),
+    all(feature = "gaincode6-lab", feature = "iqctrl6-lab"),
     all(feature = "index6-lab", feature = "bbadc6-lab"),
     all(
         feature = "rfpath6-lab",
@@ -152,6 +153,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "gaincode6-lab") {
+    "gaincode6"
 } else if cfg!(feature = "iqstep6-lab") {
     "iqstep6"
 } else if cfg!(feature = "iqctrl6-lab") {
@@ -456,7 +459,9 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "iqstep6-lab") {
+                if cfg!(feature = "gaincode6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " gaincode6\n").as_bytes()
+                } else if cfg!(feature = "iqstep6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " iqstep6\n").as_bytes()
                 } else if cfg!(feature = "iqctrl6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " iqctrl6\n").as_bytes()
@@ -960,6 +965,18 @@ fn main() -> ! {
                 let i = usize::from(cmd[4] - b'0');
                 write!(tx, "RXIQ {i}").unwrap();
                 for v in &wifi[i][slos_rt::c6_iq_trial::BASE..port::wifi::DETAIL] {
+                    write!(tx, " {v}").unwrap();
+                }
+                writeln!(tx).unwrap();
+            }
+            #[cfg(feature = "gaincode6-lab")]
+            [b'S', b'6', b'8', b'0'..=b'3', b'0'..=b'4'] => {
+                use slos_rt::c6_gain_plan::{BASE, WORDS};
+                let i = usize::from(cmd[3] - b'0');
+                let j = usize::from(cmd[4] - b'0');
+                let k = BASE + j * WORDS;
+                write!(tx, "ROUTE {}", 5 * i + j).unwrap();
+                for v in &wifi[i][k..k + WORDS] {
                     write!(tx, " {v}").unwrap();
                 }
                 writeln!(tx).unwrap();

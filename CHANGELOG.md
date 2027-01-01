@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.68 · 2027-01-02
+
+- 中文 · [C6 接收增益表](verification/v68/README.md)新增纯 Rust 双表生成、三字编码和两端口联合判断。MCP 重放历史记录。新增五项 Lean 证明。固定选择固件完成构建，待上板。
+- English · Added two C6 RX gain schedules, checked packing, joint RF and baseband observations, historical MCP replay and five Lean proofs. The fixed-selection firmware awaits hardware testing.
+- 日本語 · C6 受信ゲイン表の生成、符号化、RF とベースバンドの同時照合、MCP の履歴検証と Lean 証明 5 件を追加しました。新しいファームウェアは実機検証待ちです。
+
 ## 0.0.67 · 2027-01-02
 
 - 中文 · [C6 接收 IQ 实测](verification/v67/README.md)将接收控制和系数单步分开验证。加入停收写入保护、恢复失败测试、Lean 位域证明和 MCP 离线重放。四窗均已恢复，归还 0 帧。

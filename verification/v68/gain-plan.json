@@ -1,0 +1,145 @@
+{
+  "gain_ram_verified": false,
+  "historical_v41": [
+    {
+      "codes_in_schedule": 5,
+      "observed": 79,
+      "same_index": []
+    },
+    {
+      "codes_in_schedule": 4,
+      "observed": 79,
+      "same_index": []
+    }
+  ],
+  "historical_v61": {
+    "listening": [
+      {
+        "baseband": 112,
+        "high": 393,
+        "primary_candidates": [
+          10,
+          16,
+          26,
+          32,
+          38,
+          44,
+          50,
+          58
+        ],
+        "secondary_candidates": [
+          104,
+          110,
+          121,
+          127,
+          135
+        ],
+        "selector": 201328
+      },
+      {
+        "baseband": 254,
+        "high": 393,
+        "primary_candidates": [
+          78
+        ],
+        "secondary_candidates": [],
+        "selector": 201470
+      },
+      {
+        "baseband": 254,
+        "high": 393,
+        "primary_candidates": [
+          78
+        ],
+        "secondary_candidates": [],
+        "selector": 201470
+      }
+    ],
+    "vendor_callbacks": 14
+  },
+  "historical_v66": {
+    "listening": [
+      {
+        "baseband": 254,
+        "high": 393,
+        "primary_candidates": [
+          78
+        ],
+        "secondary_candidates": [],
+        "selector": 201470
+      },
+      {
+        "baseband": 254,
+        "high": 393,
+        "primary_candidates": [
+          78
+        ],
+        "secondary_candidates": [],
+        "selector": 201470
+      },
+      {
+        "baseband": 112,
+        "high": 393,
+        "primary_candidates": [
+          10,
+          16,
+          26,
+          32,
+          38,
+          44,
+          50,
+          58
+        ],
+        "secondary_candidates": [
+          104,
+          110,
+          121,
+          127,
+          135
+        ],
+        "selector": 201328
+      }
+    ],
+    "vendor_callbacks": 15
+  },
+  "live_access": false,
+  "physical_gain_db": null,
+  "projections": [
+    {
+      "baseband": 112,
+      "high": 393,
+      "primary_candidates": [
+        10,
+        16,
+        26,
+        32,
+        38,
+        44,
+        50,
+        58
+      ],
+      "secondary_candidates": [
+        104,
+        110,
+        121,
+        127,
+        135
+      ],
+      "selector": 201328
+    },
+    {
+      "baseband": 254,
+      "high": 393,
+      "primary_candidates": [
+        78
+      ],
+      "secondary_candidates": [],
+      "selector": 201470
+    }
+  ],
+  "rows": [
+    80,
+    72
+  ],
+  "same_session": false
+}

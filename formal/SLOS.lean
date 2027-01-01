@@ -3163,4 +3163,40 @@ theorem rx67_step (ctrl : ℕ) (h : ctrl = 1610612736) :
 #print axioms rx67_reverse
 #print axioms rx67_step
 
+-- C6 static gain layout. No assertion about analog response or live RAM.
+theorem gain68_bank (i j : ℕ) (hi : i < 80) (hj : j < 72) :
+    i < 80+j ∧ 80+j ≤ 151 ∧ 80+j-80 = j := by
+  omega
+
+theorem gain68_bb (coarse fine : ℕ) (c : coarse < 64) (f : fine < 6) :
+    let bb := 64*fine + coarse
+    bb < 512 ∧ bb % 64 = coarse ∧ bb / 64 = fine ∧
+    (393*512 + bb) / 512 = 393 ∧ (393*512 + bb) % 512 = bb := by
+  omega
+
+theorem gain68_low (iq d y split : ℕ) (hi : iq < 8192) (hd : d < 512)
+    (hy : y < 512) (hs : split < 2) :
+    let v := iq + 8192*d + 4194304*y + 2147483648*split
+    v < 4294967296 ∧ v % 8192 = iq ∧ v/8192%512 = d ∧
+    v/4194304%512 = y ∧ v/2147483648 = split := by
+  omega
+
+theorem gain68_mid (upper x f c flags : ℕ) (hu : upper < 256)
+    (hx : x < 512) (hf : f < 6) (hc : c < 64) (hflags : flags < 8) :
+    let w := upper + 256*x + 131072*f + 1048576*c + 536870912*flags
+    w < 4294967296 ∧ w%256 = upper ∧ w/256%512 = x ∧
+    w/131072%8 = f ∧ w/1048576%128 = c ∧ w/536870912 = flags := by
+  omega
+
+theorem gain68_high (rf conf : ℕ) (hr : 64 ≤ rf) (hr' : rf < 128) (hc : conf < 256) :
+    let word := (rf%64)*4 + conf/64
+    word < 256 ∧ word/4+64 = rf ∧ word%4 = conf/64 := by
+  omega
+
+#print axioms gain68_bank
+#print axioms gain68_bb
+#print axioms gain68_low
+#print axioms gain68_mid
+#print axioms gain68_high
+
 end SLOS

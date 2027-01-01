@@ -238,6 +238,15 @@ fn check_tracking(r: [u32; 14]) -> Option<[u32; 14]> {
 /// A zero timestamp is absent. Nonzero observations are microseconds + 1.
 /// The hardware owns both buffers throughout the poll loop.
 pub fn trace47(line: &str, i: usize, phy: &str, path: &[u32; 12]) -> Option<[u32; 5]> {
+    trace_for_mode("", line, i, phy, path)
+}
+pub fn trace_for_mode(
+    mode: &str,
+    line: &str,
+    i: usize,
+    phy: &str,
+    path: &[u32; 12],
+) -> Option<[u32; 5]> {
     let r: [u32; 5] = fields(line, "TRACE", i)?;
     let [next, last, event, polls, tail] = r;
     let field = |k| phy.split_ascii_whitespace().nth(k)?.parse::<u32>().ok();
@@ -246,7 +255,11 @@ pub fn trace47(line: &str, i: usize, phy: &str, path: &[u32; 12]) -> Option<[u32
         || !(250000..=250100).contains(&elapsed)
         || polls == 0
         || tail > 0x3ffff
-        || (field(2)? == 241 && (i != 2 || tail != 201472))
+        || (if mode == "gaincode6" && matches!(i, 1 | 2) {
+            field(2)? != 241 || Some(tail) != crate::c6_gain_plan::expected(i)
+        } else {
+            field(2)? == 241 && (i != 2 || tail != 201472)
+        })
         || next.max(last).max(event) > elapsed + 1
         || (next == 0 && (path[10] != 0 || field(20)? != field(17)?))
         || (last == 0 && (path[11] != 0 || field(21)? & crate::c6_queue::OFFSET_MASK != 0))
@@ -307,7 +320,10 @@ pub fn transfer48(
         || r[4] != 0
         || r[6] != gates[5]
         || (cold.trial.samples[i][0].control == 100
-            && (i != 1 || r[9] != 201472 || r[10] != 0 || r[12] != 201472 || r[13] != 0))
+            && (r[9] != cold.trial.samples[i][0].selectors
+                || r[10] != 0
+                || r[12] != r[9]
+                || r[13] != 0))
         || r[7] != 1
     {
         return None;

@@ -10,7 +10,8 @@ pub(in crate::port::wifi) struct HeldRx(Option<[u32; 4]>);
 
 impl HeldRx {
     pub(in crate::port::wifi) fn begin(profile: u32) -> Self {
-        if profile != 24 {
+        let manual = cfg!(feature = "gaincode6-lab");
+        if profile != 24 && !(manual && profile == 23) {
             delay(64);
             return Self(None);
         }
@@ -23,10 +24,22 @@ impl HeldRx {
         change(CLOCK, RX_CLOCKS, RX_CLOCKS);
         change(AUTO, AUTONOMOUS, 0);
         change(SELECT, 1, 1);
-        pair([0x189, 0x100]);
+        let selected = if manual {
+            slos_rt::c6_gain_plan::trial((profile - 22) as usize).expect("fixed RX code")
+        } else {
+            [0x189, 0x100]
+        };
+        pair(selected);
         delay(50);
         change(CLOCK, RX_CLOCKS, saved[3]);
-        Self(Some(saved))
+        let held = Self(Some(saved));
+        if manual
+            && (sample() != (0xf1 | (selected[0] << 18) | (selected[1] << 9)) || mac(RX_CTL) != 0)
+        {
+            held.release();
+            panic!("RX selector readback");
+        }
+        held
     }
 
     pub(in crate::port::wifi) fn release(self) {
