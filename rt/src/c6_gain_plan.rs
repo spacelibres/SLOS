@@ -15,13 +15,16 @@ pub struct Route {
 }
 impl Route {
     pub fn parse(line: &str, i: usize, analog: c6_analog::Pair) -> Option<Self> {
+        Self::for_mode(line, i, analog, "gaincode6")
+    }
+    pub fn for_mode(line: &str, i: usize, analog: c6_analog::Pair, mode: &str) -> Option<Self> {
         let [a, b, c, d]: [u32; WORDS] = crate::c6_reference::fields(line, "ROUTE", i)?;
         (i < 20
             && (a | d) <= 0x3ffff
             && b == c
             && b == analog[2]
             && b == analog[6]
-            && b == expected(i / 5).unwrap_or(0))
+            && b == for_window(mode, i / 5).unwrap_or(0))
         .then_some(Self { rf: [a, d], bb: b })
     }
     pub fn candidate(self, bank: Bank) -> Option<u8> {
@@ -166,7 +169,17 @@ pub const fn expected(window: usize) -> Option<u32> {
     }
 }
 pub fn running(line: &str, i: usize) -> Option<c6_analog::Pair> {
+    running_mode(line, i, "gaincode6")
+}
+pub fn for_window(mode: &str, window: usize) -> Option<u32> {
+    expected(if mode == "rfsel6" && window == 2 {
+        1
+    } else {
+        window
+    })
+}
+pub fn running_mode(line: &str, i: usize, mode: &str) -> Option<c6_analog::Pair> {
     let row = c6_analog::pure(line, i)?;
-    let selector = expected(i / 5).unwrap_or(0);
+    let selector = for_window(mode, i / 5).unwrap_or(0);
     (row[2] == selector && row[6] == selector).then_some(row)
 }

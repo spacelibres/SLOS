@@ -90,7 +90,27 @@ use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 #[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
+fn panic(_info: &core::panic::PanicInfo) -> ! {
+    // Only the lab build emits a fixed diagnostic. No panic messages,
+    // paths, network identifiers or packet data leave the target.
+    #[cfg(feature = "rfsel6-lab")]
+    if let Some(site) = _info.location() {
+        let file = if site.file().ends_with("held.rs") {
+            b'H'
+        } else if site.file().ends_with("main.rs") {
+            b'M'
+        } else {
+            b'X'
+        };
+        let mut message = *b"RFSTOP X0000\n";
+        message[7] = file;
+        let mut line = site.line();
+        for pos in (8..12).rev() {
+            message[pos] += (line % 10) as u8;
+            line /= 10;
+        }
+        port::stop_diagnostic(message);
+    }
     loop {
         core::hint::spin_loop()
     }
@@ -153,6 +173,8 @@ fn stats() -> (u32, u32, u32, u32, bool) {
 compile_error!("select one lab mode");
 const MODE: &str = if cfg!(feature = "stall-lab") {
     "stall"
+} else if cfg!(feature = "rfsel6-lab") {
+    "rfsel6"
 } else if cfg!(feature = "pbus6-lab") {
     "pbus6"
 } else if cfg!(feature = "gaincode6-lab") {
@@ -461,7 +483,9 @@ fn main() -> ! {
             assert_eq!(&hello, b"S49B?");
             assert!(send(
                 &mut usb,
-                if cfg!(feature = "pbus6-lab") {
+                if cfg!(feature = "rfsel6-lab") {
+                    concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " rfsel6\n").as_bytes()
+                } else if cfg!(feature = "pbus6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " pbus6\n").as_bytes()
                 } else if cfg!(feature = "gaincode6-lab") {
                     concat!("READY SLOS ", env!("CARGO_PKG_VERSION"), " gaincode6\n").as_bytes()

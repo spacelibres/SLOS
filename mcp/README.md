@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## C6 单独启用射频接收选择
+
+`slos_c6_verify({}).rf_select_v70` 检查[接收端口与恢复](../verification/v70/README.md)。`pure_rust.routes` 依次覆盖关闭、仅基带、基带加射频、再次关闭。检查 `earlier_builds` 的端口读数是否与最终版本一致。候选索引来自两个字段的组合，无法验证增益表实际内容。
+
 ## C6 接收端口与时序
 
 `slos_c6_verify({}).pbus_v69` 重放[三份实测记录](../verification/v69/README.md)。`pure_rust.routes[].pbus` 包含读范围前后的射频、基带和辅助字段，六位匹配掩码按地址递增排列。范围不连续时 `lengths` 为 null。只有纯 Rust 对应槽的目标帧通过原始 FCS 检查，`target_beacon_verified` 才能为真。主机的 `host` 观测和恢复后的 `c6_normal` 分开报告。

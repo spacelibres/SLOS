@@ -3228,4 +3228,20 @@ theorem pbus69_undo (n : ℕ) (hn : 0 < n) (hl : n ≤ 4) :
 #print axioms pbus69_range
 #print axioms pbus69_undo
 
+-- RF selector 0.1, leaving 0.2 and the upper bits untouched.
+theorem rf70_edge (upper v : ℕ) (hu : upper < 32768) (hv : v = 0 ∨ v = 64) :
+    let w := upper * 131072 + 32768 + v * 64 + 1
+    w + 2 < 4294967296 ∧ w % 4 = 1 ∧ (w+2)%4 = 3 ∧
+    (w+2)/4%16 = 0 ∧ (w+2)/32768%4 = 1 ∧
+    (w+2)/64%512 = v ∧ (w+2)/131072 = upper := by
+  omega
+
+theorem rf70_pair (rf bb : ℕ) (hr : rf = 64 * 512) (hb : bb = 393 * 512 + 112) :
+    rf/512 = 64 ∧ rf%512 = 0 ∧ bb/512 = 393 ∧ bb%512 = 112 ∧
+    rf - 64*512 = 0 := by
+  omega
+
+#print axioms rf70_edge
+#print axioms rf70_pair
+
 end SLOS

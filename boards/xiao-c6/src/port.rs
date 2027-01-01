@@ -151,3 +151,15 @@ pub mod wifi;
 
 #[cfg(any(feature = "phy-lab", feature = "bus-lab"))]
 mod rx_bus;
+#[cfg(feature = "rfsel6-lab")]
+pub(super) fn stop_diagnostic(message: [u8; 13]) {
+    // SAFETY: terminal panic on the HP core. Bounded, best effort
+    // USB diagnostic, no shared RAM access or watchdog feeding.
+    unsafe {
+        let usb = &*esp32c6::USB_DEVICE::ptr();
+        for b in message {
+            usb.ep1().write(|w| w.rdwr_byte().bits(b));
+        }
+        usb.ep1_conf().modify(|_, w| w.wr_done().set_bit());
+    }
+}

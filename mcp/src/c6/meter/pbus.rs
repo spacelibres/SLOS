@@ -15,13 +15,54 @@ pub(super) fn describe(s: Sample) -> Value {
 }
 
 pub(in crate::c6) fn verify() -> Result<Value> {
-    let (_, trial) = replay("pbus6", "pbus6", LOG, 69)?;
-    let host = include_str!("../../../../verification/v69/host-pbus6.txt")
+    check(
+        "pbus6",
+        69,
+        LOG,
+        include_str!("../../../../verification/v69/host-pbus6.txt"),
+        include_str!("../../../../verification/v69/c6-normal.txt"),
+    )
+}
+const RF: &str = include_str!("../../../../verification/v70/c6-rfsel6.txt");
+pub(in crate::c6) fn verify70() -> Result<Value> {
+    let mut result = check(
+        "rfsel6",
+        70,
+        RF,
+        include_str!("../../../../verification/v70/host-rfsel6.txt"),
+        include_str!("../../../../verification/v70/c6-normal.txt"),
+    )?;
+    let mut previous = Vec::new();
+    macro_rules! earlier{
+        ($prefix:literal)=>{{
+        let checked=check("rfsel6",70,
+            include_str!(concat!("../../../../verification/v70/",$prefix,"-c6-rfsel6.txt")),
+            include_str!(concat!("../../../../verification/v70/",$prefix,"-host-rfsel6.txt")),
+            include_str!(concat!("../../../../verification/v70/",$prefix,"-c6-normal.txt")))?;
+        let rows=&checked["pure_rust"]["routes"];
+        previous.push(json!({"build":$prefix,"target_beacon_verified":checked["target_beacon_verified"],
+            "host":checked["host"],"returned":checked["pure_rust"]["returned"],
+            "same_routes_as_final":rows==&result["pure_rust"]["routes"]}));
+        }}
+    }
+    earlier!("initial");
+    earlier!("repeat");
+    result["earlier_builds"] = json!(previous);
+    Ok(result)
+}
+fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result<Value> {
+    let (_, trial) = replay(mode, mode, log, version)?;
+    let host = host
         .lines()
-        .map(hold::witness)
+        .map(|v| match v {
+            "WITNESS MISS" if version == 70 => Ok(json!({"observed":false})),
+            _ => hold::witness(v),
+        })
         .collect::<Result<Vec<_>>>()?;
-    let mut normal = include_str!("../../../../verification/v69/c6-normal.txt").lines();
-    if host.len() != 2 || normal.next() != Some("SLOS C6 0.0.69 normal 1000 rf=0") {
+    let mut normal = normal.lines();
+    if host.len() != 2
+        || normal.next() != Some(format!("SLOS C6 0.0.{version} normal 1000 rf=0").as_str())
+    {
         return Err("PBUS receipts");
     }
     let (_, _, restored) = super::super::timing_count(normal, 32)?;
@@ -44,4 +85,18 @@ fn reject_damaged_pbus_telemetry() {
         assert!(replay("pbus6", "pbus6", &LOG.replacen(a, b, 1), 69).is_err());
     }
     verify().unwrap();
+}
+#[test]
+fn reject_inconsistent_rf_edges() {
+    for (a, b) in [
+        ("ROUTE 10 32768", "ROUTE 10 0"),
+        ("PBUS 10 32768", "PBUS 10 0"),
+        ("PBUS 11 32768 201328 0", "PBUS 11 32768 201328 512"),
+        ("PBUS 15 0", "PBUS 15 32768"),
+        ("ROUTE 5 0", "ROUTE 5 32768"),
+        ("PBUS 10 32768 201328", "PBUS 10 32768 201470"),
+    ] {
+        assert!(replay("rfsel6", "rfsel6", &RF.replacen(a, b, 1), 70).is_err());
+    }
+    verify70().unwrap();
 }

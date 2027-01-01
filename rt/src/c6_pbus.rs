@@ -113,6 +113,15 @@ impl Sample {
         }
         .candidate(bank)
     }
+    /// The second active window adds only RX 0.1. Require both the
+    /// independent ROUTE brackets and the full selector sweep to agree.
+    pub fn rf_window(line: &str, i: usize, route: Route) -> Option<Self> {
+        let s = Self::passive(line, i, route)?;
+        let rf = if i / 5 == 2 { 64 << 9 } else { 0 };
+        let bb = crate::c6_gain_plan::for_window("rfsel6", i / 5).unwrap_or(0);
+        (route.rf == [rf; 2] && s.stable() == Some(Selectors { rf, bb, aux: 0 })).then_some(s)
+    }
+
     pub fn passive(line: &str, i: usize, route: Route) -> Option<Self> {
         let sample = Self::parse(line, "PBUS", i)?;
         (i < 20 && sample.before.bb == route.bb && sample.after.bb == route.bb).then_some(sample)
@@ -255,5 +264,42 @@ impl Session {
         let ok = port.snapshot() == Some(self.selected());
         self.restore(port)?;
         if ok { Ok(()) } else { Err(Fault::Restored) }
+    }
+}
+
+/// ROM and RAM RX-on agree on PBUS 0.1. Only a zero baseline may be
+/// entered and no other slot or data value is exposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RfEdge {
+    Enter,
+    Leave,
+}
+impl RfEdge {
+    pub fn images(self, idle: u32, before: Selectors) -> Option<[u32; 3]> {
+        let (old, value) = match self {
+            Self::Enter => (0, 64),
+            Self::Leave => (64, 0),
+        };
+        if before
+            != (Selectors {
+                rf: old << 9,
+                bb: 0,
+                aux: 0,
+            })
+        {
+            return None;
+        }
+        let high = Command { slot: 0, value }.pulse(idle)?;
+        Some([high & !2, high, high & !2])
+    }
+    pub const fn expected(self) -> Selectors {
+        Selectors {
+            rf: match self {
+                Self::Enter => 64 << 9,
+                Self::Leave => 0,
+            },
+            bb: 0,
+            aux: 0,
+        }
     }
 }

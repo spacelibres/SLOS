@@ -64,6 +64,17 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let rf = &rx["rf_select_v70"];
+    assert_eq!(rf["target_beacon_verified"], false);
+    let samples = rf["pure_rust"]["routes"].as_array().unwrap();
+    assert_eq!(samples.len(), 20);
+    for (i, r) in samples.iter().enumerate() {
+        let candidate = if i / 5 == 2 { Some(10) } else { None };
+        assert_eq!(r["pbus"]["primary_candidate"].as_u64(), candidate);
+        assert_eq!(r["primary_candidate"].as_u64(), candidate);
+        assert!(r["secondary_candidate"].is_null());
+    }
+
     let bus = &rx["pbus_v69"];
     assert_eq!(bus["target_beacon_verified"], false);
     assert_eq!(bus["host"].as_array().unwrap().len(), 2);

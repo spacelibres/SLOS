@@ -203,3 +203,34 @@ fn bounded_callbacks_use_their_own_protocol() {
         assert!(reference69(&input.replace(old, new)).is_none());
     }
 }
+
+#[test]
+fn rf_edge_has_one_destination_and_a_zero_restore() {
+    let off = Selectors::default();
+    let on = Selectors { rf: 32768, ..off };
+    for (edge, start, end, word) in [
+        (RfEdge::Enter, off, on, 0x9001),
+        (RfEdge::Leave, on, off, 0x8001),
+    ] {
+        assert_eq!(edge.expected(), end);
+        for upper in 0..32768 {
+            let bits = upper << 17;
+            let v = bits | word;
+            assert_eq!(edge.images(bits | 0x1fffd, start), Some([v, v | 2, v]));
+        }
+        for idle in [0, 2, 3] {
+            assert!(edge.images(idle, start).is_none());
+        }
+        for invalid in [
+            end,
+            Selectors {
+                rf: start.rf | 1,
+                ..start
+            },
+            Selectors { aux: 1, ..start },
+            Selectors { bb: 1, ..start },
+        ] {
+            assert!(edge.images(1, invalid).is_none());
+        }
+    }
+}

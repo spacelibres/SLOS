@@ -539,6 +539,7 @@ fn main() -> Result<()> {
         Some("--bbadc6") => "bbadc6",
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
+        Some("--rfsel6") => "rfsel6",
         Some("--pbus6") => "pbus6",
         Some("--gaincode6") => "gaincode6",
         Some("--iqctrl6") => "iqctrl6",
@@ -596,7 +597,7 @@ fn main() -> Result<()> {
     }
     let rfpath = image_mode == "rfpath6";
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
-    let pbus = image_mode == "pbus6";
+    let pbus = matches!(image_mode, "pbus6" | "rfsel6");
     let gaincode = pbus || image_mode == "gaincode6";
     let digital = iq || gaincode || image_mode == "bbread6";
     let sequence = matches!(image_mode, "bbseq6" | "bbrev6");
@@ -644,6 +645,14 @@ fn main() -> Result<()> {
             env!("CARGO_PKG_VERSION")
         )
     {
+        if image_mode == "rfsel6"
+            && hello.len() == 12
+            && hello.starts_with("RFSTOP ")
+            && matches!(hello.as_bytes()[7], b'H' | b'M' | b'X' | b'W' | b'P' | b'E')
+            && hello.as_bytes()[8..].iter().all(u8::is_ascii_digit)
+        {
+            return Err(hello.into());
+        }
         if hello.starts_with("SLOS C6 ") || hello == "EXPIRED" || hello == "DENY" {
             return Err("wrong image or stale record".into());
         }
@@ -764,7 +773,7 @@ fn main() -> Result<()> {
             let parsed = if adc {
                 slos_rt::c6_bbadc::running(&row, usize::from(i), &adc_rows)
             } else if gaincode {
-                slos_rt::c6_gain_plan::running(&row, usize::from(i))
+                slos_rt::c6_gain_plan::running_mode(&row, usize::from(i), image_mode)
             } else if index {
                 slos_rt::c6_index::running(&row, image_mode, usize::from(i))
             } else {
@@ -797,10 +806,11 @@ fn main() -> Result<()> {
                     let cmd = [b'S', b'6', b'8', b'0' + i / 5, b'0' + i % 5];
                     let route = request(p, &cmd)?;
                     println!("{route}");
-                    let decoded = slos_rt::c6_gain_plan::Route::parse(
+                    let decoded = slos_rt::c6_gain_plan::Route::for_mode(
                         &route,
                         i.into(),
                         parsed.ok_or("analog")?,
+                        image_mode,
                     )
                     .ok_or("invalid gain route")?;
                     if request(p, &cmd)? != route {
@@ -810,7 +820,12 @@ fn main() -> Result<()> {
                         let cmd = [b'S', b'6', b'9', b'0' + i / 5, b'0' + i % 5];
                         let row = request(p, &cmd)?;
                         if request(p, &cmd)? != row
-                            || slos_rt::c6_pbus::Sample::passive(&row, i.into(), decoded).is_none()
+                            || (if image_mode == "rfsel6" {
+                                slos_rt::c6_pbus::Sample::rf_window
+                            } else {
+                                slos_rt::c6_pbus::Sample::passive
+                            })(&row, i.into(), decoded)
+                            .is_none()
                         {
                             return Err("invalid PBUS sample".into());
                         }

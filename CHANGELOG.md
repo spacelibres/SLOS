@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.70 · 2027-01-02
+
+- 中文 · [C6 单独启用射频接收选择](verification/v70/README.md)。修复手动切换时基带残值，加入停止条件、读回与恢复检查。射频和基带字段共同匹配主表索引 10，仍未收到有效帧。
+- English · Added an isolated RX selector trial and cleared the baseband pair before switching. Both fields match primary row 10. No valid frame was received.
+- 日本語 · 受信選択の切替前にベースバンドの残留値を消去しました。RF とベースバンドの値は主表の索引 10 と一致しました。有効なフレームは未受信です。
+
 ## 0.0.69 · 2027-01-02
 
 - 中文 · [C6 接收端口实测](verification/v69/README.md)确认两个基带码可保持，射频和辅助选择读数为零，MAC 归还 0 帧。新增时序范围解码、离线回退测试、主机信号核对、MCP 重放和四项 Lean 证明。

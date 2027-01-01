@@ -284,6 +284,8 @@ fn run(
     let clock = sync::Clock::enter(r);
     #[cfg(feature = "gaincode6-lab")]
     let held = front::HeldRx::begin(r[88]);
+    #[cfg(feature = "rfsel6-lab")]
+    let can_arm = can_arm && front::HeldRx::fault() == 0;
     #[cfg(feature = "free6-lab")]
     let overrides = modem::Override::enter(sys, r);
     #[cfg(feature = "bbadc6-lab")]
@@ -664,6 +666,30 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
         || !pwr
         || lp.wifi_lp_clk_conf().read().bits() != 1
     {
+        #[cfg(feature = "rfsel6-lab")]
+        {
+            let mut msg = *b"RFSTOP P0000\n";
+            msg[8] += match initial {
+                0 => 0,
+                0xf9fdff => 1,
+                0xf9f800 => 2,
+                GATES => 3,
+                _ => 9,
+            };
+            msg[9] += match fo {
+                0 => 0,
+                0xf97dff => 1,
+                GATES => 3,
+                _ => 9,
+            };
+            msg[10] +=
+                u8::from(radio != 0x0c000000) + 2 * u8::from(reset != 0) + 4 * u8::from(owner != 0);
+            msg[11] += u8::from(map != 0x44666600)
+                + 2 * u8::from(state != 0x44660000)
+                + 4 * u8::from(!pwr || lp.wifi_lp_clk_conf().read().bits() != 1);
+            crate::port::stop_diagnostic(msg);
+        }
+
         return rows;
     }
     for (i, r) in rows.iter_mut().enumerate() {
@@ -741,6 +767,44 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
                 && pmu.rf_pwc().read().bits() == radio
                 && hp.sram_usage_conf().read().bits() == owner,
         );
+        #[cfg(feature = "rfsel6-lab")]
+        {
+            // Do not report an incomplete window as a generic later failure.
+            // Index and failed checkpoint only, no payloads or identities.
+            let mut failure = front::HeldRx::fault();
+            if failure != 0 {
+                let mut msg = *b"RFSTOP E0000\n";
+                for b in msg[8..12].iter_mut().rev() {
+                    *b += (failure % 10) as u8;
+                    failure /= 10;
+                }
+                crate::port::stop_diagnostic(msg);
+                loop {
+                    core::hint::spin_loop();
+                }
+            }
+            let checks = [
+                r[15] == 1,
+                r[18] == 0,
+                r[19] == 1,
+                r[23] == 1,
+                r[91] == 1,
+                r[92] == 250,
+                r[101] == 1,
+            ];
+            if let Some(j) = checks.iter().position(|&v| !v) {
+                let mut code = *b"RFSTOP W0000\n";
+                code[8] += i as u8;
+                code[9] += j as u8;
+                code[10] += (r[92].min(99) / 10) as u8;
+                code[11] += (r[92].min(99) % 10) as u8;
+                crate::port::stop_diagnostic(code);
+                loop {
+                    core::hint::spin_loop();
+                }
+            }
+        }
+
         #[cfg(feature = "cold6-lab")]
         if r[91] != 1 || r[92] != 250 {
             break;

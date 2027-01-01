@@ -4,7 +4,7 @@ fn read(offset: usize) -> u32 {
     // SAFETY: fixed aligned offsets only, guarded by the modem clock state.
     unsafe { core::ptr::without_provenance::<u32>(0x600a0000 + offset).read_volatile() }
 }
-fn selectors() -> [u32; 3] {
+pub(super) fn selectors() -> [u32; 3] {
     let a = read(0x920);
     let b = read(0x914);
     let c = read(0x924);
