@@ -4,6 +4,8 @@
 
 ## C6 接收开关
 
+`slos_c6_verify({}).noise_v74` 回放[噪声观测](../verification/v74/README.md)。读取 `different_active_controls` 后再比较 `pure_rust.noise` 的逐窗原码、投影、控制变动掩码与漂移。`calibrated_dbm` 为空，不能从固定数值推断实际功率或采样时钟。
+
 `slos_c6_verify({}).sdm_v73` 回放[分频实测](../verification/v73/README.md)。`pure_rust.sdm` 按活动窗口、阶段及字节排列。每次依次为 0x63.0、0x63.4、0x62.7、0x62.12。检查 `status_changed_before_fraction`、`same_endpoints`、`same_active_routes`。实际频率为空，锁定状态未知。
 
 `slos_c6_verify({}).agc_watch_v72` 核验[四窗记录](../verification/v72/README.md)。`pure_rust.agc_watch` 按窗口列出观测数、最小、最大、首值、末值、相邻变化次数、低于 70 的次数和禁止位为 1 的次数。`same_active_routes` 比较两活动窗口的五对 PBUS 记录。主机漏检独立标记为 `observed=false`。

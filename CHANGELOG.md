@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.74 · 2027-01-02
+
+- 中文 · [C6 接收噪声观测](verification/v74/README.md)增加低 12 位统计与控制位检查。两个控制位本来已置位，自动跳过写入。状态值恒定，未收到无线帧。
+- English · Added simultaneous C6 noise and estimator observations. Both control bits were already set. No control write was needed and no frame returned.
+- 日本語 · C6 の雑音観測と制御確認を追加しました。両ビットは既に有効で書き込みを省略しました。受信は 0 件でした。
+
 ## 0.0.73 · 2027-01-02
 
 - 中文 · [C6 分频控制](verification/v73/README.md)实现停收时的单频分频切换、回读与异常恢复。在写目标值前已观察到状态 04，两组均未交付无线帧。

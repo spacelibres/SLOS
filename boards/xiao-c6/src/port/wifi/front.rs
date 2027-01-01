@@ -10,6 +10,8 @@ pub(super) mod index;
 
 #[cfg(feature = "meter6-lab")]
 pub(super) mod meter;
+#[cfg(feature = "noise6-lab")]
+pub(super) mod noise;
 #[cfg(feature = "cold6-lab")]
 pub(super) mod path;
 #[cfg(feature = "split6-lab")]

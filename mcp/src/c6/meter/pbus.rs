@@ -55,7 +55,7 @@ fn check(mode: &str, version: u8, log: &str, host: &str, normal: &str) -> Result
     let host = host
         .lines()
         .map(|v| match v {
-            "WITNESS MISS" if matches!(version, 70 | 72 | 73) => Ok(json!({"observed":false})),
+            "WITNESS MISS" if matches!(version, 70 | 72..=74) => Ok(json!({"observed":false})),
             _ => hold::witness(v),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -119,6 +119,40 @@ fn refuse_reordered_windows_and_mismatched_control_reads() {
     }
     verify71().unwrap();
 }
+const NOISE: &str = include_str!("../../../../verification/v74/c6-noise6.txt");
+pub(in crate::c6) fn verify74() -> Result<Value> {
+    let mut out = check(
+        "noise6",
+        74,
+        NOISE,
+        include_str!("../../../../verification/v74/host-noise6.txt"),
+        include_str!("../../../../verification/v74/noise6-normal.txt"),
+    )?;
+    let trial = &out["pure_rust"];
+    let rows = &trial["noise"];
+    let changed = rows[1]["controls"][2] != rows[2]["controls"][2];
+    let r = &trial["routes"];
+    let same = (5..10).all(|i| r[i]["pbus"] == r[i + 5]["pbus"]);
+    out["same_active_routes"] = json!(same);
+    out["different_active_controls"] = json!(changed);
+    out["calibrated_dbm"] = Value::Null;
+    Ok(out)
+}
+
+#[test]
+fn refuse_altered_noise_trace() {
+    for (before, after) in [
+        ("NOISE 1 ", "NOISE 2 "),
+        ("NOISE 2 1356943372", "NOISE 2 1356943373"),
+        ("7500 2560 2560", "7500 2559 2560"),
+        ("AGCW 2 7500", "AGCW 2 7499"),
+    ] {
+        assert!(NOISE.contains(before));
+        assert!(replay("noise6", "noise6", &NOISE.replacen(before, after, 1), 74).is_err());
+    }
+    verify74().unwrap();
+}
+
 const SDM: &str = include_str!("../../../../verification/v73/c6-sdm6.txt");
 pub(in crate::c6) fn verify73() -> Result<Value> {
     let mut out = check(

@@ -22,7 +22,7 @@ impl Profile {
         match (mode, i) {
             ("rfsel6", 2) | ("aux6", 1) => Some(Self::Base),
             ("aux6", 2) | ("cfg6", 1) => Some(Self::Auxiliary),
-            ("cfg6", 2) | ("track6" | "sdm6", 1 | 2) => Some(Self::Configured),
+            ("cfg6", 2) | ("track6" | "sdm6" | "noise6", 1 | 2) => Some(Self::Configured),
             _ => None,
         }
     }
@@ -50,7 +50,10 @@ fn projection(mask: u8) -> Selectors {
 }
 
 pub fn window(mode: &str, line: &str, i: usize, route: Route) -> Option<Sample> {
-    if !matches!(mode, "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6") {
+    if !matches!(
+        mode,
+        "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6"
+    ) {
         return None;
     }
     let s = Sample::passive(line, i, route)?;

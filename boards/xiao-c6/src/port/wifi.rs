@@ -88,6 +88,7 @@ const WIDTH: usize = if cfg!(feature = "split6-lab") {
         + (cfg!(feature = "pbus6-lab") as usize) * slos_rt::c6_pbus::WINDOW
         + (cfg!(feature = "track6-lab") as usize) * slos_rt::c6_agc_watch::WORDS
         + (cfg!(feature = "sdm6-lab") as usize) * slos_rt::c6_synth::sdm::WORDS
+        + (cfg!(feature = "noise6-lab") as usize) * slos_rt::c6_noise::WORDS
 } else if cfg!(feature = "sync6-lab") {
     236 + 4 + 5 * cfg!(feature = "ckgen6-lab") as usize + 23
 } else if cfg!(feature = "quiet6-lab") {
@@ -306,6 +307,12 @@ fn run(
     };
     #[cfg(feature = "iqctrl6-lab")]
     let can_arm = can_arm && (r[20] == 0 || correction.is_some());
+    #[cfg(feature = "noise6-lab")]
+    let prepared = can_arm && r[4] == 1 && read(EVENTS) == 0;
+    #[cfg(feature = "noise6-lab")]
+    let mut owned = 0;
+    #[cfg(feature = "noise6-lab")]
+    let can_arm = prepared && front::noise::start(r, &mut owned);
     if r[4] == 1 && can_arm && read(EVENTS) == 0 {
         let ptr = chain.address() & 0xfffff;
         #[cfg(not(feature = "queue6-lab"))]
@@ -502,6 +509,10 @@ fn run(
                 }
             }
         }
+    }
+    #[cfg(feature = "noise6-lab")]
+    if prepared {
+        front::noise::finish(r, owned);
     }
     #[cfg(feature = "iqctrl6-lab")]
     if let Some(c) = correction {
@@ -775,6 +786,13 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
             // Do not report an incomplete window as a generic later failure.
             // Index and failed checkpoint only, no payloads or identities.
             let mut failure = front::HeldRx::fault();
+            #[cfg(feature = "noise6-lab")]
+            {
+                use slos_rt::c6_noise::BASE;
+                if r[BASE] != r[BASE + 4] || r[BASE + 11] != 0 {
+                    failure = 74;
+                }
+            }
             if failure != 0 {
                 let mut msg = *b"RFSTOP E0000\n";
                 for b in msg[8..12].iter_mut().rev() {

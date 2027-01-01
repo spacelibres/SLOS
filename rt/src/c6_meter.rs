@@ -257,7 +257,7 @@ pub fn trace_for_mode(
         || tail > 0x3ffff
         || (if matches!(
             mode,
-            "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
+            "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6"
         ) && matches!(i, 1 | 2)
         {
             field(2)?

@@ -540,6 +540,7 @@ fn main() -> Result<()> {
         Some("--rate6") => "rate6",
         Some("--rfpath6") => "rfpath6",
         Some("--aux6") => "aux6",
+        Some("--noise6") => "noise6",
         Some("--sdm6") => "sdm6",
         Some("--track6") => "track6",
         Some("--cfg6") => "cfg6",
@@ -601,7 +602,10 @@ fn main() -> Result<()> {
     }
     let rfpath = image_mode == "rfpath6";
     let iq = matches!(image_mode, "iqctrl6" | "iqstep6");
-    let switches = matches!(image_mode, "aux6" | "cfg6" | "rfsel6" | "track6" | "sdm6");
+    let switches = matches!(
+        image_mode,
+        "aux6" | "cfg6" | "rfsel6" | "track6" | "sdm6" | "noise6"
+    );
     let pbus = switches || image_mode == "pbus6";
     let gaincode = pbus || image_mode == "gaincode6";
     let digital = iq || gaincode || image_mode == "bbread6";
@@ -762,6 +766,18 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S67I1")? != "DENY" {
         return Err("unexpected RX IQ access".into());
     }
+    if image_mode == "noise6" {
+        for i in 0..4u8 {
+            let cmd = [b'S', b'7', b'4', b'N', b'0' + i];
+            let line = request(p, &cmd)?;
+            println!("{line}");
+            if request(p, &cmd)? != line || slos_rt::c6_noise::parse(&line, i.into()).is_none() {
+                return Err("invalid noise control or observation".into());
+            }
+        }
+    } else if mode != "stall" && request(p, b"S74N0")? != "DENY" {
+        return Err("unexpected noise access".into());
+    }
     if image_mode == "sdm6" {
         for i in 1..=2u8 {
             let cmd = [b'S', b'7', b'3', b'D', b'0' + i];
@@ -775,7 +791,7 @@ fn main() -> Result<()> {
     } else if mode != "stall" && request(p, b"S73D1")? != "DENY" {
         return Err("unexpected SDM access".into());
     }
-    if matches!(image_mode, "track6" | "sdm6") {
+    if matches!(image_mode, "track6" | "sdm6" | "noise6") {
         for i in 0..4u8 {
             let cmd = [b'S', b'7', b'2', b'A', b'0' + i];
             let line = request(p, &cmd)?;

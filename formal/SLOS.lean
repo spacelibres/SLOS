@@ -3324,4 +3324,25 @@ theorem sdm73_rounding :
 #print axioms sdm73_recover
 #print axioms sdm73_rounding
 
+-- Adjacent fields and two isolated receive noise controls.
+theorem noise74_adjacent (upper code raw : ℕ) (hc : code < 128) (hr : raw < 4096) :
+    let w := 524288*upper + 4096*code + raw
+    w%4096 = raw ∧ w/4096%128 = code := by omega
+
+theorem noise74_units (v : ℤ) (lo : 0 ≤ v) (hi : v < 4096) :
+    -1024 ≤ (v-4096)/4 ∧ (v-4096)/4 ≤ -1 ∧
+    (v-4096)/4 = v/4 - 1024 := by omega
+
+theorem noise74_control (upper middle low : ℕ) (hu : upper < 8)
+    (hm : middle < 16) (hl : low < 8388608) :
+    let base := upper*536870912 + middle*16777216 + low
+    let on := base + 8388608 + 268435456
+    on < 4294967296 ∧ on/536870912 = upper ∧ on/16777216%16 = middle ∧
+    on%8388608 = low ∧ on/8388608%2 = 1 ∧ on/268435456%2 = 1 ∧
+    on - 268435456 - 8388608 = base := by omega
+
+#print axioms noise74_adjacent
+#print axioms noise74_units
+#print axioms noise74_control
+
 end SLOS

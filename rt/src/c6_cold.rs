@@ -15,7 +15,7 @@ pub fn first(mode: &str) -> Option<u32> {
         "sync6" | "ckgen6" | "hold6" | "live6" | "free6" | "fe6" | "analog6" | "index6"
         | "reverse6" | "bbadc6" | "rate6" | "rfpath6" | "bbseq6" | "bbrev6" | "bbread6"
         | "iqctrl6" | "iqstep6" | "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6"
-        | "sdm6" => Some(23),
+        | "sdm6" | "noise6" => Some(23),
         "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
@@ -39,7 +39,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
     }
     if matches!(
         mode,
-        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
+        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6" | "noise6"
     ) {
         enabled =
             [23, 24].map(|p| crate::c6_agc_watch::gate(crate::c6_agc_watch::release(mode, p)));
@@ -174,6 +174,7 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                         | "cfg6"
                         | "track6"
                         | "sdm6"
+                        | "noise6"
                 ) || (mode == "ckgen6" && i == 1)
                 {
                     14
@@ -185,7 +186,14 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || s.control
                     != if matches!(
                         mode,
-                        "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
+                        "gaincode6"
+                            | "pbus6"
+                            | "rfsel6"
+                            | "aux6"
+                            | "cfg6"
+                            | "track6"
+                            | "sdm6"
+                            | "noise6"
                     ) || (mode == "hold6" && i == 1)
                     {
                         crate::c6_agc_watch::control(crate::c6_agc_watch::release(
@@ -200,7 +208,14 @@ pub fn verify(mode: &str, paths: [&str; 4], rows: [&str; 8], phy: [&str; 4]) -> 
                 || (mode == "hold6" && i == 1 && s.selectors != 201472)
                 || (matches!(
                     mode,
-                    "gaincode6" | "pbus6" | "rfsel6" | "aux6" | "cfg6" | "track6" | "sdm6"
+                    "gaincode6"
+                        | "pbus6"
+                        | "rfsel6"
+                        | "aux6"
+                        | "cfg6"
+                        | "track6"
+                        | "sdm6"
+                        | "noise6"
                 ) && Some(s.selectors) != crate::c6_gain_plan::for_window(mode, i + 1))
                 || s.nrx != c6_synth::NRX6
                 || s.limits

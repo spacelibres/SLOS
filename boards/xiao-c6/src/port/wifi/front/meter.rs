@@ -217,9 +217,20 @@ impl Ends {
         {
             use slos_rt::c6_agc_watch::{BASE, WORDS, push};
             let k = BASE - 231;
+            let raw = read(0x600a708c);
+            #[cfg(feature = "noise6-lab")]
+            {
+                use slos_rt::c6_noise;
+                let n = c6_noise::BASE - 231;
+                c6_noise::push(
+                    (&mut row[n..n + c6_noise::WORDS]).try_into().unwrap(),
+                    raw,
+                    read(super::noise::CTRL),
+                );
+            }
             push(
                 (&mut row[k..k + WORDS]).try_into().unwrap(),
-                read(0x600a708c),
+                raw,
                 read(super::GAIN) & (1 << 29) != 0,
             );
         }

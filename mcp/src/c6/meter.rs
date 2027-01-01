@@ -105,6 +105,18 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         }
     }
     let mut watch = Vec::new();
+    let mut noise = Vec::new();
+    if mode == "noise6" && version == 74 {
+        use slos_rt::c6_noise::{MASK, parse, projection};
+        for i in 0..4 {
+            let row = parse(lines.next().ok_or("missing noise trace")?, i)
+                .ok_or("noise controls, samples or restoration")?;
+            noise.push(json!({"controls":&row[..5],"enabled_at_entry":row[0]&MASK==MASK,
+                "changed_mask":row[0]^row[2],"polls":row[5],"raw_range":&row[6..8],
+                "projection_range":[projection(row[6]),projection(row[7])],
+                "first":row[8],"last":row[9],"changes":row[10],"drift":row[11],"changed_bits":row[12]}));
+        }
+    }
     let mut transitions = Vec::new();
     if mode == "sdm6" && version == 73 {
         for i in 1..=2 {
@@ -113,7 +125,10 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
             transitions.push(data.map(u32::to_be_bytes));
         }
     }
-    if matches!((mode, version), ("track6", 72) | ("sdm6", 73)) {
+    if matches!(
+        (mode, version),
+        ("track6", 72) | ("sdm6", 73) | ("noise6", 74)
+    ) {
         for i in 0..4 {
             watch.push(
                 slos_rt::c6_agc_watch::parse_for(mode, lines.next().ok_or("missing AGC watch")?, i)
@@ -123,7 +138,12 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     }
     let bus = matches!(
         (mode, version),
-        ("pbus6", 69) | ("rfsel6", 70) | ("aux6" | "cfg6", 71) | ("track6", 72) | ("sdm6", 73)
+        ("pbus6", 69)
+            | ("rfsel6", 70)
+            | ("aux6" | "cfg6", 71)
+            | ("track6", 72)
+            | ("sdm6", 73)
+            | ("noise6", 74)
     );
     let gaincode = bus || (mode == "gaincode6" && version == 68);
     let digital = gaincode || iq || (mode == "bbread6" && version == 66);
@@ -454,6 +474,9 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         result["live_inputs"] = json!(inputs);
         if !watch.is_empty() {
             result["agc_watch"] = json!(watch);
+            if !noise.is_empty() {
+                result["noise"] = json!(noise);
+            }
             if !transitions.is_empty() {
                 result["sdm"] = json!(transitions);
             }

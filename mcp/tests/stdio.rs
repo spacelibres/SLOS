@@ -64,6 +64,19 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let noise = &rx["noise_v74"];
+    assert_eq!(noise["different_active_controls"], false);
+    assert_eq!(noise["target_beacon_verified"], false);
+    assert_eq!(noise["same_active_routes"], true);
+    for i in 0..4 {
+        let row = &noise["pure_rust"]["noise"][i];
+        assert_eq!(row["enabled_at_entry"], true);
+        assert_eq!(row["polls"], 7500);
+        assert_eq!(row["raw_range"], serde_json::json!([2560, 2560]));
+        assert_eq!(row["projection_range"], serde_json::json!([-384, -384]));
+        assert_eq!(row["changed_mask"], 0);
+    }
+
     let sdm = &rx["sdm_v73"];
     assert_eq!(sdm["status_changed_before_fraction"], true);
     assert_eq!(sdm["same_active_routes"], true);

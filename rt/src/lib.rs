@@ -18,6 +18,7 @@ pub mod c6_index;
 pub mod c6_iq_trial;
 pub mod c6_live;
 pub mod c6_meter;
+pub mod c6_noise;
 pub mod c6_path;
 pub mod c6_pbus;
 pub mod c6_queue;
