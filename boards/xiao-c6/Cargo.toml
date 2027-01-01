@@ -1,6 +1,6 @@
 [package]
 name = "slos-xiao-c6"
-version = "0.0.50"
+version = "0.0.51"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -30,6 +30,8 @@ preset6-lab = ["direct6-lab"]
 auto6-lab = ["direct6-lab"]
 beacon6-lab = ["auto6-lab"]
 queue6-lab = ["beacon6-lab"]
+ready6-lab = ["queue6-lab"]
+buf6-lab = ["ready6-lab"]
 swap6-lab = ["auto6-lab"]
 span6-lab = ["meter6-lab"]
 tap6-lab = ["meter6-lab"]

@@ -2606,4 +2606,53 @@ theorem queue50_all (total onlyThree other : ℕ)
 #print axioms queue50_histogram
 #print axioms queue50_all
 
+-- Only the sampled digital controls are modelled here, never a radio frame.
+def flags51 (ready enable reload : ℕ) := ready + 4*enable + 8*reload
+
+theorem ready51_publish (r e l order : ℕ) (ho : order ≤ 1)
+    (h : flags51 r e l = order) : r = order ∧ e = 0 ∧ l = 0 := by
+  unfold flags51 at h
+  omega
+
+theorem ready51_listen (r e l : ℕ) (hr : r < 4)
+    (h : flags51 r e l = 5) : r = 1 ∧ e = 1 ∧ l = 0 := by
+  unfold flags51 at h
+  omega
+
+theorem ready51_stop (r e l : ℕ)
+    (h : flags51 r e l = 1) : r = 1 ∧ e = 0 ∧ l = 0 := by
+  unfold flags51 at h
+  omega
+
+theorem ready51_slots (s k : ℕ) (hs : s < 4) (hk : k < 5) :
+    181 < 182 + 5*s + k ∧ 182 + 5*s + k < 202 ∧ 202 ≤ 231 := by omega
+
+theorem ready51_unique (s k t j : ℕ) (hk : k < 5) (hj : j < 5)
+    (h : 182 + 5*s + k = 182 + 5*t + j) : s = t ∧ k = j := by omega
+
+theorem ready51_same_filter (a b : BitVec 32) :
+    rxSelect50 a &&& rxMask50 = rxSelect50 b &&& rxMask50 := by
+  rw [queue50_passive, queue50_passive]
+
+#print axioms ready51_publish
+#print axioms ready51_listen
+#print axioms ready51_stop
+#print axioms ready51_slots
+#print axioms ready51_unique
+#print axioms ready51_same_filter
+
+-- RX buffer byte RMW expressed as low-byte residue and upper 24 bits.
+theorem buf51_clear (x : ℕ) :
+    (x / 256 * 256) % 256 = 0 ∧ (x / 256 * 256) / 256 = x / 256 := by omega
+
+theorem buf51_restore (saved current : ℕ) :
+    let restored := current / 256 * 256 + saved % 256
+    restored / 256 = current / 256 ∧ restored % 256 = saved % 256 ∧
+      (current / 256 = saved / 256 → restored = saved) := by
+  dsimp
+  omega
+
+#print axioms buf51_clear
+#print axioms buf51_restore
+
 end SLOS

@@ -9,6 +9,14 @@ pub const fn passive(original: u32) -> u32 {
 /// A stopped queue has its base latched, no events, LAST clear and the
 /// correct READY state. NEXT may wait for READY before latching the head.
 pub fn verify(line: &str, i: usize) -> Option<[u32; 10]> {
+    verify_filter(line, i, i == 2)
+}
+
+pub fn verify51(line: &str, i: usize) -> Option<[u32; 10]> {
+    verify_filter(line, i, matches!(i, 1 | 2))
+}
+
+fn verify_filter(line: &str, i: usize, listen: bool) -> Option<[u32; 10]> {
     let row = crate::c6_reference::fields(line, "QUEUE", i)?;
     let [
         early,
@@ -22,7 +30,7 @@ pub fn verify(line: &str, i: usize) -> Option<[u32; 10]> {
         reset,
         verified,
     ] = row;
-    let expected = if i == 2 { LISTEN } else { before };
+    let expected = if listen { LISTEN } else { before };
     (i < 4
         && matches!(early, 31 | 63)
         && ready == 63
@@ -118,4 +126,30 @@ pub fn reference(log: &str) -> Option<Reference> {
         target,
         buckets,
     })
+}
+
+/// Projected READY, RX enable and reload, disable mask, IRQ bit, buffer
+/// low byte and timing field. Check restoration against the initial byte.
+/// A zero disable mask cannot by itself establish that frames reached DMA.
+pub fn ready51(line: &str, i: usize, buffer_trial: bool) -> Option<[[u32; 5]; 4]> {
+    let row: [u32; 20] = crate::c6_reference::fields(line, "READYRX", i)?;
+    let stages = core::array::from_fn(|j| core::array::from_fn(|k| row[5 * j + k]));
+    let flags = [u32::from(i == 2 || (buffer_trial && i == 1)), 5, 5, 1];
+    let saved = row[3];
+    let change = buffer_trial && i == 2;
+    let armed = if change { 0 } else { saved };
+    (i < 4
+        && (!change || saved == 12)
+        && [row[8], row[13], row[18]] == [armed, armed, saved]
+        && stages
+            .iter()
+            .zip(flags)
+            .all(|(&[status, disabled, irq, buf, timing], expected)| {
+                status == expected
+                    && disabled & !0xf0 == 0
+                    && irq <= 1
+                    && buf <= 255
+                    && timing <= 65535
+            }))
+    .then_some(stages)
 }

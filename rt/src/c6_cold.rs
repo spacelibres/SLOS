@@ -12,6 +12,7 @@ pub struct Audit {
 }
 pub fn first(mode: &str) -> Option<u32> {
     match mode {
+        "ready6" | "buf6" => Some(21),
         "queue6" => Some(19),
         "beacon6" => Some(17),
         "auto6" => Some(13),

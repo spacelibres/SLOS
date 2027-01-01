@@ -48,7 +48,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
     } else {
         None
     };
-    let ends = if matches!(version, 41..=50) {
+    let ends = if matches!(version, 41..=51) {
         Some(c6_meter::ends(lines.next().ok_or("missing ends")?).ok_or("end metadata")?)
     } else {
         None
@@ -90,14 +90,31 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
                 ends.ok_or("no ends")?[i],
             )
             .ok_or("layer mismatch")?;
-            if version == 50 {
-                let q = slos_rt::c6_queue::verify(lines.next().ok_or("missing queue")?, i)
-                    .ok_or("queue mismatch")?;
+            if version >= 50 {
+                let check = if version == 51 {
+                    slos_rt::c6_queue::verify51
+                } else {
+                    slos_rt::c6_queue::verify
+                };
+                let q = check(lines.next().ok_or("missing queue")?, i).ok_or("queue mismatch")?;
                 queues.push(
                     json!({"early":q[0],"ready":q[1],"initial_filter":q[2],"configured_filter":q[3],
                     "armed_filter":q[4],"last_filter":q[5],"stopped":q[6]==1,"restored_filter":q[7],
                     "reset_filter":q[8],"quiescent":q[9]==1}),
                 );
+            }
+            if version == 51 {
+                let stages = slos_rt::c6_queue::ready51(
+                    lines.next().ok_or("missing MAC states")?,
+                    i,
+                    mode == "buf6",
+                )
+                .ok_or("MAC state order or buffer mismatch")?;
+                queues[i]["checkpoints"] =
+                    json!(stages.map(|[flags, disable, irq, buffer, timing]| json!({
+                        "ready":flags&3,"rx_enabled":flags&4!=0,"reload":flags&8!=0,
+                        "disable_mask":disable,"irq_bit14":irq,"buffer_low":buffer,"field_98":timing
+                    })));
             }
             if version >= 49 && matches!(i, 1 | 2) {
                 let mask = slos_rt::c6_wifi::matched49(
@@ -190,7 +207,7 @@ fn replay(mode: &str, name: &str, log: &str, version: u8) -> Result<(c6_meter::A
         "beacon_fcs":cold.front.beacons,"channel6":cold.trial.channel6,
         "restored":div.restored,"usb":usb
     });
-    if version == 50 {
+    if version >= 50 {
         result["queues"] = json!(queues);
     }
     if version >= 49 {
@@ -1160,4 +1177,50 @@ fn rejects_mismatched_queue_slots() {
         assert!(replay("queue6", "queue6", &log, 50).is_err());
     }
     assert!(slos_rt::c6_queue::reference(&REF50.replace("IFACE 0", "IFACE 1")).is_none());
+}
+
+const READY51: &str = include_str!("../../../verification/v51/c6-ready6.txt");
+const BUF51: &str = include_str!("../../../verification/v51/c6-buf6.txt");
+
+pub(super) fn verify51() -> Result<Value> {
+    verify_images(
+        include_str!("../../../verification/v51/images.txt"),
+        ["first", "ready6", "buf6", "normal"],
+    )?;
+    let first = replay(
+        "ready6",
+        "first",
+        include_str!("../../../verification/v51/c6-first.txt"),
+        51,
+    )?
+    .1;
+    let ready = replay("ready6", "ready6", READY51, 51)?.1;
+    let buf = replay("buf6", "buf6", BUF51, 51)?.1;
+    let mut normal = include_str!("../../../verification/v51/c6-normal.txt").lines();
+    if normal.next() != Some("SLOS C6 0.0.51 normal 1000 rf=0") {
+        return Err("ordinary image");
+    }
+    let (_, _, restored) = super::timing_count(normal, 32)?;
+    let matches = ready["matched_beacons"].as_u64().ok_or("order matches")?
+        + buf["matched_beacons"].as_u64().ok_or("buffer matches")?;
+    Ok(
+        json!({"initial_build":first,"trials":[ready,buf],"normal":restored,
+        "checkpoints":["before_publication","armed","tail","stopped"],
+        "vendor_library":false,"live_access":false,"rf_verified":matches>0,"source_authenticated":false}),
+    )
+}
+
+#[test]
+fn rejects_swapped_ready_and_buffer_records() {
+    for (old, new) in [
+        ("READYRX 1 1", "READYRX 1 0"),
+        ("5 0 0 0 256", "5 0 0 12 256"),
+        ("QUEUE 1 63 63 896 131072", "QUEUE 1 63 63 896 896"),
+        ("MATCH 1 0", "MATCH 1 1"),
+    ] {
+        let log = BUF51.replacen(old, new, 1);
+        assert_ne!(log, BUF51);
+        assert!(replay("buf6", "buf6", &log, 51).is_err());
+    }
+    assert!(replay("buf6", "buf6", &READY51.replacen("ready6", "buf6", 1), 51).is_err());
 }

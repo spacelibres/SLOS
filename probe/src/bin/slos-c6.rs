@@ -527,6 +527,8 @@ fn main() -> Result<()> {
         Some("--cold6") => "cold6",
         Some("--clock6") => "clock6",
         Some("--agc6") => "agc6",
+        Some("--buf6") => "buf6",
+        Some("--ready6") => "ready6",
         Some("--queue6") => "queue6",
         Some("--beacon6") => "beacon6",
         Some("--auto6") => "auto6",
@@ -562,7 +564,7 @@ fn main() -> Result<()> {
     if mode == "split6" {
         p.set_timeout(Duration::from_secs(10))?;
     }
-    if matches!(mode, "beacon6" | "queue6") {
+    if matches!(mode, "beacon6" | "queue6" | "ready6" | "buf6") {
         let mut input = String::new();
         io::stdin().read_line(&mut input)?;
         let name = input.trim_end_matches(['\r', '\n']).as_bytes();
@@ -602,17 +604,25 @@ fn main() -> Result<()> {
     let commands = [b"SLOS1", b"SLOS2", b"SLOS3", b"SLOS4"];
     let synth = [b"SLOS5", b"SLOS6", b"SLOS7", b"SLOS8"];
     let cold = slos_rt::c6_cold::first(mode).is_some();
-    let crossover = matches!(mode, "auto6" | "swap6" | "beacon6" | "queue6");
+    let crossover = matches!(
+        mode,
+        "auto6" | "swap6" | "beacon6" | "queue6" | "ready6" | "buf6"
+    );
     let passive = matches!(
         mode,
-        "direct6" | "preset6" | "auto6" | "swap6" | "beacon6" | "queue6"
+        "direct6" | "preset6" | "auto6" | "swap6" | "beacon6" | "queue6" | "ready6" | "buf6"
     );
     let mut end_rows = [[0; 5]; 4];
     if mode != "stall" {
-        if !matches!(mode, "beacon6" | "queue6") && request(p, b"S49M0")? != "DENY" {
+        if !matches!(mode, "beacon6" | "queue6" | "ready6" | "buf6")
+            && request(p, b"S49M0")? != "DENY"
+        {
             return Err("unexpected target access".into());
         }
-        if mode != "queue6" && request(p, b"S50Q0")? != "DENY" {
+        if !matches!(mode, "ready6" | "buf6") && request(p, b"S51R0")? != "DENY" {
+            return Err("unexpected READY diagnostics".into());
+        }
+        if !matches!(mode, "queue6" | "ready6" | "buf6") && request(p, b"S50Q0")? != "DENY" {
             return Err("unexpected queue access".into());
         }
         if !crossover && request(p, b"S48G0")? != "DENY" {
@@ -623,7 +633,16 @@ fn main() -> Result<()> {
         }
         if !matches!(
             mode,
-            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6" | "queue6"
+            "split6"
+                | "quiet6"
+                | "direct6"
+                | "preset6"
+                | "auto6"
+                | "swap6"
+                | "beacon6"
+                | "queue6"
+                | "ready6"
+                | "buf6"
         ) && request(p, b"S46R0")? != "DENY"
         {
             return Err("unexpected release".into());
@@ -707,7 +726,16 @@ fn main() -> Result<()> {
         }
         if !matches!(
             mode,
-            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6" | "queue6"
+            "split6"
+                | "quiet6"
+                | "direct6"
+                | "preset6"
+                | "auto6"
+                | "swap6"
+                | "beacon6"
+                | "queue6"
+                | "ready6"
+                | "buf6"
         ) && request(p, b"S45L0")? != "DENY"
         {
             return Err("unexpected layer".into());
@@ -776,6 +804,8 @@ fn main() -> Result<()> {
                 | "swap6"
                 | "beacon6"
                 | "queue6"
+                | "ready6"
+                | "buf6"
         ) {
             if request(p, b"SL41E")? != row {
                 return Err("unstable RX end fields".into());
@@ -810,6 +840,8 @@ fn main() -> Result<()> {
                     | "swap6"
                     | "beacon6"
                     | "queue6"
+                    | "ready6"
+                    | "buf6"
             ) {
                 if request(p, &cmd)? != line {
                     return Err("unstable meter".into());
@@ -945,7 +977,16 @@ fn main() -> Result<()> {
         }
         if matches!(
             mode,
-            "split6" | "quiet6" | "direct6" | "preset6" | "auto6" | "swap6" | "beacon6" | "queue6"
+            "split6"
+                | "quiet6"
+                | "direct6"
+                | "preset6"
+                | "auto6"
+                | "swap6"
+                | "beacon6"
+                | "queue6"
+                | "ready6"
+                | "buf6"
         ) {
             for i in 0..4 {
                 let cmd = [b'S', b'4', b'5', b'L', b'0' + i as u8];
@@ -956,15 +997,30 @@ fn main() -> Result<()> {
                 if request(p, &cmd)? != row {
                     return Err("unstable layer".into());
                 }
-                if mode == "queue6" {
+                if matches!(mode, "queue6" | "ready6" | "buf6") {
                     let cmd = [b'S', b'5', b'0', b'Q', b'0' + i as u8];
                     let q = request(p, &cmd)?;
                     println!("{q}");
-                    if request(p, &cmd)? != q || slos_rt::c6_queue::verify(&q, i).is_none() {
+                    let check = if matches!(mode, "ready6" | "buf6") {
+                        slos_rt::c6_queue::verify51
+                    } else {
+                        slos_rt::c6_queue::verify
+                    };
+                    if request(p, &cmd)? != q || check(&q, i).is_none() {
                         return Err("queue ordering or filter".into());
                     }
                 }
-                if matches!(mode, "beacon6" | "queue6") && matches!(i, 1 | 2) {
+                if matches!(mode, "ready6" | "buf6") {
+                    let cmd = [b'S', b'5', b'1', b'R', b'0' + i as u8];
+                    let s = request(p, &cmd)?;
+                    println!("{s}");
+                    if request(p, &cmd)? != s
+                        || slos_rt::c6_queue::ready51(&s, i, mode == "buf6").is_none()
+                    {
+                        return Err("invalid MAC checkpoints".into());
+                    }
+                }
+                if matches!(mode, "beacon6" | "queue6" | "ready6" | "buf6") && matches!(i, 1 | 2) {
                     let cmd = [b'S', b'4', b'9', b'M', b'0' + (i - 1) as u8];
                     let row = request(p, &cmd)?;
                     if request(p, &cmd)? != row
@@ -1021,6 +1077,8 @@ fn main() -> Result<()> {
                     | "swap6"
                     | "beacon6"
                     | "queue6"
+                    | "ready6"
+                    | "buf6"
             ) {
                 let measurement = if passive {
                     for (i, phy) in records.iter().enumerate() {
@@ -1056,6 +1114,8 @@ fn main() -> Result<()> {
                         | "swap6"
                         | "beacon6"
                         | "queue6"
+                        | "ready6"
+                        | "buf6"
                 ) {
                     for i in 0..2u8 {
                         let gates = if crossover {

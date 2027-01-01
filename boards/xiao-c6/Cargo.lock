@@ -1108,18 +1108,18 @@ dependencies = [
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.50"
+version = "0.0.51"
 
 [[package]]
 name = "slos-rt"
-version = "0.0.50"
+version = "0.0.51"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-xiao-c6"
-version = "0.0.50"
+version = "0.0.51"
 dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",

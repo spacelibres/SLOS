@@ -57,3 +57,39 @@ fn histogram_is_not_a_union() {
         assert!(reference(&log.replace(old, new)).is_none());
     }
 }
+
+#[test]
+fn controls_and_buffer_order() {
+    for mode in ["ready6", "buf6"] {
+        assert_eq!(slos_rt::c6_cold::first(mode), Some(21));
+    }
+    let q = "QUEUE 1 63 63 896 131072 131072 131072 1 896 896 1";
+    assert!(verify51(q, 1).is_some());
+    assert!(verify51(&q.replace("131072", "896"), 1).is_none());
+    assert!(verify51(&q.replace("QUEUE 1", "QUEUE 0"), 0).is_none());
+    let a = "READYRX 1 0 0 0 12 256 5 0 0 12 256 5 0 0 12 256 1 0 0 12 256";
+    assert!(ready51(a, 1, false).is_some());
+    assert!(ready51(a, 1, true).is_none());
+    let b = "READYRX 2 1 0 0 12 256 5 0 0 0 256 5 0 0 0 256 1 0 0 12 256";
+    assert!(ready51(b, 2, true).is_some());
+    assert!(ready51(b, 2, false).is_none());
+    for (k, v) in [
+        (1, "3"),
+        (2, "0"),
+        (3, "1"),
+        (4, "2"),
+        (5, "268"),
+        (6, "65536"),
+        (7, "13"),
+        (10, "12"),
+        (12, "1"),
+        (15, "12"),
+        (17, "5"),
+        (20, "0"),
+    ] {
+        let mut fields = b.split_whitespace().collect::<Vec<_>>();
+        fields[k] = v;
+        assert!(ready51(&fields.join(" "), 2, true).is_none());
+    }
+    assert!(ready51(&format!("{b} 0"), 2, true).is_none());
+}

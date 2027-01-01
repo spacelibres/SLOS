@@ -64,6 +64,33 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let v51 = &rx["rx_v51"];
+    assert_eq!(v51["normal"]["samples"], 1024);
+    assert_eq!(v51["vendor_library"], false);
+    assert_eq!(v51["rf_verified"], false);
+    assert_eq!(v51["initial_build"]["mode"], "ready6");
+    for (t, mode) in ["ready6", "buf6"].into_iter().enumerate() {
+        let trial = &v51["trials"][t];
+        assert_eq!(trial["mode"], mode);
+        assert_eq!(trial["matched_beacons"], 0);
+        for i in 1..=2 {
+            let queue = &trial["queues"][i];
+            assert_eq!(queue["armed_filter"], 131072);
+            assert_eq!(queue["quiescent"], true);
+            let states = &queue["checkpoints"];
+            assert_eq!(states[0]["ready"], u32::from(t == 1 || i == 2));
+            assert_eq!(states[0]["buffer_low"], 12);
+            for j in [1, 2] {
+                assert_eq!(states[j]["rx_enabled"], true);
+                assert_eq!(
+                    states[j]["buffer_low"],
+                    if t == 1 && i == 2 { 0 } else { 12 }
+                );
+            }
+            assert_eq!(states[3]["rx_enabled"], false);
+            assert_eq!(states[3]["buffer_low"], 12);
+        }
+    }
     let v50 = &rx["rx_v50"];
     assert_eq!(v50["normal"]["samples"], 1024);
     assert_eq!(v50["vendor_passive"]["matched_beacons"], 29);

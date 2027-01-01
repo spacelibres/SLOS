@@ -92,6 +92,15 @@ fn idle() -> bool {
         && read(LAST_FULL) == 0x40800000
         && read(EVENTS) == 0
 }
+fn request_ready(r: &mut Row) {
+    write(READY, 2);
+    let t = now();
+    while read(READY) & 1 == 0 && now() - t < 1000 {
+        core::hint::spin_loop();
+    }
+    r[4] = read(READY);
+    r[5] = (now() - t) as u32;
+}
 fn run(
     sys: &Sys,
     bank: usize,
@@ -116,8 +125,19 @@ fn run(
     }
     #[cfg(not(feature = "tap6-lab"))]
     let chain = rx::Chain::prepare(bank);
+    // Both operations finish before FE startup. In buf6 both active
+    // windows wait for READY. In ready6 only the second does.
+    #[cfg(feature = "ready6-lab")]
+    if queue::ready_first(r) {
+        request_ready(r);
+        assert_eq!(r[4], 1);
+    }
     #[cfg(feature = "queue6-lab")]
     let pending = queue::Pending::publish(chain.address() & 0xfffff, r);
+    #[cfg(feature = "ready6-lab")]
+    if !queue::ready_first(r) {
+        request_ready(r);
+    }
     #[cfg(feature = "phy-lab")]
     let frontend = front::Front::start(sys, r[20] == 1, bank == 0);
     #[cfg(feature = "split6-lab")]
@@ -174,7 +194,7 @@ fn run(
         match r[88] {
             6..=12 => 5,
             13..=17 => 3,
-            18..=20 => 5,
+            18..=22 => 5,
             p => p,
         },
     );
@@ -195,18 +215,13 @@ fn run(
         tap::measure(sys, &mut r[236..]);
         rx::Chain::prepare(bank)
     };
-    write(READY, 2);
-    let t = now();
-    while read(READY) & 1 == 0 && now() - t < 1000 {
-        core::hint::spin_loop();
-    }
-    r[4] = read(READY);
+    #[cfg(not(feature = "ready6-lab"))]
+    request_ready(r);
     #[cfg(feature = "auto6-lab")]
     {
         r[164] = state();
         r[168] = front::sample() >> 9;
     }
-    r[5] = (now() - t) as u32;
     #[cfg(feature = "split6-lab")]
     let chain = {
         assert_eq!(r[4], 1);
@@ -238,6 +253,8 @@ fn run(
             #[cfg(feature = "queue6-lab")]
             {
                 r[176] = pending.observe();
+                #[cfg(feature = "ready6-lab")]
+                queue::checkpoint(r, 1);
             }
             if r[8] == 0x80000000 && r[9] == ptr {
                 #[cfg(feature = "phy-lab")]
@@ -345,6 +362,8 @@ fn run(
     #[cfg(feature = "queue6-lab")]
     {
         r[177] = pending.observe();
+        #[cfg(feature = "ready6-lab")]
+        queue::checkpoint(r, 2);
     }
     // READY stays asserted after withdrawing the request. Reset MAC and
     // verify the empty descriptor registers before accessing the buffers.
@@ -355,6 +374,8 @@ fn run(
     }
     #[cfg(feature = "queue6-lab")]
     pending.withdraw(r);
+    #[cfg(feature = "ready6-lab")]
+    queue::checkpoint(r, 3);
     #[cfg(feature = "cold6-lab")]
     {
         #[cfg(feature = "meter6-lab")]
@@ -491,7 +512,9 @@ pub fn start(mut feed: impl FnMut(), target: &[u8]) -> [Row; COUNT] {
         }
         #[cfg(feature = "cold6-lab")]
         {
-            let first = if cfg!(feature = "queue6-lab") {
+            let first = if cfg!(feature = "ready6-lab") {
+                21
+            } else if cfg!(feature = "queue6-lab") {
                 19
             } else if cfg!(feature = "beacon6-lab") {
                 17

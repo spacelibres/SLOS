@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.51 · 2027-01-01
+
+- 中文 · [C6 只收实测](verification/v51/README.md)分别验证 READY 顺序和接收缓冲区低字节清零及恢复。新增四阶段读回、主机拒绝错误顺序、MCP 离线核验和八项 Lean 引理。没有收到原始帧。
+- English · Tested C6 READY order and isolated RX buffer initialization in pure Rust. Added four-stage readbacks, replay checks and eight Lean lemmas. No DMA completion.
+- 日本語 · 純 Rust で READY の順序と受信バッファの初期化を個別に検証しました。4 段階の記録と復元を確認しました。DMA からのフレーム返却はありません。
+
 ## 0.0.50 · 2027-01-01
 
 - 中文 · [C6 实测](verification/v50/README.md)验证队列提前挂接和接收过滤恢复。独立对照的 29 帧目标信标均只标记接口 3。纯 Rust 尚未收到有效帧。MCP 和 Skill 增加分路径复核。

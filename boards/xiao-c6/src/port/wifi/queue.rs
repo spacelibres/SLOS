@@ -2,6 +2,12 @@
 use super::{EVENTS, READY, RX_BASE, RX_CTL, RX_LAST, RX_NEXT, Row, delay, read, write};
 use slos_rt::c6_queue::{MASK, passive};
 const FILTER: usize = 0xe4;
+#[cfg(feature = "ready6-lab")]
+const RX_BUF: usize = 0x7c;
+
+pub(super) fn ready_first(r: &Row) -> bool {
+    r[88] == 22 || (cfg!(feature = "buf6-lab") && r[88] == 21)
+}
 
 fn stopped(head: u32, ready: u32) -> u32 {
     let next = read(RX_NEXT);
@@ -19,6 +25,9 @@ pub(super) struct Pending {
 }
 impl Pending {
     pub(super) fn publish(head: u32, r: &mut Row) -> Self {
+        let ready = u32::from(ready_first(r));
+        #[cfg(feature = "ready6-lab")]
+        checkpoint(r, 0);
         assert_eq!(
             [
                 read(RX_CTL),
@@ -27,18 +36,27 @@ impl Pending {
                 read(EVENTS),
                 read(READY)
             ],
-            [0; 5]
+            [0, 0, 0, 0, ready]
         );
+        // The C6 receive-buffer initializer clears this byte immediately
+        // before publishing RX_BASE. Only try the observed reset value.
+        #[cfg(feature = "buf6-lab")]
+        if r[88] == 22 {
+            let saved = read(RX_BUF);
+            assert_eq!([saved & 255, r[185]], [12, 12]);
+            write(RX_BUF, saved & !255);
+            assert_eq!(read(RX_BUF), saved & !255);
+        }
         let original = read(FILTER);
         write(RX_BASE, 0x800000 | head);
         delay(5);
-        r[172] = stopped(head, 0);
+        r[172] = stopped(head, ready);
         assert!(matches!(r[172], 31 | 63));
         r[174] = original & MASK;
         Self {
             head,
             original,
-            selected: if r[88] == 20 {
+            selected: if matches!(r[88], 20..=22) {
                 passive(original)
             } else {
                 original
@@ -66,6 +84,12 @@ impl Pending {
         if self.selected != self.original {
             write(FILTER, (read(FILTER) & !MASK) | (self.original & MASK));
         }
+        #[cfg(feature = "buf6-lab")]
+        if r[88] == 22 {
+            let restored = (read(RX_BUF) & !255) | (r[185] & 255);
+            write(RX_BUF, restored);
+            assert_eq!(read(RX_BUF), restored);
+        }
         r[179] = self.observe();
         assert_eq!(r[179], self.original & MASK);
     }
@@ -79,6 +103,24 @@ impl Pending {
                 && read(EVENTS) == 0
                 && read(RX_BASE) == 0x800000,
         );
+        #[cfg(feature = "buf6-lab")]
+        assert_eq!(read(RX_BUF) & 255, r[185]);
         assert_eq!(r[181], 1);
     }
+}
+
+// Do not enable interrupts, modify global MAC controls or copy mixed TX/RX fields.
+// Sample before publication, while listening, at the tail and after stopping.
+#[cfg(feature = "ready6-lab")]
+pub(super) fn checkpoint(r: &mut Row, stage: usize) {
+    let start = 182 + stage * 5;
+    let ctrl = read(RX_CTL);
+    let flags = (read(READY) & 3) | ((ctrl >> 31) << 2) | ((ctrl & 1) << 3);
+    r[start..start + 5].copy_from_slice(&[
+        flags,
+        read(0xc00) & 0xf0,
+        (read(0xc40) >> 14) & 1,
+        read(RX_BUF) & 0xff,
+        read(0x98) & 0xffff,
+    ]);
 }

@@ -146,3 +146,7 @@ Read `slos_c6_verify({}).rx_v49` for the [beacon comparison](../verification/v49
 ### 0.0.50
 
 Read `slos_c6_verify({}).rx_v50` for [the queue and filter trial](../verification/v50/README.md). `pure_rust.queues` exposes four publication and restoration checks. `active_filter_agrees` compares the active masked field alone. `vendor_passive.interface_histogram[k]` counts the exact four-bit mask k. Index 8 denotes interface 3 alone. Only pure Rust target frames can set this trial's `rf_verified` flag.
+
+### 0.0.51
+
+Use `slos_c6_verify({}).rx_v51` to replay [READY and RX buffer trials](../verification/v51/README.md). Read `initial_build` separately from `trials` (ready6 and buf6). Within each trial inspect `queues[1..=2].checkpoints` in the order given by the top-level `checkpoints` list. Compare `ready`, `rx_enabled`, `buffer_low` and `disable_mask` with `layers` and `matched_beacons`. Only validated target frames in final builds count for `rf_verified`. The tool has no live board access.
