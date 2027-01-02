@@ -1,5 +1,6 @@
 //! Verify counters independently of the serial transport. No device access.
 mod radio;
+mod station;
 use crate::tools::Result;
 use serde_json::{Value, json};
 const ADC: &str = include_str!("../../verification/v20/c6-soak.txt");
@@ -800,6 +801,7 @@ pub fn verify() -> Result<Value> {
     report["index_v62"] = meter::index::verify()?;
     report["bbadc_v63"] = meter::bbadc::verify()?;
     report["rfpath_v64"] = meter::rfpath::verify()?;
+    report["station_v79"] = station::verify()?;
     report["wifi_v78"] = radio::verify()?;
     report["adc_edge_v77"] = meter::pbus::verify77()?;
     report["adc_flow_v76"] = meter::pbus::verify76()?;

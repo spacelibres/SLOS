@@ -6,8 +6,19 @@
 mod acquire;
 #[cfg(feature = "sta")]
 mod lease;
+#[cfg(not(feature = "station"))]
 mod link;
+#[cfg(feature = "station")]
+mod station;
+#[cfg(all(feature = "station", feature = "sta"))]
+use station::measure;
+#[cfg(feature = "station")]
+extern crate alloc;
+#[cfg(all(feature = "station", feature = "sta"))]
+use slos_gp::station::{BLOCKS, PERIOD_US};
+#[cfg(not(feature = "station"))]
 const BLOCKS: u32 = 32;
+#[cfg(not(feature = "station"))]
 const PERIOD_US: u32 = 5000;
 use core::fmt::Write;
 #[cfg(feature = "sta")]
@@ -89,10 +100,14 @@ fn measure(
         .map_err(|_| 6)?;
     writeln!(usb, "AP UP 6").unwrap();
     usb.end();
+    #[cfg(feature = "station")]
+    return station::serve(wifi, usb);
+    #[cfg(not(feature = "station"))]
     link::serve(wifi, usb)
 }
 
 #[cfg(feature = "sta")]
+#[cfg(not(feature = "station"))]
 fn measure(
     wifi: &mut WifiController<'_>,
     usb: &mut Console,
@@ -100,6 +115,22 @@ fn measure(
     password: &str,
     #[cfg(feature = "sta")] hw: acquire::Hardware,
 ) -> Result<(), u8> {
+    let (interface, bssid) = associate(wifi, usb, name, password)?;
+    let mut port = slos_esp_wifi::Port::station(wifi, interface);
+    link::exchange(&mut port, bssid, hw, usb)?;
+    if !wifi.is_connected() {
+        return Err(16);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "sta")]
+fn associate(
+    wifi: &mut WifiController<'_>,
+    usb: &mut Console,
+    name: &str,
+    password: &str,
+) -> Result<(esp_radio::wifi::Interface, [u8; 6]), u8> {
     use esp_radio::wifi::{
         AuthenticationMethod as Auth, AuthenticationMethodConfig, Ssid, sta::StationConfig,
     };
@@ -146,13 +177,7 @@ fn measure(
     }
     writeln!(usb, "DHCP 4 {prefix} 1").unwrap();
     usb.end();
-    let mut port = slos_esp_wifi::Port::station(wifi, interface);
-    link::exchange(&mut port, ap.bssid, hw, usb)?;
-    if !wifi.is_connected() {
-        return Err(16);
-    }
-
-    Ok(())
+    Ok((interface, ap.bssid))
 }
 
 fn read(usb: &mut Console, buf: &mut [u8]) -> bool {
@@ -173,15 +198,26 @@ fn main() -> ! {
     let mut usb = UsbSerialJtag::new(p.USB_DEVICE, p.GPIO20, p.GPIO19, Config::default()).unwrap();
     #[cfg(feature = "sta")]
     let mut usb = UsbSerialJtag::new(p.USB_DEVICE, p.GPIO13, p.GPIO12, Config::default()).unwrap();
+    #[cfg(feature = "ap")]
+    let role = if cfg!(feature = "station") {
+        "AP79"
+    } else {
+        "AP78"
+    };
+    #[cfg(feature = "sta")]
+    let role = if cfg!(feature = "station") {
+        "ST79"
+    } else {
+        "ST78"
+    };
     let mut token = [0; 5];
     let mut pos = 0;
     let mut beat = Instant::now();
     while pos < token.len() {
         if beat.elapsed() > Duration::from_millis(250) {
-            #[cfg(feature = "ap")]
-            let _ = usb.write(b"WAIT AP78\n");
-            #[cfg(feature = "sta")]
-            let _ = usb.write(b"WAIT ST78\n");
+            let _ = usb.write(b"WAIT ");
+            let _ = usb.write(role.as_bytes());
+            let _ = usb.write(b"\n");
             let _ = usb.flush();
             beat = Instant::now();
         }
@@ -190,10 +226,6 @@ fn main() -> ! {
         }
     }
 
-    #[cfg(feature = "ap")]
-    let role = "AP78";
-    #[cfg(feature = "sta")]
-    let role = "ST78";
     if &token[..4] == role.as_bytes() && token[4] == b'?' {
         let mut usb = Console(usb);
         writeln!(usb, "READY {role}").unwrap();

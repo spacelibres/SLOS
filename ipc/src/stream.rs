@@ -8,6 +8,10 @@ use core::sync::atomic::{
 pub const COUNT: usize = 32;
 const HEADER: usize = 9;
 pub const BYTES: usize = (HEADER + COUNT + 1) * 4;
+// A separate, bounded backlog for the wireless target during re-association.
+#[cfg(all(target_os = "none", feature = "station-buffer"))]
+const DEPTH: usize = 32;
+#[cfg(not(all(target_os = "none", feature = "station-buffer")))]
 const DEPTH: usize = 8;
 const MAGIC: u32 = u32::from_le_bytes(*b"SLB2");
 

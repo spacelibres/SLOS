@@ -234,6 +234,15 @@ dependencies = [
 
 [[package]]
 name = "defmt"
+version = "0.3.101"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4deef977660e373c458df605a913d4ab121db0ccd18d1ad6976dff7d37cddb53"
+dependencies = [
+ "defmt 1.2.0",
+]
+
+[[package]]
+name = "defmt"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4a0795ac740cb54d7b3775c9c17345f6aaecf884c01733b39d6017738e0e3e1"
@@ -775,7 +784,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "80b5f19329207f8380c5de01abd80a3d29d4a2219500c93d44c8283d01127d59"
 dependencies = [
  "allocator-api2",
- "defmt",
+ "defmt 1.2.0",
  "document-features",
  "esp-alloc",
  "esp-config",
@@ -1488,7 +1497,7 @@ dependencies = [
 
 [[package]]
 name = "slos-esp-wifi"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "embassy-net-driver",
  "esp-alloc",
@@ -1508,14 +1517,14 @@ dependencies = [
 
 [[package]]
 name = "slos-gp"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.78"
+version = "0.0.79"
 
 [[package]]
 name = "slos-pair-reference"
@@ -1532,7 +1541,7 @@ dependencies = [
 
 [[package]]
 name = "slos-rt"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "slos-ipc",
 ]
@@ -1546,6 +1555,7 @@ dependencies = [
  "bitflags",
  "byteorder",
  "cfg-if",
+ "defmt 0.3.101",
  "heapless 0.8.0",
  "managed",
 ]

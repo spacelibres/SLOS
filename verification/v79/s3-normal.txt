@@ -1,0 +1,2 @@
+SLOS 2 0.0.79 gp=0 period=1000 rf=0 mode=normal
+PASS 7 denied, recovery, 150 ms stall, stale rejection, 200 advancing records: Reading { number: 2468, us: 2922462, max_late: 1, missed: 0, drops: 2264 }

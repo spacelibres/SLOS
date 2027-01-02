@@ -2,7 +2,9 @@
 
 The optional [0.0.78 Wi-Fi build](boards/esp-wifi/README.md) runs privileged vendor libraries and calibration, transmits over the air and requires flash. The test uses a single peer and temporary credentials supplied over trusted USB. Keep backups private. Check board identity, antenna and both full backups before writing. Restore and compare the whole flash after testing. The S3 linker reported a writable executable load segment. Do not use this build for untrusted workloads or sensitive ADC data. The following RAM restrictions describe the ordinary images.
 
-SLOS 0.0.78 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+In 0.0.79 the optional station launcher executes a user-selected local SpaceXway binary. Use trusted executables and USB endpoints. This local lab service deliberately exposes the latest D0 block to processes on the same host during a session. It has no public ingress, persistent identity or application-layer authentication. A session number is a correlation field only.
+
+SLOS 0.0.79 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 

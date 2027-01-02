@@ -43,6 +43,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
+name = "getrandom"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "wasi",
+]
+
+[[package]]
 name = "io-kit-sys"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -188,18 +199,18 @@ dependencies = [
 
 [[package]]
 name = "slos-gp"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-ipc"
-version = "0.0.78"
+version = "0.0.79"
 
 [[package]]
 name = "slos-mcp"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "serde_json",
  "slos-ipc",
@@ -209,8 +220,9 @@ dependencies = [
 
 [[package]]
 name = "slos-probe"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
+ "getrandom",
  "serialport",
  "slos-ipc",
  "slos-rt",
@@ -219,21 +231,21 @@ dependencies = [
 
 [[package]]
 name = "slos-rt"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "slos-ipc",
 ]
 
 [[package]]
 name = "slos-vectors"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "slos-rt",
 ]
 
 [[package]]
 name = "slos-vectors-wasm"
-version = "0.0.78"
+version = "0.0.79"
 dependencies = [
  "slos-vectors",
  "wasm-bindgen",
@@ -285,6 +297,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "wasi"
+version = "0.11.1+wasi-snapshot-preview1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "wasm-bindgen"

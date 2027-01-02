@@ -6,5 +6,8 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+station-buffer = []
+
 [lints]
 workspace = true

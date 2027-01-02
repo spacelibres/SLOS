@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.79 · 2027-01-02
+
+- 中文 · [SpaceXway 本地接收站](boards/esp-wifi/STATION.md)支持 TCP 注册、UDP 上传、自动重连与重复包处理。实测断开后从第 64 块恢复，1,024 块全部交付。新增双端启动器、MCP 复核和恢复记录。
+- English · Added TCP registration, UDP telemetry, bounded reconnect and a launcher for the native SpaceXway receiver. The [fault trial](verification/v79/README.md) delivered 32,768 D0 samples across a disconnect and suppressed four duplicates.
+- 日本語 · SpaceXway の実機受信局に TCP 登録、UDP 転送、自動再接続を追加しました。切断後の再開を確認し、重複 4 件を除いて ADC 32,768 点を受信しました。
+
 ## 0.0.78 · 2027-01-02
 
 - 中文 · 新增[乐鑫 Wi-Fi 板级驱动](boards/esp-wifi/README.md)和通用收发接口。C6 经 WPA2 与 DHCP 接入 S3，32 个 D0 采样块全部回传一致。[双板实测与恢复](verification/v78/README.md)可由 MCP 离线复核。

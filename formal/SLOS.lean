@@ -3441,4 +3441,23 @@ theorem radio78_delivery (n s : ℕ) (h : s = n ∨ (0 < n ∧ s+1 = n))
 #print axioms radio78_capacity
 #print axioms radio78_delivery
 
+-- TCP registration is valid at the current cursor or for exactly one
+-- outstanding reply. A retry does not increase the host sample count.
+theorem station79_resume (cursor committed : ℕ)
+    (bound : cursor < 1024)
+    (allowed : cursor = committed ∨ cursor + 1 = committed) :
+    committed ≤ 1024 ∧ 32 * cursor ≤ 32 * committed ∧
+    32 * committed ≤ 32 * cursor + 32 := by omega
+
+theorem station79_interval (i : ℕ) (bound : i < 1024) :
+    1 ≤ 32*i+1 ∧ 32*i+32 ≤ 32768 ∧ 32*i+32+1 = 32*(i+1)+1 := by omega
+
+theorem station79_budget :
+    (32 : ℕ) * 32 * 10000 = 10240000 ∧
+    (1024 : ℕ) * 188 = 192512 ∧ 1024 * 32 * 10000 = (327680000 : ℕ) := by decide
+
+#print axioms station79_resume
+#print axioms station79_interval
+#print axioms station79_budget
+
 end SLOS

@@ -1,6 +1,6 @@
 [package]
 name = "slos-esp-wifi"
-version = "0.0.78"
+version = "0.0.79"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -40,5 +40,7 @@ lto = "fat"
 panic = "abort"
 
 [features]
+station = ["smoltcp/alloc", "smoltcp/socket-tcp", "smoltcp/socket-udp", "slos-ipc/station-buffer"]
+recovery-test = ["station"]
 ap = ["esp-hal/esp32s3","esp-bootloader-esp-idf/esp32s3","esp-rtos/esp32s3","esp-alloc/esp32s3","esp-radio/esp32s3"]
 sta = ["esp-hal/esp32c6","esp-bootloader-esp-idf/esp32c6","esp-rtos/esp32c6","esp-alloc/esp32c6","esp-radio/esp32c6"]

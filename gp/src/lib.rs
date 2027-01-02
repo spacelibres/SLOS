@@ -5,6 +5,7 @@ use slos_ipc::{Sample, Subscriber};
 
 pub mod console;
 pub mod radio;
+pub mod station;
 pub mod watchdog;
 pub const ABI: u8 = 2;
 pub const MAX_LINE: usize = 16;

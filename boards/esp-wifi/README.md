@@ -1,4 +1,8 @@
-# SLOS Wi-Fi · 0.0.78
+# SLOS Wi-Fi · 0.0.79
+
+**[SpaceXway 接收站与自动重连](STATION.md)** · 当前双板应用请使用 station。下面保留 0.0.78 的基础回显方式。
+
+## 0.0.78 基础回显
 
 [实测与限制](../../verification/v78/README.md) · [GP 接口](../../gp/src/radio.rs) · [板级适配](src/port.rs) · [双板应用](examples/air/main.rs)
 

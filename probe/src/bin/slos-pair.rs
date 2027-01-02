@@ -19,7 +19,12 @@ fn line(port: &mut impl Read) -> Result<String> {
     Err("unexpected station output".into())
 }
 
+#[path = "air/launcher.rs"]
+mod launcher;
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("station") {
+        return launcher::run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
     if io::stdin().is_terminal() {
         return Err("private input pipe required".into());
     }
@@ -29,6 +34,7 @@ fn main() -> Result<()> {
         Some("sta") => "ST56",
         Some("ap78") => "AP78",
         Some("sta78") => "ST78",
+        Some("sta79") => "ST79",
         _ => return Err("ap or sta role required".into()),
     };
     let mut name = String::new();
@@ -63,6 +69,10 @@ fn main() -> Result<()> {
                 port.write_all(&data)?;
                 data.fill(0);
                 port.set_timeout(Duration::from_secs(30))?;
+                if role == "ST79" {
+                    port.set_timeout(Duration::from_secs(400))?;
+                    return station(&mut port);
+                }
                 if role.ends_with("78") {
                     use std::io::Write;
                     let ap = role == "AP78";
@@ -146,4 +156,47 @@ fn main() -> Result<()> {
         }
     }
     Err("unexpected station handshake".into())
+}
+
+// Only relay validated status summaries. Never echo an unknown device line.
+fn station(port: &mut impl Read) -> Result<()> {
+    use std::io::Write;
+    let mut stage = 0;
+    let mut registrations = 0u32;
+    let mut cursor = 0u32;
+    for _ in 0..32 {
+        let msg = line(port)?;
+        let parts: Vec<_> = msg.split_ascii_whitespace().collect();
+        match parts.as_slice() {
+            ["SCAN", "6", "1", r] if stage == 0 && r.parse::<i8>()? < 0 => stage = 1,
+            ["WPA2", "6", "1"] if stage == 1 => stage = 2,
+            ["DHCP", "4", "24", "1"] if stage == 2 => stage = 3,
+            ["REGISTER", n] if stage == 3 && n.parse::<u32>()? == cursor => {
+                registrations += 1;
+                stage = 4;
+            }
+            ["OFFLINE", n, e] if stage < 5 && e.parse::<u8>()? > 0 => {
+                let next = n.parse::<u32>()?;
+                if next < cursor || next >= 1024 || (stage != 4 && next != cursor) {
+                    return Err("invalid resume".into());
+                }
+                cursor = next;
+                stage = 0;
+            }
+            ["UPLOAD", "1024", "32768", n, r]
+                if stage == 4 && n.parse::<u32>()? == registrations && r.parse::<u32>().is_ok() =>
+            {
+                stage = 5
+            }
+            ["END", "ST79"] if stage == 5 => {
+                println!("END ST79");
+                return Ok(());
+            }
+            ["FAIL", code] => return Err(format!("ST79 failure {}", code.parse::<u8>()?).into()),
+            _ => return Err("invalid station receipt".into()),
+        }
+        println!("{}", parts.join(" "));
+        io::stdout().flush()?;
+    }
+    Err("station did not finish".into())
 }

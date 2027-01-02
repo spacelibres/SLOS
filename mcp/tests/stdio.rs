@@ -64,6 +64,14 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let station = &rx["station_v79"];
+    assert_eq!(station["tcp_registrations"], 2);
+    assert_eq!(station["committed_blocks"], 1024);
+    assert_eq!(station["adc_samples"], 32768);
+    assert_eq!(station["resumed_at"], 64);
+    assert_eq!(station["rf_iq_verified"], false);
+    assert_eq!(station["restore_receipts"], true);
+
     let wifi = &rx["wifi_v78"];
     assert_eq!(wifi["vendor_library"], true);
     assert_eq!(wifi["wifi_rx_tx_verified"], true);
