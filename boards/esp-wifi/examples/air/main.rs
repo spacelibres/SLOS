@@ -4,17 +4,26 @@
 #![no_main]
 #[cfg(feature = "sta")]
 mod acquire;
+#[cfg(feature = "direct")]
+mod direct;
 #[cfg(feature = "sta")]
 mod lease;
 #[cfg(not(feature = "station"))]
 mod link;
-#[cfg(feature = "station")]
+#[cfg(feature = "direct")]
+#[path = "station/net.rs"]
+mod net;
+#[cfg(all(feature = "station", not(feature = "direct")))]
 mod station;
-#[cfg(all(feature = "station", feature = "sta"))]
+#[cfg(feature = "direct")]
+use direct::measure;
+#[cfg(all(feature = "station", feature = "sta", not(feature = "direct")))]
 use station::measure;
 #[cfg(feature = "station")]
 extern crate alloc;
-#[cfg(all(feature = "station", feature = "sta"))]
+#[cfg(feature = "direct")]
+use slos_gp::direct::{BLOCKS, PERIOD_US};
+#[cfg(all(feature = "station", feature = "sta", not(feature = "direct")))]
 use slos_gp::station::{BLOCKS, PERIOD_US};
 #[cfg(not(feature = "station"))]
 const BLOCKS: u32 = 32;
@@ -115,7 +124,7 @@ fn measure(
     password: &str,
     #[cfg(feature = "sta")] hw: acquire::Hardware,
 ) -> Result<(), u8> {
-    let (interface, bssid) = associate(wifi, usb, name, password)?;
+    let (interface, bssid, _) = associate(wifi, usb, name, password)?;
     let mut port = slos_esp_wifi::Port::station(wifi, interface);
     link::exchange(&mut port, bssid, hw, usb)?;
     if !wifi.is_connected() {
@@ -130,17 +139,21 @@ fn associate(
     usb: &mut Console,
     name: &str,
     password: &str,
-) -> Result<(esp_radio::wifi::Interface, [u8; 6]), u8> {
+) -> Result<(esp_radio::wifi::Interface, [u8; 6], smoltcp::wire::Ipv4Cidr), u8> {
     use esp_radio::wifi::{
         AuthenticationMethod as Auth, AuthenticationMethodConfig, Ssid, sta::StationConfig,
     };
     let ssid = Ssid::try_from(name).map_err(|_| 1)?;
+    #[cfg(feature = "direct")]
+    let scan =
+        ScanConfig::default().with_scan_type(ScanTypeConfig::Passive(Duration::from_millis(160)));
+    #[cfg(not(feature = "direct"))]
     let scan = ScanConfig::default()
         .with_channel(6)
         .with_scan_type(ScanTypeConfig::Passive(Duration::from_millis(650)));
     let aps = wait(wifi.scan_async(&scan), 5).ok_or(2)?.map_err(|_| 3)?;
     let matches = aps.iter().filter(|ap| {
-        ap.channel == 6
+        (cfg!(feature = "direct") || ap.channel == 6)
             && ap.ssid == ssid
             && matches!(
                 ap.auth_method,
@@ -149,12 +162,12 @@ fn associate(
     });
     let count = matches.clone().count();
     let ap = matches.max_by_key(|ap| ap.signal_strength).ok_or(4)?;
-    writeln!(usb, "SCAN 6 {count} {}", ap.signal_strength).unwrap();
+    writeln!(usb, "SCAN {} {count} {}", ap.channel, ap.signal_strength).unwrap();
     usb.end();
     let sta = StationConfig::default()
         .with_ssid(ssid)
         .with_bssid(ap.bssid)
-        .with_channel(6)
+        .with_channel(ap.channel)
         .with_authentication(AuthenticationMethodConfig::Wpa2Personal(
             password.try_into().map_err(|_| 5)?,
         ));
@@ -162,22 +175,22 @@ fn associate(
         .map_err(|_| 6)?;
     let info = wait(wifi.connect_async(), 20).ok_or(7)?.map_err(|_| 8)?;
     if !wifi.is_connected()
-        || info.channel != 6
+        || info.channel != ap.channel
         || info.ssid != ssid
         || info.bssid != ap.bssid
         || info.authmode != Auth::Wpa2Personal
     {
         return Err(9);
     }
-    writeln!(usb, "WPA2 6 1").unwrap();
+    writeln!(usb, "WPA2 {} 1", ap.channel).unwrap();
     usb.end();
-    let (prefix, interface) = lease::acquire(wifi).ok_or(10)?;
+    let (address, interface) = lease::acquire(wifi).ok_or(10)?;
     if !wifi.is_connected() {
         return Err(11);
     }
-    writeln!(usb, "DHCP 4 {prefix} 1").unwrap();
+    writeln!(usb, "DHCP 4 {} 1", address.prefix_len()).unwrap();
     usb.end();
-    Ok((interface, ap.bssid))
+    Ok((interface, ap.bssid, address))
 }
 
 fn read(usb: &mut Console, buf: &mut [u8]) -> bool {
@@ -205,7 +218,9 @@ fn main() -> ! {
         "AP78"
     };
     #[cfg(feature = "sta")]
-    let role = if cfg!(feature = "station") {
+    let role = if cfg!(feature = "direct") {
+        "ST80"
+    } else if cfg!(feature = "station") {
         "ST79"
     } else {
         "ST78"
@@ -233,10 +248,17 @@ fn main() -> ! {
         let mut len = [0u8; 2];
         let mut buf = [0u8; 95];
         if read(&mut usb, &mut len)
-            && len[0] == 18
-            && len[1] == 32
-            && read(&mut usb, &mut buf[..50])
-            && buf[..50].iter().all(u8::is_ascii_alphanumeric)
+            && if cfg!(feature = "direct") {
+                (1..=32).contains(&len[0]) && (8..=63).contains(&len[1])
+            } else {
+                len == [18, 32]
+            }
+            && read(&mut usb, &mut buf[..usize::from(len[0] + len[1])])
+            && core::str::from_utf8(&buf[..usize::from(len[0])]).is_ok()
+            && buf[usize::from(len[0])..usize::from(len[0] + len[1])]
+                .iter()
+                .all(|b| (32..=126).contains(b))
+            && (cfg!(feature = "direct") || buf[..50].iter().all(u8::is_ascii_alphanumeric))
         {
             let (name, key) = buf[..(len[0] + len[1]) as usize].split_at(len[0] as usize);
             #[cfg(feature = "sta")]

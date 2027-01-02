@@ -4,6 +4,7 @@
 use slos_ipc::{Sample, Subscriber};
 
 pub mod console;
+pub mod direct;
 pub mod radio;
 pub mod station;
 pub mod watchdog;

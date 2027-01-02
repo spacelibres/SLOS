@@ -6,11 +6,13 @@
 
 ## 中文
 
+**[0.0.80 C6 直连](boards/esp-wifi/DIRECT.md)** · SpaceXway 0.0.18 直接从家庭局域网接收 C6 的 D0 数据。USB 用于每次启动配对。可在本机地球页面查看心跳、断线和补传进度。无线构建使用乐鑫库。[故障实测与限制](verification/v80/README.md)
+
 **[0.0.79 接收站接入](boards/esp-wifi/STATION.md)** · 通过 SpaceXway 0.0.17 接收真实 D0 采样。C6 在信道 6 重新关联 S3，续传后 32,768 个样本全部交付。[实机记录](verification/v79/README.md)包含 TCP 注册、UDP 重试与本机 HTTP 进度。
 
 **[0.0.78 Wi-Fi 收发驱动](boards/esp-wifi/README.md)** · [双板实测](verification/v78/README.md)通过。C6 接入 S3 的 WPA2 热点并取得租约，1,024 个真实 D0 采样分 32 块发送，回包逐块一致。无线构建在板级使用乐鑫二进制库。普通 RAM 镜像仍关闭无线。下文的双核设计说明针对普通镜像。
 
-SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.79 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
+SLOS 面向 SpaceLibre 全系列硬件，SpaceXway 是首个射频应用验收平台。0.0.80 是独立的 Rust 双核原型。设计借鉴[北邮 RROS](https://github.com/BUPT-OS/RROS) 分离实时任务和通用任务的思想。第一块实测板是 Seeed XIAO ESP32-S3。CPU 0 运行协作式通用服务与进度监督，CPU 1 以 1 kHz 系统定时器中断采集 D0，由固定优先级调度器在独立栈上运行组帧和自检任务。两核共用 RAM 镜像，各有独立栈。诊断与数据分别走单向通道。硬件看门狗在持续失去进度时复位芯片。
 
 SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次重启。切换任务时只开放当前实时任务的栈区。致命故障会锁定首个原因并停止喂狗。两个 CPU 仍共享权限配置和公共数据区，尚无不可信应用沙箱、任意异常的局部恢复、Linux 兼容层或最坏时延保证。D0 是原始 ADC 值。正常 RAM 镜像保持 rf=0。
 
@@ -161,6 +163,8 @@ SRAM 硬件权限保护代码区，自检任务可在主动报告故障后限次
 新平台从三个独立的 `no_std` 库开始。业务代码只依赖所需的库，通过自己的板级工程提供时钟、采集、启动和输入输出。内核不依赖特定开发板。参阅[架构与移植约定](ARCHITECTURE.md)、[安全边界](SECURITY.md)和[上板步骤](boards/xiao-s3/README.md)。
 
 ## English
+
+**[0.0.80 Direct C6 receiver](boards/esp-wifi/DIRECT.md)** · SpaceXway 0.0.18 reads D0 samples over the LAN without an S3 gateway. The optional radio build uses Espressif libraries and trusted USB pairing at boot. See the [fault trials](verification/v80/README.md).
 
 **[0.0.79 Native SpaceXway receiver](boards/esp-wifi/STATION.md)** · A controlled disconnect after 64 blocks was followed by automatic re-association and registration. The local receiver accepted [1,024 distinct ADC blocks](verification/v79/README.md).
 
@@ -345,6 +349,8 @@ lake env lean -DwarningAsError=true SLOS.lean
 [Apache-2.0](LICENSE) covers the portable workspace, MCP server, Skill, verifier, model and root documentation. [XIAO S3](boards/xiao-s3/LICENSE) and [XIAO C6](boards/xiao-c6/LICENSE) are separate GPL-3.0-only examples. Third-party components retain their licenses. See [NOTICE](NOTICE).
 
 ## 日本語
+
+**[0.0.80 C6 直接接続](boards/esp-wifi/DIRECT.md)** · SpaceXway 0.0.18 が無線 LAN 経由で D0 データを受信します。無線機能は Espressif のライブラリを使用し、起動時に USB から設定します。[切断試験と制限](verification/v80/README.md)
 
 **[0.0.79 ローカル受信局](boards/esp-wifi/STATION.md)** · 64 ブロック受信後に切断し、再接続と再登録を確認しました。[実機記録](verification/v79/README.md)では 1,024 ブロックを受信しました。
 

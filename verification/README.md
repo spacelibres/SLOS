@@ -1,5 +1,7 @@
 # SLOS · 验证记录
 
+[0.0.80 C6 局域网直连](v80/README.md) · [C6 与主机](v80/board.txt) · [本机 API](v80/api.txt) · [网页状态](v80/viewer.txt) · [恢复](v80/restore.txt)
+
 [0.0.79 SpaceXway 实机接收站](v79/README.md) · [C6](v79/sta.txt) · [S3 与主机](v79/ap.txt) · [HTTP 进度](v79/http.txt)
 
 [0.0.78 Wi-Fi 双向收发](v78/README.md) · [C6 STA](v78/sta.txt) · [S3 AP](v78/ap.txt) · [恢复](v78/restore.txt)

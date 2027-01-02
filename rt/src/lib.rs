@@ -37,6 +37,7 @@ pub mod dc;
 pub mod decimate;
 pub mod device;
 pub mod dsss;
+pub mod external_timer;
 pub mod hal;
 pub mod handoff;
 pub mod iq;

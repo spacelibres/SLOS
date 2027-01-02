@@ -4,7 +4,11 @@ The optional [0.0.78 Wi-Fi build](boards/esp-wifi/README.md) runs privileged ven
 
 In 0.0.79 the optional station launcher executes a user-selected local SpaceXway binary. Use trusted executables and USB endpoints. This local lab service deliberately exposes the latest D0 block to processes on the same host during a session. It has no public ingress, persistent identity or application-layer authentication. A session number is a correlation field only.
 
-SLOS 0.0.79 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
+The [0.0.80 direct receiver](boards/esp-wifi/DIRECT.md) trusts the local user, USB, board and radio stack. Provision only over a trusted private input pipe. Credentials, the lease, and a fresh symmetric key pass over USB in cleartext. No secure erasure of process or vendor memory is claimed. Protect the host profile salt and backups. The derived identifier is a stable pseudonym for one host profile, not a credential. The short display prefix can collide. Use the authenticated LAN protocol only on a trusted private subnet. Even without a session key, traffic can consume CPU or interrupt service.
+
+Do not proxy loopback port 8080. Local processes can see the latest ADC data and the display prefix. The viewer projects counters only on port 8081. Set SPACEXWAY_PUBLIC and block /api/slos on any Internet-facing installation. A lost session cannot resume after a reboot.
+
+SLOS 0.0.80 is a lab prototype. Run only trusted firmware on an isolated development board. Anyone with console access can read the raw D0 input. Leave sensitive circuits disconnected.
 
 ## XIAO ESP32-C6
 

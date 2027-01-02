@@ -1,6 +1,6 @@
 [package]
 name = "slos-esp-wifi"
-version = "0.0.79"
+version = "0.0.80"
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
@@ -20,6 +20,8 @@ esp-radio = { version = "=1.0.0-rc.0", features = ["wifi","unstable"] }
 
 embassy-net-driver = "=0.2.0"
 [dependencies]
+chacha20poly1305 = {version="=0.10.1", default-features=false,optional=true}
+sha2 = {version="=0.10.9",default-features=false,optional=true}
 slos-gp = { path = "../../gp" }
 [dev-dependencies]
 slos-pair-reference = { path = "../../comparisons/pair" }
@@ -40,6 +42,8 @@ lto = "fat"
 panic = "abort"
 
 [features]
+direct = ["sta","station","dep:chacha20poly1305","dep:sha2"]
+direct-test = ["direct"]
 station = ["smoltcp/alloc", "smoltcp/socket-tcp", "smoltcp/socket-udp", "slos-ipc/station-buffer"]
 recovery-test = ["station"]
 ap = ["esp-hal/esp32s3","esp-bootloader-esp-idf/esp32s3","esp-rtos/esp32s3","esp-alloc/esp32s3","esp-radio/esp32s3"]

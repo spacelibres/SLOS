@@ -3460,4 +3460,56 @@ theorem station79_budget :
 #print axioms station79_interval
 #print axioms station79_budget
 
+-- Direct UDP pulls can release only a block that has been offered.
+theorem direct80_ack (committed next : ℕ) (offered : Prop)
+    (bound : committed ≤ 2048)
+    (eligible : offered → committed < 2048)
+    (allowed : next = committed ∨ (offered ∧ next = committed + 1)) :
+    committed ≤ next ∧ next ≤ 2048 ∧ next ≤ committed + 1 ∧
+    (committed < next → offered) := by
+  rcases allowed with same | ⟨ready, step⟩
+  · subst next
+    simp [bound]
+  · have h := eligible ready
+    exact ⟨by omega, by omega, by omega, fun _ => ready⟩
+
+theorem direct80_window (made committed : ℕ)
+    (lo : committed ≤ made) (fifo : made ≤ committed + 32 + 1)
+    (limit : made ≤ 2048) :
+    32 * (made - committed) ≤ 1056 ∧ 32 * committed ≤ 65536 := by omega
+
+theorem direct80_budget :
+    (2048 : ℕ) * 32 * 10000 = 655360000 ∧
+    (32 : ℕ) * 32 * 10000 = 10240000 ∧
+    (10000 : ℕ) / 5 = 2000 ∧
+    (8 : ℕ) + 32 + 188 + 16 = 244 := by decide
+
+-- 600 ticks at the configured 100 Hz, starting anywhere in a block.
+-- The FIFO needs at least 19 free slots to cover this pause alone.
+theorem direct80_pause (partialCount occupied : ℕ)
+    (phase : partialCount < 32) (space : occupied ≤ 13) :
+    18 ≤ (partialCount + 600) / 32 ∧ (partialCount + 600) / 32 ≤ 19 ∧
+    occupied + (partialCount + 600) / 32 ≤ 32 := by omega
+
+-- The interval filter excludes a repeated timestamp and any full extra
+-- period. A passing late edge cannot round up to a missed slot.
+theorem direct80_edge (previous now : ℕ)
+    (lo : previous + 9500 ≤ now) (hi : now ≤ previous + 10500) :
+    previous < now ∧ now < previous + 20000 ∧
+    now - (previous + 10000) ≤ 500 ∧ (previous + 10000) - now ≤ 500 ∧
+    (now - (previous + 10000)) / 10000 = 0 := by omega
+
+theorem direct80_span :
+    (65536 - 1 : ℕ) * 10000 = 655350000 ∧
+    (500 : ℕ) + 655350000 / 10000 = 66035 := by decide
+
+#print axioms direct80_edge
+#print axioms direct80_span
+
+#print axioms direct80_pause
+
+#print axioms direct80_ack
+#print axioms direct80_window
+#print axioms direct80_budget
+
 end SLOS

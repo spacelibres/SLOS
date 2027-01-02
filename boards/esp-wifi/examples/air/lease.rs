@@ -40,7 +40,7 @@ impl phy::Device for Device {
     }
 }
 
-pub fn acquire(wifi: &WifiController<'_>) -> Option<(u8, Interface)> {
+pub fn acquire(wifi: &WifiController<'_>) -> Option<(smoltcp::wire::Ipv4Cidr, Interface)> {
     let mut dev = Device(Interface::station());
     let mut cfg = Config::new(EthernetAddress(dev.0.mac_address()).into());
     let boot = esp_hal::time::Instant::now();
@@ -54,14 +54,19 @@ pub fn acquire(wifi: &WifiController<'_>) -> Option<(u8, Interface)> {
         iface.poll(now, &mut dev, &mut sockets);
         if let Some(dhcpv4::Event::Configured(c)) = sockets.get_mut::<dhcpv4::Socket>(h).poll() {
             let ip = c.address.address();
-            if ip == slos_pair_reference::CLIENT
-                && c.router == Some(slos_pair_reference::SERVER)
-                && c.address.prefix_len() == 24
-                && c.router
-                    .is_some_and(|gw| gw != ip && c.address.contains_addr(&gw))
+            let local = ip.is_private() && (8..=30).contains(&c.address.prefix_len());
+            if (if cfg!(feature = "direct") {
+                local
+            } else {
+                ip == slos_pair_reference::CLIENT
+                    && c.router == Some(slos_pair_reference::SERVER)
+                    && c.address.prefix_len() == 24
+            }) && c
+                .router
+                .is_some_and(|gw| gw != ip && c.address.contains_addr(&gw))
             {
                 iface.update_ip_addrs(|addrs| addrs.push(c.address.into()).unwrap());
-                return Some((c.address.prefix_len(), dev.0));
+                return Some((c.address, dev.0));
             }
         }
         esp_hal::delay::Delay::new().delay_millis(1);

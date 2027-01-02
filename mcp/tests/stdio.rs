@@ -64,6 +64,16 @@ fn real_stdio_all_tools() {
     );
     assert_eq!(s3["s3_v26"]["console"]["tagged"], 34816);
     let rx = result(&r[8]);
+    let direct = &rx["direct_v80"];
+    assert_eq!(direct["registrations"], 2);
+    assert_eq!(direct["committed_blocks"], 2048);
+    assert_eq!(direct["adc_samples"], 65536);
+    assert_eq!(direct["resumed_at"], 256);
+    assert_eq!(direct["s3_gateway"], false);
+    assert_eq!(direct["rf_iq_verified"], false);
+    assert_eq!(direct["restore_receipts"], true);
+    assert_eq!(direct["live_access"], false);
+
     let station = &rx["station_v79"];
     assert_eq!(station["tcp_registrations"], 2);
     assert_eq!(station["committed_blocks"], 1024);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.80 · 2027-01-02
+
+- 中文 · C6 直接接入家庭 WPA2 网络，配合 SpaceXway 0.0.18 完成自动注册、认证轮询、心跳和有限缓存续传。修正独立定时器相位误报。[第五轮实测](verification/v80/README.md)按序交付 65,536 个 ADC 点，保留前四轮失败记录。板级 Wi-Fi 使用乐鑫库，MCP 增加 direct_v80 离线核验。
+- English · Added direct C6 LAN registration, authenticated telemetry and bounded recovery in SpaceXway. Fixed false missing ticks when reading an auto-reload timer against another clock. The fifth trial delivered 2,048 ADC blocks. The vendor radio dependency and four failed trials are documented.
+- 日本語 · C6 の無線 LAN 直接接続、自動登録、認証付き通信と RAM からの再送に対応しました。タイマーの位相差による欠落誤判定を修正し、5 回目の試験で ADC 65,536 点を受信しました。先行 4 回の失敗も記録しました。
+
 ## 0.0.79 · 2027-01-02
 
 - 中文 · [SpaceXway 本地接收站](boards/esp-wifi/STATION.md)支持 TCP 注册、UDP 上传、自动重连与重复包处理。实测断开后从第 64 块恢复，1,024 块全部交付。新增双端启动器、MCP 复核和恢复记录。

@@ -1,4 +1,6 @@
-# SLOS Wi-Fi · 0.0.79
+# SLOS Wi-Fi · 0.0.80
+
+**[C6 局域网直连](DIRECT.md)** · direct 模式不需要 S3，只在 C6 上运行。与 SpaceXway 0.0.18 配套。
 
 **[SpaceXway 接收站与自动重连](STATION.md)** · 当前双板应用请使用 station。下面保留 0.0.78 的基础回显方式。
 

@@ -241,7 +241,7 @@ pub(super) fn measure(
     };
     let result = (|| {
         for attempt in 0..5 {
-            let run = super::associate(wifi, usb, name, password).and_then(|(iface, _)| {
+            let run = super::associate(wifi, usb, name, password).and_then(|(iface, _, _)| {
                 let mut net = Network::new(Port::station(wifi, iface), CLIENT);
                 t.upload(&mut net, attempt, usb)
             });

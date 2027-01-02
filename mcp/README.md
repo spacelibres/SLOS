@@ -2,6 +2,10 @@
 
 `slos-mcp` 是独立 Rust 主机程序，使用标准输入输出。七个工具只执行本地计算和记录复核。进程不读串口、不读取用户指定的文件、不连接网络、不执行系统命令。无需开发板或令牌。内核、WASM 和板级构建均不依赖 JSON 库。
 
+## 0.0.80 C6 直连
+
+`slos_c6_verify({}).direct_v80` 复核 [C6 与 SpaceXway](../verification/v80/README.md) 的脱敏记录。区分主机暂停、迟到响应和 C6 断线重连。将板端采样计数与客户端接收进度、原生 API 和网页状态分别对照。恢复项只复核当时的比对摘要。此工具不会连接设备、访问家庭网络、打开本地接口或读取私有备份。
+
 ## 0.0.79 SpaceXway 实机接收站
 
 `slos_c6_verify({}).station_v79` 交叉核对 [C6、S3 和本机 HTTP 摘要](../verification/v79/README.md)。读取 tcp_registrations、resumed_at、udp_retries、duplicates_suppressed、committed_blocks 和 checkpoint_ms。离线复核不访问 USB 或本地 HTTP，不能据此判断当前实时在线状态。

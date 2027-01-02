@@ -25,33 +25,86 @@ struct Capture {
     adc: Adc<'static, ADC1<'static>, Blocking>,
     pin: AdcPin<GPIO0<'static>, ADC1<'static>>,
     packets: Packetizer<'static>,
+    #[cfg(not(feature = "direct"))]
     exec: Executive<'static>,
+    #[cfg(feature = "direct")]
+    exec: slos_rt::external_timer::ExternalTimer<'static>,
     n: usize,
-    failed: bool,
+    failure: u8,
+    peak_us: u32,
+    over_500: u32,
+    #[cfg(feature = "direct")]
+    edges: EdgeTiming,
 }
 fn now() -> u64 {
     Instant::now().duration_since_epoch().as_micros()
 }
-#[handler(priority=Priority::Priority2)]
+// Direct traffic shares the HP core with the radio. Measure delivery
+// separately from ADC work so a delayed interrupt cannot look like a slow ADC.
+#[cfg(feature = "direct")]
+#[derive(Default)]
+struct EdgeTiming {
+    last: Option<u64>,
+    min: u32,
+    max: u32,
+}
+#[cfg(feature = "direct")]
+impl EdgeTiming {
+    fn observe(&mut self, t: u64) {
+        if let Some(prev) = self.last.replace(t) {
+            let elapsed = t.saturating_sub(prev).min(u32::MAX as u64) as u32;
+            self.min = if self.min == 0 {
+                elapsed
+            } else {
+                self.min.min(elapsed)
+            };
+            self.max = self.max.max(elapsed);
+        }
+    }
+}
+#[cfg_attr(feature = "direct", handler(priority=Priority::Priority3))]
+#[cfg_attr(not(feature = "direct"), handler(priority=Priority::Priority2))]
 fn tick() {
     CAPTURE.with(|slot| {
         let c = slot.as_mut().unwrap();
         c.timer.clear_interrupt();
         let t = now();
+        #[cfg(feature = "direct")]
+        c.edges.observe(t);
+        // Include time preempted by higher-priority work. A direct session
+        // allows at most one fifth of the 10 ms tick, never a second sample.
+        let budget = if cfg!(feature = "direct") {
+            super::PERIOD_US as u64 / 5
+        } else {
+            500
+        };
         let e = c.exec.on_interrupt(t, || {
-            while now() - t < 500 {
+            while now() - t < budget {
                 if let Ok(x) = c.adc.read_oneshot(&mut c.pin) {
                     return (x < 4096).then_some(x);
                 }
             }
             None
         });
-        if e != Event::Published || c.packets.step() != Ok(true) {
-            c.failed = true;
-        } else {
-            c.n += 1;
-        }
-        if c.failed || c.n == super::BLOCKS as usize * COUNT {
+        let elapsed = (now() - t).min(u32::MAX as u64) as u32;
+        c.peak_us = c.peak_us.max(elapsed);
+        c.over_500 += u32::from(elapsed >= 500);
+        c.failure = match e {
+            Event::Published => match c.packets.step() {
+                Ok(true) => {
+                    c.n += 1;
+                    0
+                }
+                Ok(false) => 87,
+                Err(_) => 88,
+            },
+            Event::Idle => 83,
+            Event::Retry => 84,
+            Event::Full => 85,
+            Event::Halted(slos_rt::Fault::Acquisition) => 86,
+            Event::Halted(_) => 89,
+        };
+        if c.failure != 0 || c.n == super::BLOCKS as usize * COUNT {
             c.timer.unlisten();
         }
     });
@@ -69,6 +122,8 @@ pub fn start(hw: Hardware) -> Source<'static> {
     let (sink, source) = PIPE.init_with(Pipe::default).split();
     let packets = Packetizer::new(rx, sink, NonZeroU32::new(super::PERIOD_US * 1000).unwrap());
     let exec = Executive::new(tx, 0, now(), NonZeroU32::new(super::PERIOD_US).unwrap());
+    #[cfg(feature = "direct")]
+    let exec = slos_rt::external_timer::ExternalTimer::new(exec);
     CAPTURE.with(|slot| {
         let c = slot.insert(Capture {
             timer,
@@ -77,7 +132,11 @@ pub fn start(hw: Hardware) -> Source<'static> {
             packets,
             exec,
             n: 0,
-            failed: false,
+            failure: 0,
+            peak_us: 0,
+            over_500: 0,
+            #[cfg(feature = "direct")]
+            edges: EdgeTiming::default(),
         });
         c.timer
             .start(Duration::from_micros(super::PERIOD_US as u64))
@@ -90,6 +149,31 @@ pub fn stop() -> bool {
     CAPTURE.with(|slot| {
         let c = slot.as_mut().unwrap();
         c.timer.unlisten();
-        !c.failed && c.n == super::BLOCKS as usize * COUNT
+        c.failure == 0 && c.n == super::BLOCKS as usize * COUNT
+    })
+}
+
+#[cfg(feature = "direct")]
+pub fn produced() -> Result<u32, u8> {
+    CAPTURE.with(|slot| {
+        let c = slot.as_ref().ok_or(76)?;
+        if c.failure != 0 {
+            return Err(c.failure);
+        }
+        Ok((c.n / COUNT) as u32)
+    })
+}
+#[cfg(feature = "direct")]
+pub fn timing() -> (usize, u32, u32, u32, u32, u64) {
+    CAPTURE.with(|slot| {
+        let c = slot.as_ref().unwrap();
+        (
+            c.n,
+            c.peak_us,
+            c.over_500,
+            c.edges.min,
+            c.edges.max,
+            c.exec.span_us(),
+        )
     })
 }
